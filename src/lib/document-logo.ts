@@ -1,6 +1,6 @@
 // 📄 src/lib/document-logo.ts
 // =============================================================================
-// CDC Manager — Logo para o cabeçalho dos documentos em PDF
+// CDC Clínicas — Logo para o cabeçalho dos documentos em PDF
 // -----------------------------------------------------------------------------
 // 9.ª ronda (ponto 01, Victor, 17 e 18/11): "padronizar todos os documentos
 // emitidos com a logo do Centro Dentário Colombo".

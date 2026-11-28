@@ -1,6 +1,6 @@
 // 📄 src/models/ClinicalRecord.ts
 // =============================================================================
-// CDC Manager — Model: ClinicalRecord
+// CDC Clínicas — Model: ClinicalRecord
 // -----------------------------------------------------------------------------
 // Ficha CLÍNICA do paciente (1:1 com Patient, criada lazy no primeiro acesso
 // clínico). Separada do Patient administrativo por RGPD/minimização: a

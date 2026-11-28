@@ -1,6 +1,6 @@
 // 📄 src/components/medicos/DoctorPasswordResetPanel.tsx
 // =============================================================================
-// CDC Manager — Repor a senha de um médico sem email (9.ª ronda, 25/11/2026)
+// CDC Clínicas — Repor a senha de um médico sem email (9.ª ronda, 25/11/2026)
 // -----------------------------------------------------------------------------
 // Aparece na ficha do médico quando a conta dele é só de nome de utilizador:
 // não há email para recuperar a senha sozinho, por isso é a gestão que a

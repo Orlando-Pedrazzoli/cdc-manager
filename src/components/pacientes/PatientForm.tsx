@@ -1,6 +1,6 @@
 // 📄 src/components/pacientes/PatientForm.tsx
 // =============================================================================
-// CDC Manager — Pacientes: formulário partilhado (criar + editar)
+// CDC Clínicas — Pacientes: formulário partilhado (criar + editar)
 // -----------------------------------------------------------------------------
 // Um único formulário para os dois modos:
 //   create → createPatientAction; sucesso navega para a ficha nova

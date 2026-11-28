@@ -1,6 +1,6 @@
 // 📄 src/app/admin/medicos/novo/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Novo Médico
+// CDC Clínicas — Admin: Novo Médico
 // Server Component: carrega as clínicas ativas para o editor de horários e
 // entrega o DoctorForm em modo criação.
 // =============================================================================

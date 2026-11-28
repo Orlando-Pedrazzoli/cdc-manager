@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/dashboard/page.tsx
 // =============================================================================
-// CDC Manager — Médico: O meu dia (dashboard)
+// CDC Clínicas — Médico: O meu dia (dashboard)
 // -----------------------------------------------------------------------------
 // Server Component. TUDO aqui é filtrado pelo doctorId da SESSÃO — o médico
 // vê apenas os seus próprios dados (RBAC de dados, além do RBAC de rota do

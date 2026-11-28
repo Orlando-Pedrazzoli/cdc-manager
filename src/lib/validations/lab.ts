@@ -1,6 +1,6 @@
 // 📄 src/lib/validations/lab.ts
 // =============================================================================
-// CDC Manager — Validações: casos de laboratório (próteses)
+// CDC Clínicas — Validações: casos de laboratório (próteses)
 // =============================================================================
 
 import { z } from 'zod';

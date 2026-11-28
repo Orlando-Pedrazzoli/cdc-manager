@@ -1,6 +1,6 @@
 // 📄 src/components/medicos/DoctorForm.tsx
 // =============================================================================
-// CDC Manager — Médicos: formulário partilhado (criar + editar)
+// CDC Clínicas — Médicos: formulário partilhado (criar + editar)
 // -----------------------------------------------------------------------------
 // Inclui o EDITOR DE HORÁRIOS POR CLÍNICA — o componente central da gestão
 // multi-clínica: por cada clínica ativa, um bloco com toggle "trabalha aqui",

@@ -1,6 +1,6 @@
 // 📄 src/actions/suppliers.ts
 // =============================================================================
-// CDC Manager — Server Actions: Fornecedores / Laboratórios (E3)
+// CDC Clínicas — Server Actions: Fornecedores / Laboratórios (E3)
 // -----------------------------------------------------------------------------
 // RBAC: admin + receção (é a receção quem lida com os laboratórios).
 // Never delete: desativar em vez de apagar (o histórico de pedidos aponta

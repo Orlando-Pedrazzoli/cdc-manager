@@ -1,6 +1,6 @@
 // 📄 src/lib/org-settings.ts
 // =============================================================================
-// CDC Manager — Definições operacionais da organização (5.ª ronda, nov. 2026)
+// CDC Clínicas — Definições operacionais da organização (5.ª ronda, nov. 2026)
 // -----------------------------------------------------------------------------
 // Promoção do mês (09) e restrição de rede (14). Leitura com cache() por
 // pedido; nunca lança — sem registo ou sem BD devolve os valores por

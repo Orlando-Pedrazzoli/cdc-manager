@@ -1,6 +1,6 @@
 // 📄 src/lib/template-access.ts
 // =============================================================================
-// CDC Manager — Quem pode emitir um modelo de documento
+// CDC Clínicas — Quem pode emitir um modelo de documento
 // -----------------------------------------------------------------------------
 // Regra de sempre: o médico emite qualquer modelo; a gestão e a receção só
 // os modelos marcados "a receção também pode emitir" (allowStaff).

@@ -1,6 +1,6 @@
 // 📄 src/lib/occupancy.ts
 // =============================================================================
-// CDC Manager — Ocupação da agenda por médico (8.ª ronda/15, Victor 17/11/2026)
+// CDC Clínicas — Ocupação da agenda por médico (8.ª ronda/15, Victor 17/11/2026)
 // -----------------------------------------------------------------------------
 // "Percentagem de horas ocupadas por turno. Tempo de cadeira. Taxa de
 // cancelamentos e faltas. Para quê: responder com números quando um médico

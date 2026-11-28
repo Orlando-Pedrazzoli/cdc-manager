@@ -1,6 +1,6 @@
 // 📄 src/lib/certificate-times.ts
 // =============================================================================
-// CDC Manager — Horas dos comprovativos de presença: regra pura
+// CDC Clínicas — Horas dos comprovativos de presença: regra pura
 // -----------------------------------------------------------------------------
 // Victor, 25/11/2026 (respostas A4 e A5 aos "Ajustes de 17 e 18/11"):
 //   A4 — "entrada = hora em que a receção marca 'Chegou'; saída = hora em que

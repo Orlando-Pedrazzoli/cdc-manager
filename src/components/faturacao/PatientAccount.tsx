@@ -1,6 +1,6 @@
 // 📄 src/components/faturacao/PatientAccount.tsx
 // =============================================================================
-// CDC Manager — Ficha do paciente: Conta-corrente (Fase 5C — "Extratos de
+// CDC Clínicas — Ficha do paciente: Conta-corrente (Fase 5C — "Extratos de
 // Contas Correntes" do Dentoral). Server component: documentos do paciente
 // com total, pago, em dívida, e saldo global; atos concluídos por cobrar.
 //

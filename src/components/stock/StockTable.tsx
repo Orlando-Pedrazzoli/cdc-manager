@@ -1,6 +1,6 @@
 // 📄 src/components/stock/StockTable.tsx
 // =============================================================================
-// CDC Manager — Stock: tabela de produtos + modais de operação
+// CDC Clínicas — Stock: tabela de produtos + modais de operação
 // -----------------------------------------------------------------------------
 // Uma linha por produto com saldo POR CLÍNICA + total, badge "Repor" quando
 // o total desce abaixo do mínimo, e as três operações do dia a dia:

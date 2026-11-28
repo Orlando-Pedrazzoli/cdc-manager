@@ -1,6 +1,6 @@
 // 📄 src/components/stock/LocationDetail.tsx
 // =============================================================================
-// CDC Manager — Stock por local: ecrã de um local (client)
+// CDC Clínicas — Stock por local: ecrã de um local (client)
 // -----------------------------------------------------------------------------
 //   · Tabela de produtos no local: saldo, mín/máx (editável inline), estado
 //   · Requisitar do armazém central (modal multi-linha, com sugestão

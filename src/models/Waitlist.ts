@@ -1,6 +1,6 @@
 // 📄 src/models/Waitlist.ts
 // =============================================================================
-// CDC Manager — Model: Waitlist
+// CDC Clínicas — Model: Waitlist
 // -----------------------------------------------------------------------------
 // Lista de espera: pacientes que querem consulta mais cedo. Quando uma
 // marcação é cancelada, o sistema procura entradas compatíveis (ato,

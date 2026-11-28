@@ -1,6 +1,6 @@
 'use server';
 // =============================================================================
-// CDC Manager — Ajustes manuais ao pagamento dos médicos (8.ª ronda/14)
+// CDC Clínicas — Ajustes manuais ao pagamento dos médicos (8.ª ronda/14)
 // Só a gestão. Ver src/models/DoctorPayAdjustment.ts.
 // =============================================================================
 

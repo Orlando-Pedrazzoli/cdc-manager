@@ -1,6 +1,6 @@
 // 📄 src/actions/signature-requests.ts
 // =============================================================================
-// CDC Manager — Server Actions: tablet de assinatura (3.ª reunião, out/2026)
+// CDC Clínicas — Server Actions: tablet de assinatura (3.ª reunião, out/2026)
 // -----------------------------------------------------------------------------
 // DUAS portas para o mesmo núcleo (src/lib/signing.ts):
 //

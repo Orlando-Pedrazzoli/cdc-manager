@@ -1,6 +1,6 @@
 // 📄 src/components/recalls/RecallContactLog.tsx
 // =============================================================================
-// CDC Manager — Recalls: registo de contactos / produtividade (6.ª ronda/09)
+// CDC Clínicas — Recalls: registo de contactos / produtividade (6.ª ronda/09)
 // -----------------------------------------------------------------------------
 // Pedido do Victor (nov. 2026): "Filtro por colaborador, com o registo
 // completo do que cada pessoa fez de recall: quantos contactos, em que dia e

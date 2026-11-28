@@ -1,7 +1,7 @@
 // 📄 src/components/agenda/WaitlistBox.tsx
 'use client';
 // =============================================================================
-// CDC Manager — Agenda: caixa "Lista de espera" (8.ª ronda/10)
+// CDC Clínicas — Agenda: caixa "Lista de espera" (8.ª ronda/10)
 // -----------------------------------------------------------------------------
 // Victor (17/11/2026): "Quando alguém cancela, falta, ou fica um horário livre
 // no dia, o sistema sugere os pacientes que pediram uma vaga mais cedo ou mais

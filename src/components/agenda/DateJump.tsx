@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/DateJump.tsx
 // =============================================================================
-// CDC Manager — Agenda: salto direto de data
+// CDC Clínicas — Agenda: salto direto de data
 // -----------------------------------------------------------------------------
 // Client Component mínimo: um <input type="date"> que navega para o dia
 // escolhido preservando clínica/vista/filtros. Substitui os 30 cliques nas

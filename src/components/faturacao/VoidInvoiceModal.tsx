@@ -1,6 +1,6 @@
 // 📄 src/components/faturacao/VoidInvoiceModal.tsx
 // =============================================================================
-// CDC Manager — Faturação: anular documento (Fase 1, E2)
+// CDC Clínicas — Faturação: anular documento (Fase 1, E2)
 // -----------------------------------------------------------------------------
 // Reproduz a interação pedida pela Isabel: ao anular uma fatura (nota de
 // crédito), o sistema pergunta "Quer criar uma linha de balanço?"

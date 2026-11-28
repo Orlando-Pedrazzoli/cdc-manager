@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/Odontograma.tsx
 // =============================================================================
-// CDC Manager — Clínico: Odontograma interativo (Client Component)
+// CDC Clínicas — Clínico: Odontograma interativo (Client Component)
 // -----------------------------------------------------------------------------
 // Mapa das 2 arcadas da dentição definitiva (32 dentes, FDI), em duas vistas
 // comutáveis sobre os MESMOS dados:

@@ -1,6 +1,6 @@
 // 📄 src/models/Procedure.ts
 // =============================================================================
-// CDC Manager — Model: Procedure
+// CDC Clínicas — Model: Procedure
 // -----------------------------------------------------------------------------
 // Um ato clínico EXECUTADO num paciente. É a unidade que liga os quatro
 // circuitos do sistema:

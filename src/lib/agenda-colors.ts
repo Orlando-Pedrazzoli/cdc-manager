@@ -1,6 +1,6 @@
 // 📄 src/lib/agenda-colors.ts
 // =============================================================================
-// CDC Manager — Cores da marcação por ESTADO (7.ª ronda/A2 e A3)
+// CDC Clínicas — Cores da marcação por ESTADO (7.ª ronda/A2 e A3)
 // -----------------------------------------------------------------------------
 // Victor (12/11/2026): "Diferenciar as marcações por cores, de acordo com o
 // estado. Atualmente são todas iguais. Cores seguindo a lógica de semáforo:

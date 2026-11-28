@@ -1,6 +1,6 @@
 // 📄 src/components/novidades/NovidadesResults.tsx
 // =============================================================================
-// CDC Manager — Novidades científicas: resultados (Server Component)
+// CDC Clínicas — Novidades científicas: resultados (Server Component)
 // -----------------------------------------------------------------------------
 // Fica dentro de um <Suspense> na página: cabeçalho e filtros aparecem logo
 // e a lista chega quando o PubMed responde (esqueleto entretanto).

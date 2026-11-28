@@ -1,6 +1,6 @@
 // 📄 src/lib/seed/treatment-types.ts
 // =============================================================================
-// CDC Manager — Seed: catálogo de tratamentos (matriz de durações)
+// CDC Clínicas — Seed: catálogo de tratamentos (matriz de durações)
 // -----------------------------------------------------------------------------
 // Fonte: benchmarks clínicos internacionais (source: 'benchmark') — a equipa
 // da clínica valida e ajusta no admin, passando cada um a 'clinic-confirmed'.

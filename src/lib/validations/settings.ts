@@ -1,6 +1,6 @@
 // 📄 src/lib/validations/settings.ts
 // =============================================================================
-// CDC Manager — Validações Zod: Configurações
+// CDC Clínicas — Validações Zod: Configurações
 // -----------------------------------------------------------------------------
 // Dois blocos:
 //   1. CATÁLOGO DE ATOS (TreatmentType) — criar/editar/ativar-desativar.

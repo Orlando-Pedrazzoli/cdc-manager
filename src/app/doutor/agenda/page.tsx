@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/agenda/page.tsx
 // =============================================================================
-// CDC Manager — Médico: A minha agenda
+// CDC Clínicas — Médico: A minha agenda
 // -----------------------------------------------------------------------------
 // Server Component. O complemento do dashboard: enquanto "O meu dia" mostra
 // HOJE, aqui o médico navega por qualquer data (?data=YYYY-MM-DD, ‹ Hoje ›)

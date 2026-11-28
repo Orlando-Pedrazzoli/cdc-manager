@@ -1,6 +1,6 @@
 // 📄 src/app/admin/stock/contagens/[id]/page.tsx
 // =============================================================================
-// CDC Manager — Contagem de stock de um local (aberta → fechar; fechada →
+// CDC Clínicas — Contagem de stock de um local (aberta → fechar; fechada →
 // consulta read-only). É aqui que o consumo do gabinete se apura.
 // =============================================================================
 

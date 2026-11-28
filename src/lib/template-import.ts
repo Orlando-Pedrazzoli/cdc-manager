@@ -1,6 +1,6 @@
 // 📄 src/lib/template-import.ts
 // =============================================================================
-// CDC Manager — Regras puras da importação dos modelos da clínica
+// CDC Clínicas — Regras puras da importação dos modelos da clínica
 // (scripts/import-modelos-clinica.ts). Sem base de dados: testável.
 // =============================================================================
 

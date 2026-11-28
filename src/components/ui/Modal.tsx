@@ -1,6 +1,6 @@
 // 📄 src/components/ui/Modal.tsx
 // =============================================================================
-// CDC Manager — UI: Modal
+// CDC Clínicas — UI: Modal
 // -----------------------------------------------------------------------------
 // Diálogo modal controlado (open/onClose) com portal para document.body,
 // fecho por Escape e clique no backdrop, e bloqueio do scroll da página.

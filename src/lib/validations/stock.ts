@@ -1,6 +1,6 @@
 // 📄 src/lib/validations/stock.ts
 // =============================================================================
-// CDC Manager — Validações Zod: Stock
+// CDC Clínicas — Validações Zod: Stock
 // -----------------------------------------------------------------------------
 // Três blocos:
 //   1. PRODUTO — criar/editar/ativar. family é texto livre (taxonomia

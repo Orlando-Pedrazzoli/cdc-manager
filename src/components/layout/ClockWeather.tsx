@@ -1,6 +1,6 @@
 // 📄 src/components/layout/ClockWeather.tsx
 // =============================================================================
-// CDC Manager — Barra superior: hora local + temperatura
+// CDC Clínicas — Barra superior: hora local + temperatura
 // -----------------------------------------------------------------------------
 // As áreas Admin/Receção e Médico ficam abertas das 09:00 às 23:00. Este
 // bloco dá a hora de Lisboa e o tempo lá fora de relance, em todas as

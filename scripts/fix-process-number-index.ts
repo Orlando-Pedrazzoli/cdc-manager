@@ -1,6 +1,6 @@
 // 📄 scripts/fix-process-number-index.ts
 // =============================================================================
-// CDC Manager — 6.ª ronda/01: nº de processo só com a ficha criada
+// CDC Clínicas — 6.ª ronda/01: nº de processo só com a ficha criada
 // -----------------------------------------------------------------------------
 // As pré-marcações deixaram de ter nº de processo (processNumber = null). O
 // índice único antigo `processNumber_1` não é parcial: com ele, a 2.ª

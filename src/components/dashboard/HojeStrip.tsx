@@ -1,6 +1,6 @@
 // 📄 src/components/dashboard/HojeStrip.tsx
 // =============================================================================
-// CDC Manager — Dashboard: faixa "Hoje"
+// CDC Clínicas — Dashboard: faixa "Hoje"
 // -----------------------------------------------------------------------------
 // Os 6 números que a receção/gestor precisa de ver antes de tudo. Sem caixas
 // individuais (evita card→card→card): um único bloco, colunas separadas por

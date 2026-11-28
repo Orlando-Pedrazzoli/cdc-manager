@@ -1,6 +1,6 @@
 // 📄 src/app/quiosque/ligar/[token]/route.ts
 // =============================================================================
-// CDC Manager — Tablet de assinatura: ligar o dispositivo a uma clínica
+// CDC Clínicas — Tablet de assinatura: ligar o dispositivo a uma clínica
 // -----------------------------------------------------------------------------
 // Abre-se UMA vez no tablet (ligação gerada em Configurações → Clínicas).
 // Valida o token contra Clinic.kioskToken, grava-o em cookie httpOnly

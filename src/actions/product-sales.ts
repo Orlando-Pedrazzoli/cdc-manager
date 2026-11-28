@@ -1,6 +1,6 @@
 // 📄 src/actions/product-sales.ts
 // =============================================================================
-// CDC Manager — Server Actions: produtos e venda ao balcão (7.ª ronda/B2b)
+// CDC Clínicas — Server Actions: produtos e venda ao balcão (7.ª ronda/B2b)
 // -----------------------------------------------------------------------------
 //   Catálogo (só a GESTÃO)
 //     · saveSaleProductAction     — criar/editar nome, PVP com IVA, taxa de IVA

@@ -1,6 +1,6 @@
 // 📄 src/lib/greeting.ts
 // =============================================================================
-// CDC Manager — Saudação das dashboards (lógica pura)
+// CDC Clínicas — Saudação das dashboards (lógica pura)
 // -----------------------------------------------------------------------------
 // "Bom dia / Boa tarde / Boa noite" + nome, pela hora de LISBOA — nunca pela
 // hora do servidor (Vercel corre em UTC) nem pela do posto. Sem I/O: corre

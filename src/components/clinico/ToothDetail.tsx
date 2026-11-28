@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/ToothDetail.tsx
 // =============================================================================
-// CDC Manager — Clínico: painel de edição de um dente (Client Component)
+// CDC Clínicas — Clínico: painel de edição de um dente (Client Component)
 // -----------------------------------------------------------------------------
 // Editor do dente selecionado no odontograma: estado global do dente,
 // condição por face (O/M/D/V/L, uma condição por face) e nota curta.

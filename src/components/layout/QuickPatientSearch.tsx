@@ -1,6 +1,6 @@
 // 📄 src/components/layout/QuickPatientSearch.tsx
 // =============================================================================
-// CDC Manager — Pesquisa rápida de paciente (header admin/receção)
+// CDC Clínicas — Pesquisa rápida de paciente (header admin/receção)
 // -----------------------------------------------------------------------------
 // O gesto nº 1 do balcão: "chegou o Sr. Silva" → ficha em 2 teclas. Disponível
 // em QUALQUER página da área admin sem passar pela listagem.

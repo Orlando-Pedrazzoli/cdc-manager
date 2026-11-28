@@ -1,6 +1,6 @@
 // 📄 src/actions/appointments.ts
 // =============================================================================
-// CDC Manager — Server Actions: Marcações
+// CDC Clínicas — Server Actions: Marcações
 // -----------------------------------------------------------------------------
 // Criação, transições de estado, cancelamento e remarcação — com a defesa em
 // duas camadas contra dupla marcação prometida no model:

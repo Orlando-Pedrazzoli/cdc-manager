@@ -1,6 +1,6 @@
 // 📄 scripts/renomear-numero-paciente-modelos.ts
 // =============================================================================
-// CDC Manager — "N.º de processo" → "N.º do paciente" nos modelos (one-off)
+// CDC Clínicas — "N.º de processo" → "N.º do paciente" nos modelos (one-off)
 // -----------------------------------------------------------------------------
 // Victor, 25/11/2026 (resposta B1). Os ecrãs já dizem "N.º do paciente"; os
 // modelos de documentos (atestados, relatórios, orientações…) estão gravados

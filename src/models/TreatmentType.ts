@@ -1,6 +1,6 @@
 // 📄 src/models/TreatmentType.ts
 // =============================================================================
-// CDC Manager — Model: TreatmentType
+// CDC Clínicas — Model: TreatmentType
 // -----------------------------------------------------------------------------
 // Catálogo de atos clínicos da clínica. Cada documento define:
 //   - AGENDA:    duração + buffer (bloco total), regras de marcação online

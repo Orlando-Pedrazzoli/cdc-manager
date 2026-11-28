@@ -1,6 +1,6 @@
 // 📄 src/actions/document-templates.ts
 // =============================================================================
-// CDC Manager — Server Actions: modelos de documentos + emissão (Fase 5A)
+// CDC Clínicas — Server Actions: modelos de documentos + emissão (Fase 5A)
 // -----------------------------------------------------------------------------
 // · ensureDefaultTemplates vive em src/lib/document-templates-seed.ts —
 //   não é action (é chamada por páginas de servidor, sem sessão validada)

@@ -1,6 +1,6 @@
 // 📄 src/components/ui/AutoRefresh.tsx
 // =============================================================================
-// CDC Manager — Auto-refresh de Server Components
+// CDC Clínicas — Auto-refresh de Server Components
 // -----------------------------------------------------------------------------
 // A receção deixa a dashboard aberta o dia inteiro; sem isto, o "Agora: X em
 // curso" e o "A seguir hoje" ficam obsoletos em minutos. Este componente

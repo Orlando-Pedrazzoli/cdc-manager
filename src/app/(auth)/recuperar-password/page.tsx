@@ -1,6 +1,6 @@
 // 📄 src/app/(auth)/recuperar-password/page.tsx
 // =============================================================================
-// CDC Manager — Recuperação de password (duas fases no mesmo ecrã)
+// CDC Clínicas — Recuperação de password (duas fases no mesmo ecrã)
 //
 //   Fase 1 (request): utilizador introduz o email → recebe código por email.
 //     A resposta é SEMPRE de sucesso (anti-enumeração — ver actions/auth.ts).

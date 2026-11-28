@@ -1,6 +1,6 @@
 // 📄 src/app/admin/tratamentos/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Tratamentos (catálogo de atos)
+// CDC Clínicas — Admin: Tratamentos (catálogo de atos)
 // -----------------------------------------------------------------------------
 // Promovido de Configurações→Catálogo a entidade de gestão própria: com a
 // matriz real importada do Dentoral (749 atos + seed), o catálogo é trabalho

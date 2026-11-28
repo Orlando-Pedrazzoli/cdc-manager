@@ -1,6 +1,6 @@
 // 📄 src/components/layout/BrandMark.tsx
 // =============================================================================
-// CDC Manager — Layout: marca (logo + nome da app) para sidebars e barras
+// CDC Clínicas — Layout: marca (logo + nome da app) para sidebars e barras
 // -----------------------------------------------------------------------------
 // Componente puro (funciona em server e client). Recebe a marca já lida do
 // Organization pelo layout. <img> em vez de next/image porque o logo pode

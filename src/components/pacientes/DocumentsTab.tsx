@@ -1,6 +1,6 @@
 // 📄 src/components/pacientes/DocumentsTab.tsx
 // =============================================================================
-// CDC Manager — Ficha do paciente: separador Documentos
+// CDC Clínicas — Ficha do paciente: separador Documentos
 // -----------------------------------------------------------------------------
 // Upload em 3 passos (ver actions/documents.ts): ticket → POST direto ao
 // R2 (fora da Vercel — sem limite de body) → registo verificado.

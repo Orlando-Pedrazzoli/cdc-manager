@@ -1,5 +1,5 @@
 // 📄 src/app/admin/colaboradores/page.tsx
-// CDC Manager — Admin: Colaboradores (Fase 6A, E16) — SÓ ADMIN
+// CDC Clínicas — Admin: Colaboradores (Fase 6A, E16) — SÓ ADMIN
 import Link from 'next/link';
 import { UsersRound, Plus } from 'lucide-react';
 import { auth } from '@/lib/auth';

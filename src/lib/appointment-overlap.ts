@@ -1,6 +1,6 @@
 // 📄 src/lib/appointment-overlap.ts
 // =============================================================================
-// CDC Manager — Marcações no mesmo horário para o mesmo médico: regras puras
+// CDC Clínicas — Marcações no mesmo horário para o mesmo médico: regras puras
 // -----------------------------------------------------------------------------
 // Victor, 25/11/2026 (resposta C4): "O sistema deve impedir marcações no
 // mesmo horário para o mesmo médico."

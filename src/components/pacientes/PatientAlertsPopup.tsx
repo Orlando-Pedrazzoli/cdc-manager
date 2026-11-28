@@ -1,6 +1,6 @@
 // 📄 src/components/pacientes/PatientAlertsPopup.tsx
 // =============================================================================
-// CDC Manager — Janela de avisos do paciente (7.ª ronda/B5)
+// CDC Clínicas — Janela de avisos do paciente (7.ª ronda/B5)
 // -----------------------------------------------------------------------------
 // Victor (13/11/2026): pop-up com observações importantes ao tentar marcar e
 // ao abrir o odontograma; "que todos possam editar e colocar estas

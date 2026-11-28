@@ -1,6 +1,6 @@
 // 📄 src/components/sala-espera/AutoRefresh.tsx
 // =============================================================================
-// CDC Manager — Sala de espera: refresh automático (server component page)
+// CDC Clínicas — Sala de espera: refresh automático (server component page)
 // Re-renderiza a página de N em N segundos para os tempos "esperou" e as
 // médias acompanharem o que se passa na receção, sem WebSockets.
 // =============================================================================

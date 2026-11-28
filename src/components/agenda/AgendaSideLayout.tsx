@@ -1,7 +1,7 @@
 // 📄 src/components/agenda/AgendaSideLayout.tsx
 'use client';
 // =============================================================================
-// CDC Manager — Agenda: grelha + barra lateral direita (calendário à vista)
+// CDC Clínicas — Agenda: grelha + barra lateral direita (calendário à vista)
 // -----------------------------------------------------------------------------
 // Victor (25/11/2026): "o calendário foi lá para baixo dos agendamentos".
 // A coluna da direita tinha largura livre e quebra de linha: bastava a caixa

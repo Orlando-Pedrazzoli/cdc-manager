@@ -1,6 +1,6 @@
 // 📄 src/app/admin/layout.tsx
 // =============================================================================
-// CDC Manager — Layout da área Admin/Receção
+// CDC Clínicas — Layout da área Admin/Receção
 // -----------------------------------------------------------------------------
 // Server Component: lê a sessão e entrega ao AppShell (client) os nós já
 // renderizados — barra superior (pesquisa + utilizador + Sair) e rodapé do

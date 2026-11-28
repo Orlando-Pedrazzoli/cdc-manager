@@ -1,6 +1,6 @@
 // 📄 src/lib/translate.ts
 // =============================================================================
-// CDC Manager — Tradução EN → PT-PT de conteúdo científico (Novidades)
+// CDC Clínicas — Tradução EN → PT-PT de conteúdo científico (Novidades)
 // -----------------------------------------------------------------------------
 // Sem SDK — chamadas HTTP diretas ao fornecedor que tiver chave configurada
 // (Gemini free tier por defeito; ver `provider()`). Cache de 7 dias por

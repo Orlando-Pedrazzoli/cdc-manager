@@ -1,6 +1,6 @@
 // 📄 src/lib/product-sales.ts
 // =============================================================================
-// CDC Manager — Venda de produtos ao balcão: contas (7.ª ronda/B2b)
+// CDC Clínicas — Venda de produtos ao balcão: contas (7.ª ronda/B2b)
 // -----------------------------------------------------------------------------
 // Victor (11 e 13/11/2026): a receção precisa de lançar produtos vendidos
 // diretamente ao balcão (ex.: bisnaga de branqueamento). "Estes produtos não

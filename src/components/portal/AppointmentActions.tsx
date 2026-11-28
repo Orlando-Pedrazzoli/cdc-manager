@@ -1,6 +1,6 @@
 // 📄 src/components/portal/AppointmentActions.tsx
 // =============================================================================
-// CDC Manager — Portal do Paciente: ações de uma marcação futura
+// CDC Clínicas — Portal do Paciente: ações de uma marcação futura
 // -----------------------------------------------------------------------------
 // Server Component (sem estado): botão "Confirmar presença" (só quando
 // pending — POST para a Server Action com sessão) e "Adicionar ao

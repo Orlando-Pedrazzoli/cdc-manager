@@ -1,6 +1,6 @@
 // 📄 src/actions/moloni.ts
 // =============================================================================
-// CDC Manager — Server Actions: Moloni (Fase 7A)
+// CDC Clínicas — Server Actions: Moloni (Fase 7A)
 // · testMoloniConnectionAction — admin: autentica e devolve empresas, séries,
 //   categorias, unidades, meios de pagamento e isenções (para preencher as
 //   variáveis de ambiente)

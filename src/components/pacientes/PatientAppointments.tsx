@@ -1,6 +1,6 @@
 // 📄 src/components/pacientes/PatientAppointments.tsx
 // =============================================================================
-// CDC Manager — Ficha do Paciente: separador Consultas
+// CDC Clínicas — Ficha do Paciente: separador Consultas
 // -----------------------------------------------------------------------------
 // Server Component que carrega os seus próprios dados (padrão PatientLabCases):
 // todas as marcações do paciente, divididas em PRÓXIMAS (a partir de agora,

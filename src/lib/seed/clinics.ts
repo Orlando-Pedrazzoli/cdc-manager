@@ -1,6 +1,6 @@
 // 📄 src/lib/seed/clinics.ts
 // =============================================================================
-// CDC Manager — Seed: Clínicas + Armazéns + utilizador admin (Victor)
+// CDC Clínicas — Seed: Clínicas + Armazéns + utilizador admin (Victor)
 // -----------------------------------------------------------------------------
 // SUBSTITUI o antigo settings.ts (singleton ClinicSettings → duas Clinic).
 // Idempotente: pode correr múltiplas vezes sem duplicar nada.

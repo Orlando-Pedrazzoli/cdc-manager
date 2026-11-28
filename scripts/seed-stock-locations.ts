@@ -1,6 +1,6 @@
 // 📄 scripts/seed-stock-locations.ts
 // =============================================================================
-// CDC Manager — Seed dos LOCAIS de stock (set/2026, pedido da Isabel)
+// CDC Clínicas — Seed dos LOCAIS de stock (set/2026, pedido da Isabel)
 // -----------------------------------------------------------------------------
 // Cria, de forma IDEMPOTENTE (upsert por {clinicId, name}), a estrutura
 // física de cada clínica decidida com o Orlando/Isabel em set/2026:

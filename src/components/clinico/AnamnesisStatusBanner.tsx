@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/AnamnesisStatusBanner.tsx
 // =============================================================================
-// CDC Manager — Aviso de estado da anamnese (Fase 3B, E19)
+// CDC Clínicas — Aviso de estado da anamnese (Fase 3B, E19)
 // "deverá despoletar um aviso anualmente (para todos os utilizadores do
 // sistema)". Server-safe (sem hooks): usado na ficha (admin/médico), na
 // consulta e no portal. Estados: em falta · desatualizada (>1 ano) ·

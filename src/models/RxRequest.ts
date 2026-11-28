@@ -1,6 +1,6 @@
 // 📄 src/models/RxRequest.ts
 // =============================================================================
-// CDC Manager — Model: RxRequest (pedido de Raio-X)
+// CDC Clínicas — Model: RxRequest (pedido de Raio-X)
 // -----------------------------------------------------------------------------
 // O fluxo diário real das clínicas: o médico faz a triagem no gabinete e em
 // ~99% dos casos envia o paciente à sala de RX. Este model é o PEDIDO que

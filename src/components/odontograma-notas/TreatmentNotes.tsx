@@ -1,6 +1,6 @@
 // 📄 src/components/odontograma-notas/TreatmentNotes.tsx
 // =============================================================================
-// CDC Manager — Notas do tratamento, na aba do odontograma (ponto 32)
+// CDC Clínicas — Notas do tratamento, na aba do odontograma (ponto 32)
 // Server Component: carrega as notas do paciente. O formulário e os botões
 // estão em TreatmentNotesClient. Quem chama já validou o acesso ao paciente.
 // =============================================================================

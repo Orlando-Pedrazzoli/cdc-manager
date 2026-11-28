@@ -1,6 +1,6 @@
 // 📄 src/components/odontograma-notas/TreatmentNotesClient.tsx
 // =============================================================================
-// CDC Manager — Notas do tratamento: lista, nova nota e arquivar (ponto 32)
+// CDC Clínicas — Notas do tratamento: lista, nova nota e arquivar (ponto 32)
 // =============================================================================
 
 'use client';

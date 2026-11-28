@@ -1,6 +1,6 @@
 // 📄 scripts/load-escala.ts
 // =============================================================================
-// CDC Manager — Carregar a escala dos médicos (5.ª ronda/08, nov. 2026)
+// CDC Clínicas — Carregar a escala dos médicos (5.ª ronda/08, nov. 2026)
 // -----------------------------------------------------------------------------
 // Substitui a semana-tipo (Colombo e Buraca) dos médicos que constam do quadro
 // "HORÁRIO DOS MÉDICOS 2026" pelo que lá está (scripts/escala/escala-2026-11.ts),

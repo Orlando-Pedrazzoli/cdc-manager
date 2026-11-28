@@ -1,6 +1,6 @@
 // 📄 src/actions/post-clinic.ts
 // =============================================================================
-// CDC Manager — Server Action: escolher a unidade deste posto (9.ª ronda/03)
+// CDC Clínicas — Server Action: escolher a unidade deste posto (9.ª ronda/03)
 // Gestão e receção. Só grava um cookie de preferência no browser; não mexe
 // em permissões (quem só opera numa clínica continua limitado a ela).
 // =============================================================================

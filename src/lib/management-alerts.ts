@@ -1,6 +1,6 @@
 // 📄 src/lib/management-alerts.ts
 // =============================================================================
-// CDC Manager — Avisos da gestão (8.ª ronda, Victor 17/11/2026)
+// CDC Clínicas — Avisos da gestão (8.ª ronda, Victor 17/11/2026)
 // -----------------------------------------------------------------------------
 // Contas puras (sem BD nem React, para serem testadas) dos quatro avisos:
 //   · 09 — aniversário de um médico ou colaborador: aviso na semana

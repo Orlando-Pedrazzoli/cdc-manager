@@ -1,6 +1,6 @@
 // 📄 src/app/admin/pacientes/[id]/odontograma/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Odontograma do paciente (SÓ LEITURA)
+// CDC Clínicas — Admin: Odontograma do paciente (SÓ LEITURA)
 // -----------------------------------------------------------------------------
 // Redesenho pós-demo 09/09/2026: o odontograma só existia na área do médico
 // (com RBAC de relação médico↔paciente) — para o admin/direção era

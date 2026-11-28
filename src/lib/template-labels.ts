@@ -1,6 +1,6 @@
 // 📄 src/lib/template-labels.ts
 // =============================================================================
-// CDC Manager — "N.º de processo" → "N.º do paciente" no texto dos modelos
+// CDC Clínicas — "N.º de processo" → "N.º do paciente" no texto dos modelos
 // -----------------------------------------------------------------------------
 // Victor, 25/11/2026 (resposta B1): "Podemos mudar a designação 'N.º de
 // processo' para 'N.º do paciente'?" Os ecrãs mudaram no código; os modelos

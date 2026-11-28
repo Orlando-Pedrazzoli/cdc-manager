@@ -1,6 +1,6 @@
 // 📄 src/app/admin/orcamentos/page.tsx
 // =============================================================================
-// CDC Manager — Orçamentos: entregues, pendentes e em curso sem retorno
+// CDC Clínicas — Orçamentos: entregues, pendentes e em curso sem retorno
 // (8.ª ronda/12 e 13, Victor 17/11/2026). Ver src/lib/budgets.ts.
 // -----------------------------------------------------------------------------
 // · Quem entrega orçamentos e a taxa de aceitação por médico (só a gestão)

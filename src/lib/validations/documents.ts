@@ -1,6 +1,6 @@
 // 📄 src/lib/validations/documents.ts
 // =============================================================================
-// CDC Manager — Validações Zod: Documentos clínicos
+// CDC Clínicas — Validações Zod: Documentos clínicos
 // -----------------------------------------------------------------------------
 // Três blocos:
 //   1. TICKET — pedir assinatura de upload (só precisa do paciente).

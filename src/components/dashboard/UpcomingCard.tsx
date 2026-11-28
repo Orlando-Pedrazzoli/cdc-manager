@@ -1,6 +1,6 @@
 // 📄 src/components/dashboard/UpcomingCard.tsx
 // =============================================================================
-// CDC Manager — Dashboard: "A seguir hoje" — o centro operacional
+// CDC Clínicas — Dashboard: "A seguir hoje" — o centro operacional
 // -----------------------------------------------------------------------------
 // Bloco principal da página: quem é o próximo, com que médico, em que clínica
 // e em que estado. Uma linha temporal no topo dá a leitura do dia num

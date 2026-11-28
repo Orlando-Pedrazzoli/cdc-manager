@@ -1,6 +1,6 @@
 // 📄 src/lib/post-clinic.ts
 // =============================================================================
-// CDC Manager — Unidade deste posto (clínica pré-definida)
+// CDC Clínicas — Unidade deste posto (clínica pré-definida)
 // -----------------------------------------------------------------------------
 // 9.ª ronda (ponto 03, Victor, 17 e 18/11): "o campo Clínica fica sempre
 // pré-definido com a unidade onde se está a trabalhar: no Colombo, Colombo;

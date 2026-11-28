@@ -1,6 +1,6 @@
 // 📄 src/components/documentos/TemplatesTable.tsx
 // =============================================================================
-// CDC Manager — Modelos de documentos: pesquisa + filtro por tipo + tabela
+// CDC Clínicas — Modelos de documentos: pesquisa + filtro por tipo + tabela
 // -----------------------------------------------------------------------------
 // 3.ª reunião/05 (Victor): "a lista vai crescer bastante com os 55 documentos
 // enviados; hoje não há pesquisa própria nesta página". O servidor continua a

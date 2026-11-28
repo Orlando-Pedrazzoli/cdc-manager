@@ -1,6 +1,6 @@
 // 📄 scripts/remover-medico.ts
 // =============================================================================
-// CDC Manager — Remover um médico criado por engano / de teste (one-off)
+// CDC Clínicas — Remover um médico criado por engano / de teste (one-off)
 // -----------------------------------------------------------------------------
 // 25/11/2026: o médico ativo "Portugal" (dúvida F1 do Victor) era um registo
 // de teste do Orlando, que mandou excluir. A aplicação só desativa médicos

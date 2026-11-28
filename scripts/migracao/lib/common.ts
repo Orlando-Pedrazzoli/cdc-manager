@@ -1,6 +1,6 @@
 // 📄 scripts/migracao/lib/common.ts
 // =============================================================================
-// Migração Dentoral → CDC Manager — utilitários partilhados
+// Migração Dentoral → CDC Clínicas — utilitários partilhados
 // -----------------------------------------------------------------------------
 // Correr os scripts com:  npx tsx scripts/migracao/NN-nome.ts [flags]
 // Flags comuns:

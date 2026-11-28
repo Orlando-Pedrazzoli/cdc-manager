@@ -1,6 +1,6 @@
 // 📄 src/lib/patient-search.ts
 // =============================================================================
-// CDC Manager — Pesquisa de paciente: UM filtro e UM formato de resultado
+// CDC Clínicas — Pesquisa de paciente: UM filtro e UM formato de resultado
 // -----------------------------------------------------------------------------
 // Apontamento 02 da 2.ª reunião: "muitos pacientes com o mesmo nome e data
 // de nascimento — na marcação ou ao abrir a ficha é difícil confirmar se é

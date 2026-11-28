@@ -1,6 +1,6 @@
 // 📄 src/models/DoctorPayAdjustment.ts
 // =============================================================================
-// CDC Manager — Ajuste manual ao pagamento de um médico (8.ª ronda/14)
+// CDC Clínicas — Ajuste manual ao pagamento de um médico (8.ª ronda/14)
 // -----------------------------------------------------------------------------
 // Victor, 17/11/2026: no pagamento aos médicos faltam "ajustes manuais".
 // Uma linha livre lançada pela gestão num mês: um valor a somar ou a

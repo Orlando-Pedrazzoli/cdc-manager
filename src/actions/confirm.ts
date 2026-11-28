@@ -1,6 +1,6 @@
 // 📄 src/actions/confirm.ts
 // =============================================================================
-// CDC Manager — Server Action PÚBLICA: confirmar presença por token (POST)
+// CDC Clínicas — Server Action PÚBLICA: confirmar presença por token (POST)
 // -----------------------------------------------------------------------------
 // Isolada das restantes actions de propósito: é a ÚNICA escrita do sistema
 // sem sessão, autorizada apenas pelo token único da marcação (24 bytes

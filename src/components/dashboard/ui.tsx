@@ -1,6 +1,6 @@
 // 📄 src/components/dashboard/ui.tsx
 // =============================================================================
-// CDC Manager — Dashboard: primitivos visuais partilhados
+// CDC Clínicas — Dashboard: primitivos visuais partilhados
 // -----------------------------------------------------------------------------
 // Server Components puros (sem estado). Tokens semânticos da dashboard v2:
 // o azul é NAVEGAÇÃO e AÇÃO; o estado carrega cor própria — verde concluído,

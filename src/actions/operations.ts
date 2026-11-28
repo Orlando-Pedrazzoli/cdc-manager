@@ -1,6 +1,6 @@
 // 📄 src/actions/operations.ts
 // =============================================================================
-// CDC Manager — Server Actions: definições operacionais (5.ª ronda, nov. 2026)
+// CDC Clínicas — Server Actions: definições operacionais (5.ª ronda, nov. 2026)
 // -----------------------------------------------------------------------------
 // · Promoção do mês (09) — texto curto, atualizado a cada mês; aparece como
 //   opção em "Como nos conheceu" na nova marcação.

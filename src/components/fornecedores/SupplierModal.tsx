@@ -1,6 +1,6 @@
 // 📄 src/components/fornecedores/SupplierModal.tsx
 // =============================================================================
-// CDC Manager — Fornecedores: criar / editar (modal) + botão toolbar (E3)
+// CDC Clínicas — Fornecedores: criar / editar (modal) + botão toolbar (E3)
 // -----------------------------------------------------------------------------
 // Um único formulário para criar e editar. O pisco "É laboratório" é o que
 // faz o fornecedor aparecer no seletor dos pedidos de trabalhos externos.

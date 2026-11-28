@@ -1,6 +1,6 @@
 // 📄 src/lib/budget-pdf-data.ts
 // =============================================================================
-// CDC Manager — Carrega um orçamento e devolve o PDF A4 (27/11/2026)
+// CDC Clínicas — Carrega um orçamento e devolve o PDF A4 (27/11/2026)
 // Usado pelas duas rotas de impressão:
 //   /admin/orcamentos/[id]/pdf   — gestão e receção
 //   /doutor/orcamentos/[id]/pdf  — médico com consultas com esse paciente

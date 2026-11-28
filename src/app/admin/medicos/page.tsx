@@ -1,6 +1,6 @@
 // 📄 src/app/admin/medicos/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Listagem de Médicos
+// CDC Clínicas — Admin: Listagem de Médicos
 // -----------------------------------------------------------------------------
 // Server Component. Com 21+4 médicos não há necessidade de pesquisa/paginação
 // — a listagem completa com filtro de estado chega e sobra. Cada linha mostra

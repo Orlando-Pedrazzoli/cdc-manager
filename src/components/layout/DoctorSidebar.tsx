@@ -1,6 +1,6 @@
 // 📄 src/components/layout/DoctorSidebar.tsx
 // =============================================================================
-// CDC Manager — Layout: Sidebar da área do Médico
+// CDC Clínicas — Layout: Sidebar da área do Médico
 // -----------------------------------------------------------------------------
 // Mesmo padrão visual da AdminSidebar (marca, estados ativos, badges "soon").
 // Client Component apenas pelo usePathname; sem dados de sessão — esses
@@ -28,6 +28,7 @@ import {
   Euro,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
+import { SidebarVersionFooter } from './AppVersion';
 
 type NavItem = {
   href: string;
@@ -190,6 +191,8 @@ export function DoctorSidebar({
           </div>
         ))}
       </nav>
+
+      <SidebarVersionFooter />
     </aside>
   );
 }

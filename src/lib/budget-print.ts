@@ -1,6 +1,6 @@
 // 📄 src/lib/budget-print.ts
 // =============================================================================
-// CDC Manager — Orçamento impresso em A4 para o paciente (dados)
+// CDC Clínicas — Orçamento impresso em A4 para o paciente (dados)
 // -----------------------------------------------------------------------------
 // Pedido do Victor, transmitido pelo Orlando a 27/11/2026: "um botão para
 // imprimir nos orçamentos, imprimir em A4 o orçamento para o paciente".

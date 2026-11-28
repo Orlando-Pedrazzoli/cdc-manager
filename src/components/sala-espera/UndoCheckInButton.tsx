@@ -1,6 +1,6 @@
 // 📄 src/components/sala-espera/UndoCheckInButton.tsx
 // =============================================================================
-// CDC Manager — Sala de espera: anular a chegada (7.ª ronda/A5)
+// CDC Clínicas — Sala de espera: anular a chegada (7.ª ronda/A5)
 // -----------------------------------------------------------------------------
 // "Poder cancelar o envio para a sala de espera: o médico está atrasado, o
 // paciente não pode esperar e prefere remarcar." Tira o paciente da sala de

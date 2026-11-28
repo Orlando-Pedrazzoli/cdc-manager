@@ -1,6 +1,6 @@
 // 📄 src/lib/doctor-form-errors.ts
 // =============================================================================
-// CDC Manager — Médicos: validação do formulário com erros POR CAMPO
+// CDC Clínicas — Médicos: validação do formulário com erros POR CAMPO
 // -----------------------------------------------------------------------------
 // O formulário do médico é longo (identificação, especialidades, horários por
 // clínica, conta de acesso). Antes, a action devolvia só a PRIMEIRA mensagem

@@ -1,6 +1,6 @@
 // 📄 src/lib/auth.ts
 // =============================================================================
-// CDC Manager — NextAuth v5 (instância completa, Node runtime)
+// CDC Clínicas — NextAuth v5 (instância completa, Node runtime)
 // -----------------------------------------------------------------------------
 // Junta a config edge-safe ao provider Credentials (bcrypt + Mongoose).
 // Exporta { auth, signIn, signOut, handlers } usados em toda a app.

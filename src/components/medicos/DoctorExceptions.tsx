@@ -1,6 +1,6 @@
 // 📄 src/components/medicos/DoctorExceptions.tsx
 // =============================================================================
-// CDC Manager — Médicos: exceções de agenda (férias / dia especial)
+// CDC Clínicas — Médicos: exceções de agenda (férias / dia especial)
 // -----------------------------------------------------------------------------
 // Lista as exceções existentes (com remoção) e adiciona novas:
 //   - Indisponível (férias/baixa) — âmbito 'ambas as clínicas' ou só uma

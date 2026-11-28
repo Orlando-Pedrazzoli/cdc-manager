@@ -1,6 +1,6 @@
 // 📄 src/actions/doctors.ts
 // =============================================================================
-// CDC Manager — Server Actions: Médicos
+// CDC Clínicas — Server Actions: Médicos
 // -----------------------------------------------------------------------------
 // CRUD de médicos + conta de acesso + exceções de agenda + comissões.
 // RBAC: SÓ admin — comissões e horários são informação sensível da gerência

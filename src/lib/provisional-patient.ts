@@ -1,6 +1,6 @@
 // 📄 src/lib/provisional-patient.ts
 // =============================================================================
-// CDC Manager — Pré-marcação sem ficha (5.ª ronda/13, Victor, nov. 2026)
+// CDC Clínicas — Pré-marcação sem ficha (5.ª ronda/13, Victor, nov. 2026)
 // -----------------------------------------------------------------------------
 // "Muitos pacientes que ligam pela primeira vez ainda não têm ficha." A
 // receção regista só o nome, o apelido e o telemóvel; fica criada uma ficha

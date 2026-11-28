@@ -1,6 +1,6 @@
 // 📄 src/components/configuracoes/ClinicSettingsForm.tsx
 // =============================================================================
-// CDC Manager — Configurações: Clínica (dados + políticas + horários)
+// CDC Clínicas — Configurações: Clínica (dados + políticas + horários)
 // -----------------------------------------------------------------------------
 // Dois formulários independentes por clínica:
 //   1. Dados & políticas  → updateClinicAction

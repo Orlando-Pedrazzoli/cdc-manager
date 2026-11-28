@@ -1,6 +1,6 @@
 // 📄 src/actions/recalls.ts
 // =============================================================================
-// CDC Manager — Actions: fila de Recalls (admin + receção)
+// CDC Clínicas — Actions: fila de Recalls (admin + receção)
 // -----------------------------------------------------------------------------
 // Uma única action paramétrica aplica as ações da receção sobre um ciclo
 // (contact/book/dismiss/unreachable/reopen), validadas pela máquina de

@@ -1,6 +1,6 @@
 // 📄 src/lib/auth.config.ts
 // =============================================================================
-// CDC Manager — Configuração NextAuth EDGE-SAFE
+// CDC Clínicas — Configuração NextAuth EDGE-SAFE
 // -----------------------------------------------------------------------------
 // Este ficheiro é importado pelo middleware, que corre no Edge Runtime —
 // portanto NÃO pode importar mongoose, bcrypt ou qualquer dependência Node.

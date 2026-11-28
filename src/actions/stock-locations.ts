@@ -1,6 +1,6 @@
 // 📄 src/actions/stock-locations.ts
 // =============================================================================
-// CDC Manager — Actions: Stock por LOCAL (set/2026, pedido da Isabel)
+// CDC Clínicas — Actions: Stock por LOCAL (set/2026, pedido da Isabel)
 // -----------------------------------------------------------------------------
 // O modelo em dois níveis:
 //   Fornecedor ─entrada─▶ ARMAZÉM CENTRAL ─requisição─▶ LOCAL (gabinete…)

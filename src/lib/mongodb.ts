@@ -1,6 +1,6 @@
 // 📄 src/lib/mongodb.ts
 // =============================================================================
-// CDC Manager — Conexão MongoDB (Mongoose 9) com cache global
+// CDC Clínicas — Conexão MongoDB (Mongoose 9) com cache global
 // -----------------------------------------------------------------------------
 // Em serverless (Vercel), cada invocação pode reutilizar o mesmo processo Node.
 // Guardamos a conexão numa variável global para que hot-reloads em dev e

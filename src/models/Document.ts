@@ -1,6 +1,6 @@
 // 📄 src/models/Document.ts
 // =============================================================================
-// CDC Manager — Model: Document
+// CDC Clínicas — Model: Document
 // -----------------------------------------------------------------------------
 // Ficheiro clínico/administrativo do paciente no Cloudflare R2: radiografias,
 // TAC, fotografias clínicas, consentimentos assinados, relatórios externos.

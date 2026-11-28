@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/odontograma/OdontogramaAnatomico.tsx
 // =============================================================================
-// CDC Manager — Odontograma: vista ANATÓMICA (um único SVG)
+// CDC Clínicas — Odontograma: vista ANATÓMICA (um único SVG)
 // -----------------------------------------------------------------------------
 // As duas arcadas com dentes de anatomia real (silhueta, n.º de raízes e
 // proporções medidas), em três filas por arcada, como no Dentoral:

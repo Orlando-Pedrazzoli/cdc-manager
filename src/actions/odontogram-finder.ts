@@ -1,6 +1,6 @@
 // 📄 src/actions/odontogram-finder.ts
 // =============================================================================
-// CDC Manager — Server Action: procurar paciente para abrir o odontograma
+// CDC Clínicas — Server Action: procurar paciente para abrir o odontograma
 // -----------------------------------------------------------------------------
 // 5.ª ronda/02+12 (Victor, nov. 2026): "Médicos, assistentes e rececionistas
 // trabalham todos os dias com a informação do odontograma" → consulta (só

@@ -1,6 +1,6 @@
 // 📄 src/lib/validations/billing.ts
 // =============================================================================
-// CDC Manager — Validações Zod: cobrança no balcão
+// CDC Clínicas — Validações Zod: cobrança no balcão
 // =============================================================================
 
 import { z } from 'zod';

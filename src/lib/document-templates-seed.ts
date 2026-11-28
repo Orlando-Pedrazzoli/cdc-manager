@@ -1,6 +1,6 @@
 // 📄 src/lib/document-templates-seed.ts
 // =============================================================================
-// CDC Manager — Seed idempotente dos modelos de documentos (Fase 5A)
+// CDC Clínicas — Seed idempotente dos modelos de documentos (Fase 5A)
 // -----------------------------------------------------------------------------
 // Chamado por páginas de servidor (/admin/modelos, toolbar de emissão) para
 // garantir que os 9 modelos default existem. Vive em src/lib e NÃO em

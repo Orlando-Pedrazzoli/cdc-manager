@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/pacientes/[id]/page.tsx
 // =============================================================================
-// CDC Manager — Médico: Ficha clínica do paciente
+// CDC Clínicas — Médico: Ficha clínica do paciente
 // -----------------------------------------------------------------------------
 // Server Component com separadores por ?tab= (convenção do projeto):
 //   anamnese  (default) — AnamneseForm estruturado

@@ -1,6 +1,6 @@
 // 📄 src/lib/validations/procedure.ts
 // =============================================================================
-// CDC Manager — Validações Zod: atos clínicos e notas de consulta
+// CDC Clínicas — Validações Zod: atos clínicos e notas de consulta
 // -----------------------------------------------------------------------------
 // Convenções: dinheiro em CÊNTIMOS INTEIROS (o form envia euros "45" ou
 // "45,50" → preprocess converte); dentes em notação FDI, o form envia CSV

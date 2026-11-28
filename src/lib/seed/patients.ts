@@ -1,6 +1,6 @@
 // 📄 src/lib/seed/patients.ts
 // =============================================================================
-// CDC Manager — Seed: pacientes
+// CDC Clínicas — Seed: pacientes
 // Aguarda o export do Dentoral (~86.000 fichas). Será implementado com
 // leitura do ficheiro exportado + inserção em lotes (bulkWrite de 1000).
 // =============================================================================

@@ -1,6 +1,6 @@
 // 📄 src/lib/waitlist-data.ts
 // =============================================================================
-// CDC Manager — Lista de espera: leitura da base (8.ª ronda/10)
+// CDC Clínicas — Lista de espera: leitura da base (8.ª ronda/10)
 // Só para Server Components. As contas estão em lib/waitlist.ts.
 // =============================================================================
 

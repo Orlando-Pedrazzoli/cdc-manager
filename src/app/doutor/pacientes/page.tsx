@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/pacientes/page.tsx
 // =============================================================================
-// CDC Manager — Médico: Os meus pacientes
+// CDC Clínicas — Médico: Os meus pacientes
 // -----------------------------------------------------------------------------
 // Server Component. A lista mostra os pacientes com quem o médico TEM OU
 // TEVE consultas (deriva das Appointments com o seu doctorId).

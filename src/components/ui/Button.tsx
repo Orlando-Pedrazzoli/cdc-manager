@@ -1,6 +1,6 @@
 // 📄 src/components/ui/Button.tsx
 // =============================================================================
-// CDC Manager — UI: Button
+// CDC Clínicas — UI: Button
 // -----------------------------------------------------------------------------
 // Botão base do sistema. SEM 'use client': não tem hooks, por isso funciona
 // em Server e Client Components (formulários com formAction incluídos).

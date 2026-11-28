@@ -1,6 +1,6 @@
 // 📄 src/components/portal/PortalNav.tsx
 // =============================================================================
-// CDC Manager — Navegação do Portal do Paciente
+// CDC Clínicas — Navegação do Portal do Paciente
 // -----------------------------------------------------------------------------
 // O paciente acede quase sempre pelo telemóvel, por isso há duas versões da
 // mesma navegação (a troca é feita no globals.css, aos 768px):

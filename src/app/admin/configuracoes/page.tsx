@@ -1,6 +1,6 @@
 // 📄 src/app/admin/configuracoes/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Configurações
+// CDC Clínicas — Admin: Configurações
 // -----------------------------------------------------------------------------
 // Server Component com separadores por ?tab= (convenção do projeto):
 //   · clinicas — dados/políticas + horários por clínica (ClinicSettingsForm),

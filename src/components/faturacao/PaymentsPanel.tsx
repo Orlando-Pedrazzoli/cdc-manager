@@ -1,6 +1,6 @@
 // 📄 src/components/faturacao/PaymentsPanel.tsx
 // =============================================================================
-// CDC Manager — Fatura: pagamentos (recibos) + registar pagamento (Fase 5C)
+// CDC Clínicas — Fatura: pagamentos (recibos) + registar pagamento (Fase 5C)
 // =============================================================================
 
 'use client';

@@ -1,5 +1,5 @@
 // 📄 src/components/colaboradores/EmployeeForm.tsx
-// CDC Manager — Ficha de colaborador: criar/editar (Fase 6A, E16)
+// CDC Clínicas — Ficha de colaborador: criar/editar (Fase 6A, E16)
 'use client';
 
 import { startTransition, useActionState, useEffect, useRef } from 'react';

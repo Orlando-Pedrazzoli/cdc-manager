@@ -1,6 +1,6 @@
 // 📄 src/components/atlas/AtlasCauses.tsx
 // =============================================================================
-// CDC Manager — Atlas: "O que pode explicar este sintoma?" (v2)
+// CDC Clínicas — Atlas: "O que pode explicar este sintoma?" (v2)
 // Possibilidades em três grupos — frequentemente associado (realçado pela
 // resposta de seguimento), também possível, precisamos de investigar (só
 // distinguível com RX) — com o aviso de que não é diagnóstico.

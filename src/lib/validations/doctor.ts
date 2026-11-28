@@ -1,6 +1,6 @@
 // 📄 src/lib/validations/doctor.ts
 // =============================================================================
-// CDC Manager — Validações Zod: Médico
+// CDC Clínicas — Validações Zod: Médico
 // -----------------------------------------------------------------------------
 // Validação dos dados do médico, incluindo a REGRA DE NEGÓCIO prometida no
 // model: os horários do mesmo médico em clínicas diferentes nunca podem

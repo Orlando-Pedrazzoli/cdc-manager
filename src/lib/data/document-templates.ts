@@ -1,6 +1,6 @@
 // 📄 src/lib/data/document-templates.ts
 // =============================================================================
-// CDC Manager — Modelos de documentos: defaults + placeholders (Fase 5A)
+// CDC Clínicas — Modelos de documentos: defaults + placeholders (Fase 5A)
 // -----------------------------------------------------------------------------
 // E14 (Isabel): relatório médico, atestado médico, certificado de presença,
 // certificado de presença de acompanhante. P14 (Victor): "modelos de

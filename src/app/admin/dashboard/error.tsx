@@ -1,6 +1,6 @@
 // 📄 src/app/admin/dashboard/error.tsx
 // =============================================================================
-// CDC Manager — Dashboard admin: fronteira de erro
+// CDC Clínicas — Dashboard admin: fronteira de erro
 // -----------------------------------------------------------------------------
 // Se uma das queries da dashboard falhar (Atlas indisponível, timeout de cold
 // start no M0), o App Router mostraria o erro genérico do Next — assustador

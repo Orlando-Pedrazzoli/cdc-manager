@@ -1,6 +1,6 @@
 // 📄 src/components/produtos/CounterSaleForm.tsx
 // =============================================================================
-// CDC Manager — Produtos: registar uma venda ao balcão (7.ª ronda/B2b)
+// CDC Clínicas — Produtos: registar uma venda ao balcão (7.ª ronda/B2b)
 // -----------------------------------------------------------------------------
 // A receção escolhe a clínica, opcionalmente o paciente, os produtos e as
 // quantidades, e o meio de pagamento. O total e o IVA mostrados são só para

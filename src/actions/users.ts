@@ -1,6 +1,6 @@
 // 📄 src/actions/users.ts
 // =============================================================================
-// CDC Manager — Gestão de utilizadores da equipa (Configurações → Utilizadores)
+// CDC Clínicas — Gestão de utilizadores da equipa (Configurações → Utilizadores)
 // -----------------------------------------------------------------------------
 // O Victor (ou qualquer admin) convida ADMINISTRADORES e RECECIONISTAS por
 // email — nunca cria passwords por terceiros: o convidado ativa a conta com

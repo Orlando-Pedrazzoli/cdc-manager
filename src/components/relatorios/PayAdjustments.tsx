@@ -1,6 +1,6 @@
 // 📄 src/components/relatorios/PayAdjustments.tsx
 // =============================================================================
-// CDC Manager — Pagamento aos médicos: lançar e retirar ajustes manuais
+// CDC Clínicas — Pagamento aos médicos: lançar e retirar ajustes manuais
 // (8.ª ronda/14). Só a gestão; as ações voltam a verificar a permissão.
 // =============================================================================
 

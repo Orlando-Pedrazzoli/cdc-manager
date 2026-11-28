@@ -1,6 +1,6 @@
 // 📄 src/components/stock/LocationCards.tsx
 // =============================================================================
-// CDC Manager — Stock por local: grelha de cartões + modal criar/editar
+// CDC Clínicas — Stock por local: grelha de cartões + modal criar/editar
 // -----------------------------------------------------------------------------
 // Um cartão por local (armazém central primeiro, depois gabinetes por
 // sortOrder). Cada cartão mostra o que a Isabel precisa de ver de relance:

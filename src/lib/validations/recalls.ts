@@ -1,6 +1,6 @@
 // 📄 src/lib/validations/recalls.ts
 // =============================================================================
-// CDC Manager — Validações Zod: fila de Recalls
+// CDC Clínicas — Validações Zod: fila de Recalls
 // -----------------------------------------------------------------------------
 // As ações da fila recebem apenas o id do recall; a regra de negócio está na
 // máquina de transições RECALL_ACTION_ALLOWED_FROM (pura, testável): cada

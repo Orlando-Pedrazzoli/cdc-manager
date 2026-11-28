@@ -1,6 +1,6 @@
 // 📄 src/actions/organization.ts
 // =============================================================================
-// CDC Manager — Server Actions: Organização (identidade do cliente)
+// CDC Clínicas — Server Actions: Organização (identidade do cliente)
 // -----------------------------------------------------------------------------
 // ADMIN-ONLY. Upsert do singleton Organization: nome, nome da app, dados
 // legais, logo, cor de marca e remetente de email. Revalida os layouts

@@ -1,6 +1,6 @@
 // 📄 src/components/medicos/DoctorInvitePanel.tsx
 // =============================================================================
-// CDC Manager — Convite de conta de acesso na ficha do médico
+// CDC Clínicas — Convite de conta de acesso na ficha do médico
 // -----------------------------------------------------------------------------
 // Fecha a lacuna: médicos criados SEM conta (ex.: seed) não tinham caminho
 // nenhum para receber acesso — o convite só existia na criação, e o

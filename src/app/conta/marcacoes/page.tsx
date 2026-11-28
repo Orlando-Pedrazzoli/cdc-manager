@@ -1,6 +1,6 @@
 // 📄 src/app/conta/marcacoes/page.tsx
 // =============================================================================
-// CDC Manager — Portal do Paciente: as minhas marcações
+// CDC Clínicas — Portal do Paciente: as minhas marcações
 // -----------------------------------------------------------------------------
 // Duas secções: PRÓXIMAS (pending/confirmed futuras, ordem cronológica) e
 // HISTÓRICO (passadas + canceladas, mais recente primeiro, limit 30).

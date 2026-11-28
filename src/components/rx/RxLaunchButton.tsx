@@ -1,6 +1,6 @@
 // 📄 src/components/rx/RxLaunchButton.tsx
 // =============================================================================
-// CDC Manager — Raio-X: botões "Abrir no iRYS" e "Abrir no Kodak"
+// CDC Clínicas — Raio-X: botões "Abrir no iRYS" e "Abrir no Kodak"
 // -----------------------------------------------------------------------------
 // Abrem o paciente no software de imagem do posto, como os botões MyRay e
 // Kodak do Dentoral. São ligações `cdcrx://` — quem as executa é o lançador

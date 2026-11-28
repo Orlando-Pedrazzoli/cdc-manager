@@ -1,6 +1,6 @@
 // 📄 src/lib/checkout-payments.ts
 // =============================================================================
-// CDC Manager — Pagamento em vários meios e entradas de caixa
+// CDC Clínicas — Pagamento em vários meios e entradas de caixa
 // -----------------------------------------------------------------------------
 // Ponto 23 (Giulia, 27/11/2026): "Nas opções de pagamento, poder dividir o
 // valor por formas de pagamento diferentes. Exemplo: o paciente paga 10 € em

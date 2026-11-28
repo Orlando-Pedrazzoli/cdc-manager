@@ -1,6 +1,6 @@
 // 📄 src/app/admin/stock/locais/page.tsx
 // =============================================================================
-// CDC Manager — Stock por LOCAL: visão geral (set/2026, pedido da Isabel)
+// CDC Clínicas — Stock por LOCAL: visão geral (set/2026, pedido da Isabel)
 // -----------------------------------------------------------------------------
 // Cartões por clínica: armazém central + gabinetes + esterilização + receção
 // + serviços. Alertas FEFO (validades) no topo. A receção vê; só o admin

@@ -1,6 +1,6 @@
 // 📄 src/lib/commission-adjustments.ts
 // =============================================================================
-// CDC Manager — Estorno de comissão (Fase 1)
+// CDC Clínicas — Estorno de comissão (Fase 1)
 // -----------------------------------------------------------------------------
 // Partilhado pela anulação de atos (actions/procedures.ts) e pela anulação de
 // faturas (actions/billing.ts). Vive em src/lib e NÃO num ficheiro

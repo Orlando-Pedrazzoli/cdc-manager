@@ -1,6 +1,6 @@
 // 📄 src/components/prazos/ManagementAlertsBox.tsx
 // =============================================================================
-// CDC Manager — Caixa "Avisos da gestão" (8.ª ronda/09, 16, 17, 18)
+// CDC Clínicas — Caixa "Avisos da gestão" (8.ª ronda/09, 16, 17, 18)
 // Server Component: recebe os avisos já calculados e ordenados.
 // =============================================================================
 

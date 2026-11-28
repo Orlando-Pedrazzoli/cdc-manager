@@ -1,6 +1,6 @@
 // 📄 src/models/index.ts
 // =============================================================================
-// CDC Manager — Registo central de models
+// CDC Clínicas — Registo central de models
 // -----------------------------------------------------------------------------
 // Importar de '@/models' garante que TODOS os schemas ficam registados no
 // Mongoose antes de qualquer populate() — evita o clássico

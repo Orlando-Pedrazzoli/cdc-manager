@@ -1,9 +1,9 @@
 # CDC-RX-LAUNCHER v2
 # =============================================================================
-# CDC Manager - Raio-X: lancador do posto (protocolo cdcrx://)
+# CDC Clinicas - Raio-X: lancador do posto (protocolo cdcrx://)
 # -----------------------------------------------------------------------------
 # Recebe o endereco que os botoes "Abrir no iRYS" / "Abrir no Kodak" do CDC
-# Manager enviam, VALIDA cada parametro e chama o programa de imagem com a
+# Clinicas enviam, VALIDA cada parametro e chama o programa de imagem com a
 # mesma linha de comandos que o Dentoral usa (capturada a 19/11/2026):
 #
 #   cdcrx://irys/?patid=P0069163&name=APELIDO&surname=NOME
@@ -28,7 +28,7 @@ param([string]$Url)
 Add-Type -AssemblyName System.Windows.Forms
 function Aviso([string]$t) {
   $f = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
-  [void][System.Windows.Forms.MessageBox]::Show($f, $t, 'CDC Manager - Raio-X')
+  [void][System.Windows.Forms.MessageBox]::Show($f, $t, 'CDC Clinicas - Raio-X')
 }
 try {
   $cfg = Get-Content (Join-Path $PSScriptRoot 'cdc-rx.config.json') -Raw | ConvertFrom-Json

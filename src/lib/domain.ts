@@ -1,6 +1,6 @@
 // 📄 src/lib/domain.ts
 // =============================================================================
-// CDC Manager — Constantes de DOMÍNIO partilhadas client ↔ server
+// CDC Clínicas — Constantes de DOMÍNIO partilhadas client ↔ server
 // -----------------------------------------------------------------------------
 // CONVENÇÃO (obrigatória): qualquer enum/constante de domínio que um Client
 // Component precise em RUNTIME vive AQUI — nunca num model. Os models importam

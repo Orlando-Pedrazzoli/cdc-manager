@@ -1,6 +1,6 @@
 // 📄 src/app/admin/dashboard/loading.tsx
 // =============================================================================
-// CDC Manager — Dashboard admin: skeleton de carregamento
+// CDC Clínicas — Dashboard admin: skeleton de carregamento
 // -----------------------------------------------------------------------------
 // A dashboard corre ~15 queries; num cold start (Vercel + Atlas M0) o primeiro
 // paint pode demorar segundos. Sem isto, o utilizador vê um ecrã branco — má

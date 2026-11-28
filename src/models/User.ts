@@ -1,6 +1,6 @@
 // 📄 src/models/User.ts
 // =============================================================================
-// CDC Manager — Model: User
+// CDC Clínicas — Model: User
 // -----------------------------------------------------------------------------
 // Conta de acesso ao sistema. Um User existe para QUALQUER pessoa que faz
 // login: admin, rececionista, médico ou paciente. Os dados de domínio vivem

@@ -1,6 +1,6 @@
 // 📄 src/lib/consult-window.ts
 // =============================================================================
-// CDC Manager — Janela de tempo da barra da consulta
+// CDC Clínicas — Janela de tempo da barra da consulta
 // -----------------------------------------------------------------------------
 // Victor, 25/11/2026 (resposta A3, substitui a regra da 9.ª ronda/15):
 // "A barra começa a correr quando o médico puxa o paciente e termina no

@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/CancelledBox.tsx
 // =============================================================================
-// CDC Manager — Agenda: caixa "Canceladas" por baixo do calendário
+// CDC Clínicas — Agenda: caixa "Canceladas" por baixo do calendário
 // -----------------------------------------------------------------------------
 // Victor (email de 11/11 e áudio de 12/11/2026): "uma caixa abaixo do
 // calendário, onde todos podem clicar e ver quem cancelou e porquê, e quem

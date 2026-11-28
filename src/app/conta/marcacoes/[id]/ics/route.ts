@@ -1,6 +1,6 @@
 // 📄 src/app/conta/marcacoes/[id]/ics/route.ts
 // =============================================================================
-// CDC Manager — Portal do Paciente: "Adicionar ao calendário" (.ics)
+// CDC Clínicas — Portal do Paciente: "Adicionar ao calendário" (.ics)
 // -----------------------------------------------------------------------------
 // GET com sessão de paciente → ficheiro iCalendar da PRÓPRIA marcação
 // (patientId da sessão na query — regra nº 1 do portal). Abre direto no
@@ -77,7 +77,9 @@ export async function GET(
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    `UID:${id}@${esc(org.appName.toLowerCase().replace(/\s+/g, '-'))}`,
+    // UID fixo: o domínio antigo mantém-se para o calendário do paciente
+    // reconhecer as marcações já importadas (mudar = eventos duplicados)
+    `UID:${id}@cdc-manager`,
     `DTSTAMP:${icsDate(new Date())}`,
     `DTSTART:${icsDate(appt.startAt as Date)}`,
     `DTEND:${icsDate(appt.endAt as Date)}`,

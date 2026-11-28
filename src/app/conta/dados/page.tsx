@@ -1,6 +1,6 @@
 // 📄 src/app/conta/dados/page.tsx
 // =============================================================================
-// CDC Manager — Portal do Paciente: os meus dados
+// CDC Clínicas — Portal do Paciente: os meus dados
 // -----------------------------------------------------------------------------
 // Dados pessoais em LEITURA (transparência RGPD: o titular vê o que a
 // clínica guarda sobre si) + estado dos consentimentos com data. Edição

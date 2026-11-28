@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/SignaturePad.tsx
 // =============================================================================
-// CDC Manager — Assinatura no ecrã (consentimentos)
+// CDC Clínicas — Assinatura no ecrã (consentimentos)
 // -----------------------------------------------------------------------------
 // Canvas de assinatura para o paciente assinar no ecrã do gabinete (rato,
 // caneta ou dedo — pointer events cobrem tudo). Exporta PNG via

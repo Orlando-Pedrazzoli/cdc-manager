@@ -1,6 +1,6 @@
 // 📄 src/lib/budget-pdf.tsx
 // =============================================================================
-// CDC Manager — PDF A4 do orçamento para entregar ao paciente (27/11/2026)
+// CDC Clínicas — PDF A4 do orçamento para entregar ao paciente (27/11/2026)
 // Cabeçalho igual ao dos documentos clínicos (logo + clínica). As contas vêm
 // feitas de lib/budget-print.ts; aqui só se desenha.
 // =============================================================================
@@ -273,7 +273,7 @@ export function BudgetPdf({ input }: { input: BudgetPdfInput }) {
           style={s.footer}
           fixed
           render={({ pageNumber, totalPages }) =>
-            `Orçamento emitido pelo CDC Manager · página ${pageNumber} de ${totalPages}`
+            `Orçamento emitido pelo CDC Clínicas · página ${pageNumber} de ${totalPages}`
           }
         />
       </Page>

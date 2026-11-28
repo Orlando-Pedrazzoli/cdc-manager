@@ -1,6 +1,6 @@
 // 📄 src/models/LegacyInvoice.ts
 // =============================================================================
-// CDC Manager — Model: LegacyInvoice (arquivo de faturação do Dentoral)
+// CDC Clínicas — Model: LegacyInvoice (arquivo de faturação do Dentoral)
 // -----------------------------------------------------------------------------
 // Documentos de faturação emitidos pelo Dentoral (2010 → migração), guardados
 // como ARQUIVO READ-ONLY: a clínica tem obrigação legal de os conservar (CIVA /

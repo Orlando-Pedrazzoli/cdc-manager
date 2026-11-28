@@ -1,6 +1,6 @@
 // 📄 src/lib/validations/patient.ts
 // =============================================================================
-// CDC Manager — Validações Zod: Paciente
+// CDC Clínicas — Validações Zod: Paciente
 // -----------------------------------------------------------------------------
 // Fonte única de validação dos dados administrativos do paciente, usada por
 // actions/patients.ts (server) e reutilizável nos formulários (client).

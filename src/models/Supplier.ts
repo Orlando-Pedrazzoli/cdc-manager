@@ -1,6 +1,6 @@
 // 📄 src/models/Supplier.ts
 // =============================================================================
-// CDC Manager — Model: Supplier (Fornecedor / Laboratório)
+// CDC Clínicas — Model: Supplier (Fornecedor / Laboratório)
 // -----------------------------------------------------------------------------
 // Pedido da Isabel (E3): "Esta entidade 'Laboratórios' pode ser criada no
 // separador FORNECEDORES mas na ficha ter um campo que permita colocar um

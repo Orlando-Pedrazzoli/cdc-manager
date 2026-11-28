@@ -1,6 +1,6 @@
 // 📄 src/models/TreatmentNote.ts
 // =============================================================================
-// CDC Manager — Model: nota do tratamento (ponto 32, Giulia, 27/11/2026)
+// CDC Clínicas — Model: nota do tratamento (ponto 32, Giulia, 27/11/2026)
 // Lista por paciente, mostrada na aba do odontograma. Regras em
 // lib/treatment-notes.ts. Arquivar ≠ apagar: a nota fica com quem a arquivou.
 // =============================================================================

@@ -1,6 +1,6 @@
 // 📄 src/actions/treatment-notes.ts
 // =============================================================================
-// CDC Manager — Server Actions: notas do tratamento (ponto 32, 27/11/2026)
+// CDC Clínicas — Server Actions: notas do tratamento (ponto 32, 27/11/2026)
 //   · addTreatmentNoteAction     — gestão, receção e médicos
 //   · archiveTreatmentNoteAction — quem pode ver o paciente pode arquivar
 // Gestão e receção veem qualquer paciente; o médico só os pacientes com quem

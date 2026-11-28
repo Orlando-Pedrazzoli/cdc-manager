@@ -1,6 +1,6 @@
 // 📄 src/app/admin/stock/locais/[id]/page.tsx
 // =============================================================================
-// CDC Manager — Stock por LOCAL: ecrã de um local (gabinete, central, …)
+// CDC Clínicas — Stock por LOCAL: ecrã de um local (gabinete, central, …)
 // -----------------------------------------------------------------------------
 // Produtos com saldo e níveis, requisição/devolução, contagem, quem
 // trabalhou no gabinete desde a última contagem (Appointment.roomId) e

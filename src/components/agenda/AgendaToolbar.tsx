@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/AgendaToolbar.tsx
 // =============================================================================
-// CDC Manager — Agenda: botão "Nova marcação" + modal
+// CDC Clínicas — Agenda: botão "Nova marcação" + modal
 // Client Component fino: o único trabalho é o estado open/close do
 // NewAppointmentModal (a página é server e não pode ter handlers).
 // 3.ª reunião/04: recebe nome curto + cor da clínica e passa-os ao modal.

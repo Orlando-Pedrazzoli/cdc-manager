@@ -1,6 +1,6 @@
 // 📄 src/lib/availability.ts
 // =============================================================================
-// CDC Manager — Motor de Disponibilidade
+// CDC Clínicas — Motor de Disponibilidade
 // -----------------------------------------------------------------------------
 // O ÚNICO sítio do sistema onde "hora de parede de Lisboa" (regras de horário
 // em HH:mm) se converte em instantes UTC (Appointment.startAt/endAt) — toda a

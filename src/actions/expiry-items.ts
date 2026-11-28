@@ -1,7 +1,7 @@
 // 📄 src/actions/expiry-items.ts
 'use server';
 // =============================================================================
-// CDC Manager — Prazos de validade: gravar e arquivar (8.ª ronda/16 e 17)
+// CDC Clínicas — Prazos de validade: gravar e arquivar (8.ª ronda/16 e 17)
 // Só a gestão. Ver src/models/ExpiryItem.ts.
 // =============================================================================
 

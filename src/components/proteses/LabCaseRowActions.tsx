@@ -1,6 +1,6 @@
 // 📄 src/components/proteses/LabCaseRowActions.tsx
 // =============================================================================
-// CDC Manager — Próteses: ações por linha da fila
+// CDC Clínicas — Próteses: ações por linha da fila
 // -----------------------------------------------------------------------------
 // sent     → [Recebida] [Nova data] [Cancelar]
 // received → [Colocada] [Cancelar]

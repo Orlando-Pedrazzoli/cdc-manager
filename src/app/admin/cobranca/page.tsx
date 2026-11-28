@@ -1,6 +1,6 @@
 // 📄 src/app/admin/cobranca/page.tsx
 // =============================================================================
-// CDC Manager — Receção: Cobrança
+// CDC Clínicas — Receção: Cobrança
 // -----------------------------------------------------------------------------
 // A fila de cobrança POR CLÍNICA (?clinic=, padrão da agenda): atos
 // executados (completed) ainda sem fatura, agrupados por paciente, com

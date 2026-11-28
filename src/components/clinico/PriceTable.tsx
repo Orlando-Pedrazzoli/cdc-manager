@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/PriceTable.tsx
 // =============================================================================
-// CDC Manager — Tabela de preços pesquisável (9.ª ronda, ponto 06)
+// CDC Clínicas — Tabela de preços pesquisável (9.ª ronda, ponto 06)
 // Só leitura. A pesquisa ignora acentos e maiúsculas e aceita várias
 // palavras ("coroa zirc"). Sem botões de exportar ou imprimir (ponto 08).
 // =============================================================================

@@ -1,6 +1,6 @@
 // 📄 src/app/admin/stock/[id]/page.tsx
 // =============================================================================
-// CDC Manager — Stock: extrato do produto (o "extrato bancário" do ledger)
+// CDC Clínicas — Stock: extrato do produto (o "extrato bancário" do ledger)
 // -----------------------------------------------------------------------------
 // Cabeçalho com os saldos por clínica + histórico imutável de movimentos:
 // data, tipo (entrada verde / saída vermelha), clínica, quantidade com

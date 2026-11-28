@@ -1,6 +1,6 @@
 // 📄 src/lib/signing.ts
 // =============================================================================
-// CDC Manager — Núcleo partilhado de assinatura (balcão E tablet)
+// CDC Clínicas — Núcleo partilhado de assinatura (balcão E tablet)
 // -----------------------------------------------------------------------------
 // 3.ª reunião (Victor, 09/10/2026): "o paciente assina no tablet, ao balcão,
 // o consentimento RGPD no momento da criação da ficha e os consentimentos

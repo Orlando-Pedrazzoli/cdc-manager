@@ -1,6 +1,6 @@
 // 📄 src/app/admin/relatorios/comissoes/pdf/route.ts
 // =============================================================================
-// CDC Manager — Extrato de pagamento de um médico em PDF (8.ª ronda/14)
+// CDC Clínicas — Extrato de pagamento de um médico em PDF (8.ª ronda/14)
 // GET ?mes=YYYY-MM&medico=<id>[&clinica=<id>] — só a gestão.
 // Mesmas regras de fecho de mês da listagem (lib/commission-accounting.ts).
 // Os ajustes manuais só entram sem filtro de clínica.

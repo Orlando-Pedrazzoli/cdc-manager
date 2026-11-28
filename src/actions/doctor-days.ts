@@ -1,6 +1,6 @@
 // 📄 src/actions/doctor-days.ts
 // =============================================================================
-// CDC Manager — Server Action: abrir, fechar e repor dias da agenda de um médico
+// CDC Clínicas — Server Action: abrir, fechar e repor dias da agenda de um médico
 // -----------------------------------------------------------------------------
 // Pedidos do Victor de 11/11/2026 (depois da 5.ª ronda):
 //   1. "Poder voltar atrás caso precise fechar horários, não só abrir" —

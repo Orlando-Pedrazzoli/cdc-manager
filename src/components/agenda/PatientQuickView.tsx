@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/PatientQuickView.tsx
 // =============================================================================
-// CDC Manager — Agenda: ficha rápida do paciente (Client Component)
+// CDC Clínicas — Agenda: ficha rápida do paciente (Client Component)
 // -----------------------------------------------------------------------------
 // 4.ª ronda (Victor, nov. 2026), ponto 05. Abre por cima da agenda ao clicar
 // no nome do paciente: contacto, alertas, saldo e próximas marcações, com

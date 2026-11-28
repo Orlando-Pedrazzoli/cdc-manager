@@ -1,6 +1,6 @@
 // 📄 src/lib/odontogram-history.ts
 // =============================================================================
-// CDC Manager — Odontograma: histórico de tratamentos do paciente (server)
+// CDC Clínicas — Odontograma: histórico de tratamentos do paciente (server)
 // -----------------------------------------------------------------------------
 // 4.ª ronda (Victor, nov. 2026), ponto 07: "mostrar no odontograma o
 // histórico do paciente: atos por dente e por data, com o médico responsável

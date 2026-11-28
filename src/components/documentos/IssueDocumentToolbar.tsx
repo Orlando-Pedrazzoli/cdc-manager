@@ -1,6 +1,6 @@
 // 📄 src/components/documentos/IssueDocumentToolbar.tsx
 // =============================================================================
-// CDC Manager — Server wrapper: carrega modelos permitidos + consultas
+// CDC Clínicas — Server wrapper: carrega modelos permitidos + consultas
 // recentes do paciente e renderiza o botão "Emitir documento".
 // =============================================================================
 

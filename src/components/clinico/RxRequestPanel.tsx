@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/RxRequestPanel.tsx
 // =============================================================================
-// CDC Manager — Consulta: painel de pedidos de Raio-X
+// CDC Clínicas — Consulta: painel de pedidos de Raio-X
 // -----------------------------------------------------------------------------
 // O gesto da triagem: o médico pede o RX daqui e o pedido cai NA HORA na
 // fila da sala de RX (/admin/rx). O estado volta para este painel

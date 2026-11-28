@@ -1,6 +1,6 @@
 // 📄 src/models/Organization.ts
 // =============================================================================
-// CDC Manager — Organização (o cliente do software)
+// CDC Clínicas — Organização (o cliente do software)
 // -----------------------------------------------------------------------------
 // A entidade que possui as clínicas: identidade visual (nome da app, logo,
 // cor), dados legais para documentos/emails e remetente de email. Tira o
@@ -16,12 +16,13 @@
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
 import { cache } from 'react';
 import { dbConnect } from '@/lib/mongodb';
+import { APP_NAME, normalizeAppName } from '@/lib/app-info';
 
 const OrganizationSchema = new Schema(
   {
     /** Nome comercial ("Centro Dentário Colombo") — cabeçalhos, emails */
     name: { type: String, required: true, trim: true, maxlength: 120 },
-    /** Nome da aplicação como o utilizador a vê ("CDC Manager") */
+    /** Nome da aplicação como o utilizador a vê ("CDC Clínicas") */
     appName: { type: String, required: true, trim: true, maxlength: 60 },
     /** Denominação social para documentos legais */
     legalName: { type: String, default: null, trim: true, maxlength: 160 },
@@ -114,7 +115,7 @@ export type Brand = {
 export const DEFAULT_BRAND: Brand = {
   id: null,
   name: 'Centro Dentário Colombo',
-  appName: 'CDC Manager',
+  appName: APP_NAME,
   legalName: 'D. Amaral, Assistência Prev. Dentária, Lda.',
   nipc: '505887533',
   address: 'Centro Comercial Colombo, Lisboa',
@@ -134,7 +135,7 @@ function toBrand(o: OrganizationDoc): Brand {
   return {
     id: String(o._id),
     name: o.name,
-    appName: o.appName,
+    appName: normalizeAppName(o.appName),
     legalName: o.legalName ?? null,
     nipc: o.nipc ?? null,
     address: o.address ?? null,

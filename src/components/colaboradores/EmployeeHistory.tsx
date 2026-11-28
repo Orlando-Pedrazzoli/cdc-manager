@@ -1,5 +1,5 @@
 // 📄 src/components/colaboradores/EmployeeHistory.tsx
-// CDC Manager — Ficha de colaborador: históricos append-only (aumentos,
+// CDC Clínicas — Ficha de colaborador: históricos append-only (aumentos,
 // categorias, advertências) com formulário de nova entrada (Fase 6A, E16)
 'use client';
 

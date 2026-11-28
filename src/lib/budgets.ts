@@ -1,6 +1,6 @@
 // 📄 src/lib/budgets.ts
 // =============================================================================
-// CDC Manager — Orçamentos entregues e pendentes (8.ª ronda/12 e 13)
+// CDC Clínicas — Orçamentos entregues e pendentes (8.ª ronda/12 e 13)
 // -----------------------------------------------------------------------------
 // Victor (17/11/2026):
 //   12 — "Todos os orçamentos emitidos pelos médicos ficam rastreáveis, para

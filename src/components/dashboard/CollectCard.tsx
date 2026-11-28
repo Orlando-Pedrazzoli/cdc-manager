@@ -1,6 +1,6 @@
 // 📄 src/components/dashboard/CollectCard.tsx
 // =============================================================================
-// CDC Manager — Dashboard: Por cobrar (o KPI financeiro operacional)
+// CDC Clínicas — Dashboard: Por cobrar (o KPI financeiro operacional)
 // -----------------------------------------------------------------------------
 // Dinheiro que o paciente ainda deve por atos executados (completed sem
 // fatura), qualquer data. Ganha destaque próprio e desdobra por clínica —

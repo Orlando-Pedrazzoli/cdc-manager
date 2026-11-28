@@ -1,6 +1,6 @@
 // 📄 src/components/layout/PostClinicSelect.tsx
 // =============================================================================
-// CDC Manager — "Este posto": em que unidade está este computador
+// CDC Clínicas — "Este posto": em que unidade está este computador
 // -----------------------------------------------------------------------------
 // 9.ª ronda (ponto 03). Escolhe-se uma vez em cada posto; a partir daí o
 // campo "Clínica" abre sempre nessa unidade (agenda, cobrança, faturação,

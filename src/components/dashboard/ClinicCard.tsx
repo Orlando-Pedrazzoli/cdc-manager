@@ -1,6 +1,6 @@
 // 📄 src/components/dashboard/ClinicCard.tsx
 // =============================================================================
-// CDC Manager — Dashboard: Clinic Overview (um cartão por clínica)
+// CDC Clínicas — Dashboard: Clinic Overview (um cartão por clínica)
 // -----------------------------------------------------------------------------
 // Permite comparar as clínicas lado a lado: ocupação (minutos bloqueantes ÷
 // abertura × gabinetes), consultas do dia com o seu progresso, o que está a

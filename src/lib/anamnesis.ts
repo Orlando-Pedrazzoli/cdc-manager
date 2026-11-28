@@ -1,6 +1,6 @@
 // 📄 src/lib/anamnesis.ts
 // =============================================================================
-// CDC Manager — Ficha de Anamnese do Centro Dentário Colombo (Fase 3B, E19)
+// CDC Clínicas — Ficha de Anamnese do Centro Dentário Colombo (Fase 3B, E19)
 // -----------------------------------------------------------------------------
 // Transcrição 1:1 da ficha em papel anexada pela Isabel:
 //   · ANAMNESE GERAL — Medicina Dentária (história médica, medicação e

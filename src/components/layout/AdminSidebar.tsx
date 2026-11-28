@@ -1,6 +1,6 @@
 // 📄 src/components/layout/AdminSidebar.tsx
 // =============================================================================
-// CDC Manager — Layout: Sidebar da área Admin/Receção
+// CDC Clínicas — Layout: Sidebar da área Admin/Receção
 // -----------------------------------------------------------------------------
 // Navegação lateral. Client Component apenas pelo usePathname (marcar a
 // secção ativa). Posicionamento (sticky no desktop / drawer no mobile) é
@@ -54,6 +54,8 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
+import { SidebarVersionFooter } from './AppVersion';
+import { APP_NAME } from '@/lib/app-info';
 
 type NavItem = {
   href: string;
@@ -205,7 +207,7 @@ export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
         >
           <Image
             src='/logo-cdc.png'
-            alt='CDC'
+            alt=''
             width={28}
             height={28}
             style={{ display: 'block' }}
@@ -219,7 +221,7 @@ export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
             lineHeight: 1.2,
           }}
         >
-          CDC Manager
+          {APP_NAME}
         </span>
       </Link>
 
@@ -320,6 +322,8 @@ export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         ))}
       </nav>
+
+      <SidebarVersionFooter />
     </aside>
   );
 }

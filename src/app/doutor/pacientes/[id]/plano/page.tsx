@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/pacientes/[id]/plano/page.tsx
 // =============================================================================
-// CDC Manager — Médico: Planos de tratamento do paciente
+// CDC Clínicas — Médico: Planos de tratamento do paciente
 // -----------------------------------------------------------------------------
 // Server Component. Lista os planos (mais recente primeiro) com itens,
 // totais e ações de ciclo de vida por estado. ?novo=1 abre o editor de

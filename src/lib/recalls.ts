@@ -1,6 +1,6 @@
 // 📄 src/lib/recalls.ts
 // =============================================================================
-// CDC Manager — Recalls: geração e cancelamento de ciclos (server-side)
+// CDC Clínicas — Recalls: geração e cancelamento de ciclos (server-side)
 // -----------------------------------------------------------------------------
 // Chamado nos DOIS pontos onde um ato fica 'completed':
 //   · actions/procedures.ts → addProcedureAction (registo direto na consulta)

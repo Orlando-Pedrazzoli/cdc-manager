@@ -1,6 +1,6 @@
 // 📄 src/models/SignatureRequest.ts
 // =============================================================================
-// CDC Manager — Pedido de assinatura para o tablet (3.ª reunião, out/2026)
+// CDC Clínicas — Pedido de assinatura para o tablet (3.ª reunião, out/2026)
 // -----------------------------------------------------------------------------
 // A receção prepara o documento no PC e "envia para o tablet" da clínica; o
 // tablet (/quiosque) mostra o pedido mais antigo pendente da SUA clínica, o

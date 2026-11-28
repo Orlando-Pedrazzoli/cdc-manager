@@ -1,6 +1,6 @@
 // 📄 src/components/stock/CountForm.tsx
 // =============================================================================
-// CDC Manager — Contagem de um local: formulário de fecho
+// CDC Clínicas — Contagem de um local: formulário de fecho
 // -----------------------------------------------------------------------------
 // Uma linha por produto com o ESPERADO (congelado na abertura) e o campo
 // CONTADO. A diferença aparece em tempo real com a cor certa (falta =

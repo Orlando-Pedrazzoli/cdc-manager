@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/odontograma/tooth-art.types.ts
 // =============================================================================
-// CDC Manager — Odontograma: tipos da arte anatómica gerada
+// CDC Clínicas — Odontograma: tipos da arte anatómica gerada
 // (ver scripts/odontograma/build-tooth-art.mjs)
 // =============================================================================
 

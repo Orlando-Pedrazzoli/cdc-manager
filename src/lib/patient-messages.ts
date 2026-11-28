@@ -1,6 +1,6 @@
 // 📄 src/lib/patient-messages.ts
 // =============================================================================
-// CDC Manager — Mensagens ao paciente a partir do dashboard (7.ª ronda/A1)
+// CDC Clínicas — Mensagens ao paciente a partir do dashboard (7.ª ronda/A1)
 // -----------------------------------------------------------------------------
 // Victor (12/11/2026): "No bloco 'Aniversários hoje', poder enviar uma
 // mensagem de parabéns diretamente a partir do sistema. No bloco 'Faltas e

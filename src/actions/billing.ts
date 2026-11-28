@@ -1,6 +1,6 @@
 // 📄 src/actions/billing.ts
 // =============================================================================
-// CDC Manager — Actions: cobrança no balcão (receção/admin)
+// CDC Clínicas — Actions: cobrança no balcão (receção/admin)
 // -----------------------------------------------------------------------------
 // checkoutAction — regista a cobrança dos atos selecionados de um paciente:
 //   · cria a Invoice em 'awaiting-emission' (pagamento recebido AGORA;

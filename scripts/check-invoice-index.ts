@@ -1,6 +1,6 @@
 // 📄 scripts/check-invoice-index.ts
 // =============================================================================
-// CDC Manager — Verificação SÓ DE LEITURA do índice `invoices.moloniDocumentId_1`
+// CDC Clínicas — Verificação SÓ DE LEITURA do índice `invoices.moloniDocumentId_1`
 // -----------------------------------------------------------------------------
 // Responde à pergunta "já corri o fix-invoice-index.ts nesta base?".
 // Não altera nada. Correr contra CADA base (dev e produção):

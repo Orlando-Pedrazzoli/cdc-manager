@@ -1,6 +1,6 @@
 # CDC-RX-INSTALAR v3
 # =============================================================================
-# CDC Manager - Raio-X: instala ou atualiza o lancador cdcrx:// neste posto,
+# CDC Clinicas - Raio-X: instala ou atualiza o lancador cdcrx:// neste posto,
 # para o utilizador do Windows que esta com sessao aberta. SEM administrador.
 #
 # Num PowerShell normal (Windows + R, powershell, Enter), colar UMA linha:
@@ -74,7 +74,7 @@
     # 3. Protocolo cdcrx:// (so este utilizador)
     $k = 'HKCU:\Software\Classes\cdcrx'
     New-Item "$k\shell\open\command" -Force | Out-Null
-    Set-ItemProperty $k -Name '(default)' -Value 'URL:CDC Manager Raio-X'
+    Set-ItemProperty $k -Name '(default)' -Value 'URL:CDC Clinicas Raio-X'
     New-ItemProperty $k -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     Set-ItemProperty "$k\shell\open\command" -Name '(default)' -Value ('"{0}" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{1}" "%1"' -f $ps, (Join-Path $dir 'cdc-rx-launcher.ps1'))

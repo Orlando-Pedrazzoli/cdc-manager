@@ -1,7 +1,7 @@
 // 📄 src/components/agenda/CalendarDoctorSelect.tsx
 'use client';
 // =============================================================================
-// CDC Manager — Agenda: de quem é a ocupação que o calendário mostra
+// CDC Clínicas — Agenda: de quem é a ocupação que o calendário mostra
 // -----------------------------------------------------------------------------
 // 25/11/2026: em vez de um calendário por médico (11 a 24 calendários não
 // cabem no ecrã), um só calendário com este seletor por cima. "Todos os

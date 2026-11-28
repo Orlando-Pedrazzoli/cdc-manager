@@ -1,6 +1,6 @@
 // 📄 scripts/tests/commissions.test.ts
 // =============================================================================
-// CDC Manager — Testes do motor financeiro (Fase 1)
+// CDC Clínicas — Testes do motor financeiro (Fase 1)
 // Correr: npx tsx scripts/tests/commissions.test.ts
 // Sem framework: asserts nativos, sai com código ≠ 0 se algo falhar.
 // =============================================================================

@@ -1,6 +1,6 @@
 // 📄 scripts/import-precos.ts
 // =============================================================================
-// CDC Manager — Importação da matriz REAL de preços (Dentoral → MongoDB)
+// CDC Clínicas — Importação da matriz REAL de preços (Dentoral → MongoDB)
 // -----------------------------------------------------------------------------
 // Fonte: scripts/data/tab-precos-colombo.json — gerado a partir de
 // Tab_preços_colombo.xls (report do Dentoral 6.7.11.5, Victor Ruiz, ago/2026).
@@ -288,7 +288,7 @@ async function runImport(items: ImportItem[]) {
 
 async function main() {
   console.log(
-    `CDC Manager — importação da matriz de preços ${dryRun ? '(DRY-RUN — nada será gravado)' : ''}`,
+    `CDC Clínicas — importação da matriz de preços ${dryRun ? '(DRY-RUN — nada será gravado)' : ''}`,
   );
 
   const items = loadAndValidate();

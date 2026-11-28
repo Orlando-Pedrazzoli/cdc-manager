@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/RescheduleForm.tsx
 // =============================================================================
-// CDC Manager — Agenda: remarcar (Fase 4B, P3)
+// CDC Clínicas — Agenda: remarcar (Fase 4B, P3)
 // -----------------------------------------------------------------------------
 // "Remarcar para outro médico no mesmo dia, ou em outro dia." Vive dentro
 // do painel da marcação (AgendaGrid): data, hora, médico da clínica (ou

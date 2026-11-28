@@ -1,6 +1,6 @@
 // 📄 src/lib/credit-notes.ts
 // =============================================================================
-// CDC Manager — Anulação e notas de crédito: regras (pedido da Isabel, 25/11)
+// CDC Clínicas — Anulação e notas de crédito: regras (pedido da Isabel, 25/11)
 // -----------------------------------------------------------------------------
 //   · ANULAR um documento só no PRÓPRIO DIA da emissão (dia de Lisboa) e só
 //     pela gestão. Depois desse dia, só com NOTA DE CRÉDITO.

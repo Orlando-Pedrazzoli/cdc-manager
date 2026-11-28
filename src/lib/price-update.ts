@@ -1,6 +1,6 @@
 // 📄 src/lib/price-update.ts
 // =============================================================================
-// CDC Manager — Aumentos de tabela (Fase 4, E8) — aritmética pura
+// CDC Clínicas — Aumentos de tabela (Fase 4, E8) — aritmética pura
 // -----------------------------------------------------------------------------
 // "Nas tabelas de preços deve ser possível fazer aumentos de preços quer por
 // % quer por valor … a nível geral da tabela, apenas na categoria de

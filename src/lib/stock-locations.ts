@@ -1,6 +1,6 @@
 // 📄 src/lib/stock-locations.ts
 // =============================================================================
-// CDC Manager — Stock por LOCAL: leituras para os ecrãs (server-only)
+// CDC Clínicas — Stock por LOCAL: leituras para os ecrãs (server-only)
 // -----------------------------------------------------------------------------
 //   getLocationsOverview  → cartões de locais por clínica (saldos, alertas,
 //                           estado da contagem)

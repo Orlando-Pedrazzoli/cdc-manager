@@ -1,6 +1,6 @@
 // 📄 src/app/admin/listagens/[key]/page.tsx
 // =============================================================================
-// CDC Manager — Uma listagem (Fase 5B): filtros por URL, tabela genérica,
+// CDC Clínicas — Uma listagem (Fase 5B): filtros por URL, tabela genérica,
 // totais, CSV e impressão. A lógica de cada listagem está em lib/listagens.ts.
 // =============================================================================
 

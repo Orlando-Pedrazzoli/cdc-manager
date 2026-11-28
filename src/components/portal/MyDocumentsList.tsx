@@ -1,6 +1,6 @@
 // 📄 src/components/portal/MyDocumentsList.tsx
 // =============================================================================
-// CDC Manager — Portal do Paciente: lista de documentos com download
+// CDC Clínicas — Portal do Paciente: lista de documentos com download
 // -----------------------------------------------------------------------------
 // Recebe do Server Component APENAS documentos já filtrados (visibleToPatient
 // + não anulados + do próprio) — este componente não decide segurança, só

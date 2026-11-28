@@ -1,6 +1,6 @@
 // 📄 src/models/Odontogram.ts
 // =============================================================================
-// CDC Manager — Model: Odontogram
+// CDC Clínicas — Model: Odontogram
 // -----------------------------------------------------------------------------
 // Estado dentário do paciente em notação FDI, com HISTÓRICO por versões:
 // cada alteração grava uma nova versão (snapshot completo) — o médico pode

@@ -1,6 +1,6 @@
 // 📄 src/components/configuracoes/OperationsPanel.tsx
 // =============================================================================
-// CDC Manager — Configurações → Operação (5.ª ronda, Victor, nov. 2026)
+// CDC Clínicas — Configurações → Operação (5.ª ronda, Victor, nov. 2026)
 // -----------------------------------------------------------------------------
 // Dois cartões: Promoção do mês (09) e Acesso só dentro da clínica (14).
 // Convenção do projeto: visual crítico em inline style.

@@ -1,6 +1,6 @@
 // 📄 src/lib/moloni-payloads.ts
 // =============================================================================
-// CDC Manager — Moloni: montagem de pedidos (funções puras, com testes)
+// CDC Clínicas — Moloni: montagem de pedidos (funções puras, com testes)
 // -----------------------------------------------------------------------------
 // 28/11: conferido com a documentação oficial (moloni.pt/dev).
 // · creditNotes/insert: cada linha tem de levar `related_id` = o

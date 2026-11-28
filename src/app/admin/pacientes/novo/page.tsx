@@ -1,6 +1,6 @@
 // 📄 src/app/admin/pacientes/novo/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Novo Paciente
+// CDC Clínicas — Admin: Novo Paciente
 // -----------------------------------------------------------------------------
 // Server Component: carrega os médicos ativos (para o select "médico
 // habitual") e entrega o PatientForm em modo criação. O nº de processo é

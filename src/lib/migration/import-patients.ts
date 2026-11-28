@@ -1,6 +1,6 @@
 // 📄 src/lib/migration/import-patients.ts
 // =============================================================================
-// CDC Manager — Migração: Pacientes do Dentoral (Colombo + Buraca)
+// CDC Clínicas — Migração: Pacientes do Dentoral (Colombo + Buraca)
 // -----------------------------------------------------------------------------
 // Importa o export de UMA instalação Dentoral de cada vez:
 //

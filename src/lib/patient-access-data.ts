@@ -1,6 +1,6 @@
 // 📄 src/lib/patient-access-data.ts
 // =============================================================================
-// CDC Manager — Acesso do médico às fichas: registo e leitura (9.ª ronda/08)
+// CDC Clínicas — Acesso do médico às fichas: registo e leitura (9.ª ronda/08)
 // Só para Server Components e actions. Regras em lib/patient-access.ts.
 // =============================================================================
 

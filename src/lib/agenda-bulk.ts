@@ -1,6 +1,6 @@
 // 📄 src/lib/agenda-bulk.ts
 // =============================================================================
-// CDC Manager — Agenda: contas puras da 8.ª ronda (Victor, 17/11/2026)
+// CDC Clínicas — Agenda: contas puras da 8.ª ronda (Victor, 17/11/2026)
 // -----------------------------------------------------------------------------
 // · 03 — abrir a agenda "por dia da semana" num período: "todas as quintas de
 //   janeiro", "todos os sábados ou domingos de 2027"

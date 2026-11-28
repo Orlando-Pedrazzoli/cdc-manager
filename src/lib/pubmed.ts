@@ -1,6 +1,6 @@
 // 📄 src/lib/pubmed.ts
 // =============================================================================
-// CDC Manager — Cliente PubMed (NCBI E-utilities) — servidor
+// CDC Clínicas — Cliente PubMed (NCBI E-utilities) — servidor
 // -----------------------------------------------------------------------------
 // Gratuito e sem chave (≤3 pedidos/s). Identificamos a aplicação com `tool`
 // e `email` como a NCBI recomenda; se existir NCBI_API_KEY no ambiente,
@@ -10,12 +10,14 @@
 //   fetchAbstract → EFetch (texto do abstract)
 // =============================================================================
 
+import { APP_SLUG } from './app-info';
+
 const BASE = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 // A NCBI às vezes fica pendurada: mais vale falhar e mostrar "tente de novo"
 const TIMEOUT_MS = 10_000;
 const IDENT = () => {
   const p = new URLSearchParams({
-    tool: 'cdc-manager',
+    tool: APP_SLUG,
     email: process.env.NCBI_EMAIL ?? 'geral@cdcolombo.pt',
   });
   if (process.env.NCBI_API_KEY) p.set('api_key', process.env.NCBI_API_KEY);

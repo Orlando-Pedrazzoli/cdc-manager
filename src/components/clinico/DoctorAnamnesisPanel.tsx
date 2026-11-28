@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/DoctorAnamnesisPanel.tsx
 // =============================================================================
-// CDC Manager — Ficha do médico: separador Anamnese (Fase 3B)
+// CDC Clínicas — Ficha do médico: separador Anamnese (Fase 3B)
 // -----------------------------------------------------------------------------
 // Ordem pensada para o médico ("anamnese de fácil acesso", P12):
 //   1. Estado (em falta / desatualizada / por validar / válida) + Validar

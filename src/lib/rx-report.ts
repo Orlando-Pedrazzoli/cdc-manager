@@ -1,6 +1,6 @@
 // 📄 src/lib/rx-report.ts
 // =============================================================================
-// CDC Manager — Relatório da radiografia (ponto 31 da Giulia, 27/11/2026)
+// CDC Clínicas — Relatório da radiografia (ponto 31 da Giulia, 27/11/2026)
 // -----------------------------------------------------------------------------
 // "A descrição do ato é «realização e interpretação de radiografia». Se
 // cobramos a interpretação, devia existir registo dela." O médico que pediu

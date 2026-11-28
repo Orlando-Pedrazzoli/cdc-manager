@@ -1,6 +1,6 @@
 // 📄 scripts/escala/escala-2026-11.ts
 // =============================================================================
-// CDC Manager — Escala dos médicos (5.ª ronda/08, Victor, nov. 2026)
+// CDC Clínicas — Escala dos médicos (5.ª ronda/08, Victor, nov. 2026)
 // -----------------------------------------------------------------------------
 // Transcrição do quadro "HORÁRIO DOS MÉDICOS 2026" enviado pelo Victor
 // (print no deck de 11/11/2026): Colombo com turnos Manhã 09h00–16h00 e

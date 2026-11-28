@@ -1,5 +1,5 @@
 // 📄 src/app/admin/colaboradores/[id]/page.tsx
-// CDC Manager — Admin: ficha de colaborador (Fase 6A, E16) — SÓ ADMIN
+// CDC Clínicas — Admin: ficha de colaborador (Fase 6A, E16) — SÓ ADMIN
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { auth } from '@/lib/auth';

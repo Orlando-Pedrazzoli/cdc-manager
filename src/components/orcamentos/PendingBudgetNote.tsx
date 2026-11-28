@@ -1,6 +1,6 @@
 // 📄 src/components/orcamentos/PendingBudgetNote.tsx
 // =============================================================================
-// CDC Manager — Odontograma: "Orçamento entregue no dia X, pendente"
+// CDC Clínicas — Odontograma: "Orçamento entregue no dia X, pendente"
 // (8.ª ronda/12, Victor 17/11/2026). Server Component. A linha desaparece
 // sozinha quando o paciente aceita, recusa ou o tratamento começa.
 // =============================================================================

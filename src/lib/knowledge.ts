@@ -1,6 +1,6 @@
 // 📄 src/lib/knowledge.ts
 // =============================================================================
-// CDC Manager — Protocolos internos e Treinamento (8.ª ronda/07 e 08)
+// CDC Clínicas — Protocolos internos e Treinamento (8.ª ronda/07 e 08)
 // -----------------------------------------------------------------------------
 // Victor (17/11/2026):
 //   07 — "Uma área com todos os processos administrativos da clínica, para

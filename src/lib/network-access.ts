@@ -1,6 +1,6 @@
 // 📄 src/lib/network-access.ts
 // =============================================================================
-// CDC Manager — Acesso só dentro da clínica (5.ª ronda/14, Victor, nov. 2026)
+// CDC Clínicas — Acesso só dentro da clínica (5.ª ronda/14, Victor, nov. 2026)
 // -----------------------------------------------------------------------------
 // "O acesso dos colaboradores deve ficar limitado à rede da clínica. De casa,
 // no telemóvel ou num portátil fora da clínica, não devem conseguir ver a

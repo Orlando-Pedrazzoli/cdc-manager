@@ -1,5 +1,5 @@
 // 📄 src/app/admin/listagens/page.tsx
-// CDC Manager — Admin/Receção: hub de listagens (Fase 5B — P8 + X2)
+// CDC Clínicas — Admin/Receção: hub de listagens (Fase 5B — P8 + X2)
 import Link from 'next/link';
 import { ListChecks, Receipt, Users } from 'lucide-react';
 import { auth } from '@/lib/auth';

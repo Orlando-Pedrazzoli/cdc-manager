@@ -1,6 +1,6 @@
 // 📄 src/models/CommissionAdjustment.ts
 // =============================================================================
-// CDC Manager — Model: CommissionAdjustment (estorno de remuneração)
+// CDC Clínicas — Model: CommissionAdjustment (estorno de remuneração)
 // -----------------------------------------------------------------------------
 // PROBLEMA (E2, email da Isabel): quando uma fatura é anulada por nota de
 // crédito e o erro está nos TRATAMENTOS, a linha tem de ser "contabilizada

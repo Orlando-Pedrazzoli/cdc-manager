@@ -1,6 +1,6 @@
 // 📄 src/lib/contract-access.ts
 // =============================================================================
-// CDC Manager — O médico vê contratos? (consulta à BD)
+// CDC Clínicas — O médico vê contratos? (consulta à BD)
 // Regra em lib/template-access.ts: vê os contratos da ficha se estiver
 // autorizado em pelo menos um modelo de contrato ativo.
 // =============================================================================

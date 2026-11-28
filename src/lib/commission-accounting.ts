@@ -1,6 +1,6 @@
 // 📄 src/lib/commission-accounting.ts
 // =============================================================================
-// CDC Manager — Contabilidade mensal de comissões (Fase 1)
+// CDC Clínicas — Contabilidade mensal de comissões (Fase 1)
 // -----------------------------------------------------------------------------
 // Fonte ÚNICA das regras de "fecho de mês" usadas por: relatórios admin,
 // listagem detalhada de remuneração, dashboard do médico e ações de

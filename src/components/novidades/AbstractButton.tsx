@@ -1,6 +1,6 @@
 // 📄 src/components/novidades/AbstractButton.tsx
 // =============================================================================
-// CDC Manager — Novidades: "Ver resumo" (abstract a pedido)
+// CDC Clínicas — Novidades: "Ver resumo" (abstract a pedido)
 // -----------------------------------------------------------------------------
 // Rapidez (24/11/2026):
 //  · o pedido arranca quando o rato pousa no botão um instante (ou o foco

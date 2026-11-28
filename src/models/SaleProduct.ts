@@ -1,6 +1,6 @@
 // 📄 src/models/SaleProduct.ts
 // =============================================================================
-// CDC Manager — Model: SaleProduct (produto de venda ao balcão)
+// CDC Clínicas — Model: SaleProduct (produto de venda ao balcão)
 // -----------------------------------------------------------------------------
 // 7.ª ronda/B2b. Catálogo do que a clínica VENDE ao paciente (bisnagas de
 // branqueamento, escovas, colutórios…). É diferente de `Product`, que é o

@@ -1,6 +1,6 @@
 // 📄 src/components/orcamentos/PrintBudgetLink.tsx
 // =============================================================================
-// CDC Manager — "Imprimir" de um orçamento: abre o PDF A4 num separador novo,
+// CDC Clínicas — "Imprimir" de um orçamento: abre o PDF A4 num separador novo,
 // de onde se imprime ou guarda (pedido do Victor, 27/11/2026).
 // `area` decide a rota: gestão/receção (/admin) ou médico (/doutor).
 // =============================================================================

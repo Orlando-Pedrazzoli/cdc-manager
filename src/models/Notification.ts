@@ -1,6 +1,6 @@
 // 📄 src/models/Notification.ts
 // =============================================================================
-// CDC Manager — Model: Notification
+// CDC Clínicas — Model: Notification
 // -----------------------------------------------------------------------------
 // Registo (outbox) de TODAS as comunicações enviadas a pacientes e staff:
 // confirmações, lembretes, códigos de ativação, ofertas de waitlist,

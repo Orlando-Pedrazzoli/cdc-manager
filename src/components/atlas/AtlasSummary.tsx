@@ -1,6 +1,6 @@
 // 📄 src/components/atlas/AtlasSummary.tsx
 // =============================================================================
-// CDC Manager — Atlas: "O que percebemos até agora" (v2) — resumo para o
+// CDC Clínicas — Atlas: "O que percebemos até agora" (v2) — resumo para o
 // paciente no fim da jornada. Nada é gravado.
 // =============================================================================
 

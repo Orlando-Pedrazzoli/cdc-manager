@@ -1,6 +1,6 @@
 // 📄 src/app/admin/stock/page.tsx
 // =============================================================================
-// CDC Manager — Admin/Receção: Stock
+// CDC Clínicas — Admin/Receção: Stock
 // -----------------------------------------------------------------------------
 // Vista única com o catálogo completo e saldos por clínica lado a lado
 // (o dia a dia da receção é uma tabela, não navegação). Os saldos vêm do

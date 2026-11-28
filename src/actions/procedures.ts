@@ -1,6 +1,6 @@
 // 📄 src/actions/procedures.ts
 // =============================================================================
-// CDC Manager — Actions: fluxo da consulta (área do médico)
+// CDC Clínicas — Actions: fluxo da consulta (área do médico)
 // -----------------------------------------------------------------------------
 // TODAS as actions deste ficheiro são do MÉDICO e vivem sob RBAC duplo:
 //   1. rota /doutor (proxy) — só role doctor entra

@@ -1,6 +1,6 @@
 // 📄 src/components/pacientes/RelativesEditor.tsx
 // =============================================================================
-// CDC Manager — Ficha do paciente: familiares / pessoas de referência (E11)
+// CDC Clínicas — Ficha do paciente: familiares / pessoas de referência (E11)
 // -----------------------------------------------------------------------------
 // "linkar ou colocar o número de sistema de outro paciente que seja família,
 // nome, telefone e identificar o grau de parentesco". Cada linha é OU outro

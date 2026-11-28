@@ -1,5 +1,5 @@
 // 📄 src/components/faturacao/MoloniButtons.tsx
-// CDC Manager — Fatura: emitir no Moloni / abrir PDF certificado (Fase 7A)
+// CDC Clínicas — Fatura: emitir no Moloni / abrir PDF certificado (Fase 7A)
 // 25/11: emite a FATURA e os RECIBOS dos pagamentos (nunca fatura-recibo);
 // se faltar o recibo de algum pagamento, mostra "Emitir recibo".
 'use client';

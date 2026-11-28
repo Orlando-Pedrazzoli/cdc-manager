@@ -1,12 +1,12 @@
 // 📄 src/lib/rx-launch.ts
 // =============================================================================
-// CDC Manager — Raio-X: abrir o paciente no software de imagem do posto
+// CDC Clínicas — Raio-X: abrir o paciente no software de imagem do posto
 // -----------------------------------------------------------------------------
 // Paridade com o Dentoral: a ficha do paciente abre esse paciente no iRYS
 // (MyRay) ou no Kodak / CS Imaging (Carestream: sensores dos gabinetes e
 // panorâmica). As imagens ficam onde estão; nada é importado.
 //
-// O CDC Manager é web, por isso não lança programas: constrói um endereço
+// O CDC Clínicas é web, por isso não lança programas: constrói um endereço
 // `cdcrx://` que o LANÇADOR instalado no posto (public/rx-agent) recebe,
 // valida e converte na mesma linha de comandos que o Dentoral usa.
 //

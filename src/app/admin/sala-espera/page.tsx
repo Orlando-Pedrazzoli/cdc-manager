@@ -1,6 +1,6 @@
 // 📄 src/app/admin/sala-espera/page.tsx
 // =============================================================================
-// CDC Manager — Admin/Receção: Gestão de sala de espera (Fase 2, P6)
+// CDC Clínicas — Admin/Receção: Gestão de sala de espera (Fase 2, P6)
 // -----------------------------------------------------------------------------
 // Paridade com o ecrã "Sala de Espera e Atendimentos" do Dentoral:
 //   Ordem · Agenda · Deu entrada · Início consulta · Esperou · Fim · Tempo ·

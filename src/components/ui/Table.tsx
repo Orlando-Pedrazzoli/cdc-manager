@@ -1,6 +1,6 @@
 // 📄 src/components/ui/Table.tsx
 // =============================================================================
-// CDC Manager — UI: Table
+// CDC Clínicas — UI: Table
 // -----------------------------------------------------------------------------
 // Tabela composável para as listagens do admin (estilo Dentoral melhorado:
 // densa, legível, com hover). Presentacional — funciona em Server Components,

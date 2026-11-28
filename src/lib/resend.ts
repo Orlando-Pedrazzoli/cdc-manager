@@ -1,6 +1,6 @@
 // 📄 src/lib/resend.ts
 // =============================================================================
-// CDC Manager — Cliente Resend + templates de email transacional
+// CDC Clínicas — Cliente Resend + templates de email transacional
 // -----------------------------------------------------------------------------
 // Ponto único de envio de email do sistema. Sprint 1 cobre:
 //   1. Convite de ativação de conta (código CDC-XXXX-XXXX)

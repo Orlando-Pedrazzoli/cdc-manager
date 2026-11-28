@@ -1,6 +1,6 @@
 // 📄 src/actions/lab-cases.ts
 // =============================================================================
-// CDC Manager — Actions: casos de laboratório (próteses)
+// CDC Clínicas — Actions: casos de laboratório (próteses)
 // -----------------------------------------------------------------------------
 // RBAC: staff (admin + receção) — é a receção quem envia, recebe e cobra o
 // laboratório. Transições:

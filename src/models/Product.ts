@@ -1,6 +1,6 @@
 // 📄 src/models/Product.ts
 // =============================================================================
-// CDC Manager — Model: Product
+// CDC Clínicas — Model: Product
 // -----------------------------------------------------------------------------
 // Material de consumo clínico (catálogo de stocks). Espelha o que o Dentoral
 // tem em "Famílias de Materiais" mas com o essencial bem resolvido:

@@ -1,6 +1,6 @@
 // 📄 src/actions/documents.ts
 // =============================================================================
-// CDC Manager — Actions: Documentos clínicos (admin + receção + médicos)
+// CDC Clínicas — Actions: Documentos clínicos (admin + receção + médicos)
 // -----------------------------------------------------------------------------
 // Fluxo de upload em 3 passos (ver lib/storage.ts):
 //   1. createDocumentUploadTicketAction → documentId novo + URL PUT assinada

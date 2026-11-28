@@ -1,6 +1,6 @@
 // 📄 src/models/Appointment.ts
 // =============================================================================
-// CDC Manager — Model: Appointment
+// CDC Clínicas — Model: Appointment
 // -----------------------------------------------------------------------------
 // A marcação. Cada documento representa um bloco reservado na agenda de UMA
 // clínica (Colombo ou Buraca), com o ciclo de vida completo do fluxo.

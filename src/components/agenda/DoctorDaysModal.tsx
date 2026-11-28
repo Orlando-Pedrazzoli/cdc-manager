@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/DoctorDaysModal.tsx
 // =============================================================================
-// CDC Manager — Agenda: abrir, fechar ou repor dias da agenda de um médico
+// CDC Clínicas — Agenda: abrir, fechar ou repor dias da agenda de um médico
 // -----------------------------------------------------------------------------
 // Pedidos do Victor de 11/11/2026: (1) poder FECHAR ou reduzir um horário, não
 // só abrir; (2) fazê-lo para VÁRIOS DIAS de uma vez. Substitui o antigo

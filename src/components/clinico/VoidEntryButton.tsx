@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/VoidEntryButton.tsx
 // =============================================================================
-// CDC Manager — Odontograma (gestão): anular um lançamento errado
+// CDC Clínicas — Odontograma (gestão): anular um lançamento errado
 // -----------------------------------------------------------------------------
 // 6.ª ronda/03 (Victor, nov. 2026): médico e gestão podem corrigir
 // lançamentos errados (tratamento errado, dente errado); a receção não.

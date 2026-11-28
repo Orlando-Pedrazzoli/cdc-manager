@@ -1,6 +1,6 @@
 // 📄 src/lib/month-grid.ts
 // =============================================================================
-// CDC Manager — Grelha de um mês (Seg–Dom) para a vista mensal da agenda
+// CDC Clínicas — Grelha de um mês (Seg–Dom) para a vista mensal da agenda
 // Ponto 26 (Giulia, 27/11/2026): "Acrescentar uma vista mensal [na agenda do
 // médico], com o mesmo esquema de cores do dashboard da receção."
 // Datas como texto "YYYY-MM-DD" e aritmética em UTC ao meio-dia, para não

@@ -1,6 +1,6 @@
 // 📄 src/lib/branding.ts
 // =============================================================================
-// CDC Manager — Helpers de identidade visual (sem acesso a base de dados)
+// CDC Clínicas — Helpers de identidade visual (sem acesso a base de dados)
 // -----------------------------------------------------------------------------
 // · clinicLabel(c)  — nome curto da clínica para pastilhas/pills
 //                     (Clinic.shortName, senão slug capitalizado)

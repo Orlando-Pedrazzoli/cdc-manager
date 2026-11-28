@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/treinamento/page.tsx
 // =============================================================================
-// CDC Manager — Treinamento do CDC, versão Médicos (8.ª ronda/08)
+// CDC Clínicas — Treinamento do CDC, versão Médicos (8.ª ronda/08)
 // Só leitura: os artigos publicados da versão "Médicos".
 // =============================================================================
 

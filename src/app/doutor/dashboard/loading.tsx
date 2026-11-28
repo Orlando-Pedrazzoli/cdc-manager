@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/dashboard/loading.tsx
 // =============================================================================
-// CDC Manager — Dashboard médico: skeleton de carregamento
+// CDC Clínicas — Dashboard médico: skeleton de carregamento
 // -----------------------------------------------------------------------------
 // Mesmo racional da admin: várias queries (dia + mês + sparkline) num cold
 // start podem demorar; o App Router mostra isto instantaneamente com a

@@ -1,6 +1,6 @@
 // 📄 src/components/documentos/TemplateEditor.tsx
 // =============================================================================
-// CDC Manager — Admin: editor de um modelo de documento (Fase 5A, P14)
+// CDC Clínicas — Admin: editor de um modelo de documento (Fase 5A, P14)
 // =============================================================================
 
 'use client';

@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/AnamnesisReadView.tsx
 // =============================================================================
-// CDC Manager — Leitura compacta da ficha de anamnese (Fase 3B)
+// CDC Clínicas — Leitura compacta da ficha de anamnese (Fase 3B)
 // Mostra SÓ o que está marcado/preenchido (a ficha em branco é ruído).
 // Server-safe. Usado na ficha do médico ("anamnese de fácil acesso", P12).
 // =============================================================================

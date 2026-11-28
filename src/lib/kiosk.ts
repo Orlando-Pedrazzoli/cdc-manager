@@ -1,6 +1,6 @@
 // 📄 src/lib/kiosk.ts
 // =============================================================================
-// CDC Manager — Tablet de assinatura: identidade do dispositivo
+// CDC Clínicas — Tablet de assinatura: identidade do dispositivo
 // -----------------------------------------------------------------------------
 // O tablet não tem conta de utilizador: identifica-se por um segredo da
 // CLÍNICA (Clinic.kioskToken) guardado em cookie httpOnly no próprio

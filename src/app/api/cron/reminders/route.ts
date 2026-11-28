@@ -1,6 +1,6 @@
 // 📄 src/app/api/cron/reminders/route.ts
 // =============================================================================
-// CDC Manager — CRON: lembretes 24h antes da consulta
+// CDC Clínicas — CRON: lembretes 24h antes da consulta
 // -----------------------------------------------------------------------------
 // Invocado de hora a hora (vercel.json). Para cada marcação que COMEÇA nas
 // próximas 24 horas, ainda ativa e sem lembrete enviado:

@@ -1,6 +1,6 @@
 // 📄 src/lib/patient-alerts.ts
 // =============================================================================
-// CDC Manager — Avisos do paciente (7.ª ronda/B5)
+// CDC Clínicas — Avisos do paciente (7.ª ronda/B5)
 // -----------------------------------------------------------------------------
 // Victor (13/11/2026): "Colocar ao tentar fazer a marcação, e ao abrir o
 // odontograma, um pop-up com observações importantes sobre o paciente, por

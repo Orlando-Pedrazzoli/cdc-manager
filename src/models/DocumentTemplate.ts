@@ -1,6 +1,6 @@
 // 📄 src/models/DocumentTemplate.ts
 // =============================================================================
-// CDC Manager — Model: DocumentTemplate (modelos de documentos — Fase 5A)
+// CDC Clínicas — Model: DocumentTemplate (modelos de documentos — Fase 5A)
 // Texto com placeholders {{...}}; editável pela administração. Os defaults
 // (lib/data/document-templates.ts) são semeados na primeira visita a
 // /admin/modelos e podem ser alterados ou desativados; nunca apagados.

@@ -1,6 +1,6 @@
 // 📄 scripts/fix-confirm-token-index.ts
 // =============================================================================
-// CDC Manager — Correção one-off do índice `appointments.confirmToken_1`
+// CDC Clínicas — Correção one-off do índice `appointments.confirmToken_1`
 // -----------------------------------------------------------------------------
 // O índice antigo (unique + sparse) rejeitava a 2.ª marcação sem token —
 // urgências/walk-in e marcações do seed — com E11000 dup key

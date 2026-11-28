@@ -1,6 +1,6 @@
 // 📄 src/models/Warehouse.ts
 // =============================================================================
-// CDC Manager — Model: Warehouse
+// CDC Clínicas — Model: Warehouse
 // -----------------------------------------------------------------------------
 // LOCAL de stock (set/2026 — redesenho a pedido da Isabel):
 //   Um Warehouse é um local físico da clínica com stock próprio. Há dois

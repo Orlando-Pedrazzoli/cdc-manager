@@ -1,4 +1,4 @@
-# Migração Dentoral (MySQL 5.5 `drdata`) → CDC Manager (MongoDB Atlas)
+# Migração Dentoral (MySQL 5.5 `drdata`) → CDC Clínicas (MongoDB Atlas)
 
 Scripts TypeScript corridos com `tsx` a partir da raiz do projeto. Todos são **idempotentes**
 (chave `legacyId`): podem correr-se várias vezes; só inserem o que falta. Com `--update`

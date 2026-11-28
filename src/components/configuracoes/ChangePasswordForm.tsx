@@ -1,6 +1,6 @@
 // 📄 src/components/configuracoes/ChangePasswordForm.tsx
 // =============================================================================
-// CDC Manager — Configurações → A minha conta: mudança de password
+// CDC Clínicas — Configurações → A minha conta: mudança de password
 // -----------------------------------------------------------------------------
 // Client component (useActionState → changeOwnPasswordAction). A prova de
 // identidade é a password ATUAL — uma sessão aberta num computador da clínica

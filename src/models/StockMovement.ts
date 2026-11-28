@@ -1,6 +1,6 @@
 // 📄 src/models/StockMovement.ts
 // =============================================================================
-// CDC Manager — Model: StockMovement
+// CDC Clínicas — Model: StockMovement
 // -----------------------------------------------------------------------------
 // O LEDGER de stock: cada documento é um movimento imutável. Nunca se edita
 // nem apaga um movimento — corrige-se com um movimento de acerto (mesma

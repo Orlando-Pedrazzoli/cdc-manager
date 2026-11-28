@@ -1,6 +1,6 @@
 // 📄 src/app/admin/relatorios/acessos/page.tsx
 // =============================================================================
-// CDC Manager — Gestão: acessos dos médicos às fichas (9.ª ronda, ponto 08)
+// CDC Clínicas — Gestão: acessos dos médicos às fichas (9.ª ronda, ponto 08)
 // -----------------------------------------------------------------------------
 // "O sistema guarda quem abriu cada ficha e quando. Um médico que consulte
 // dezenas de fichas fora da agenda dele gera um alerta para a gestão."

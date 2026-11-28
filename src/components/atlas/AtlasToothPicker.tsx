@@ -1,6 +1,6 @@
 // 📄 src/components/atlas/AtlasToothPicker.tsx
 // =============================================================================
-// CDC Manager — Atlas Dentário: escolher o dente no odontograma novo
+// CDC Clínicas — Atlas Dentário: escolher o dente no odontograma novo
 // -----------------------------------------------------------------------------
 // O Atlas usa agora o MESMO odontograma da ficha do paciente (admin e
 // médico), nas duas vistas: ANATÓMICO (dentes de anatomia real) e PACIENTE 3D

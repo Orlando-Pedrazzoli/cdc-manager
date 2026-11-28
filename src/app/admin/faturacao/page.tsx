@@ -1,12 +1,12 @@
 // 📄 src/app/admin/faturacao/page.tsx
 // =============================================================================
-// CDC Manager — Admin/Receção: Faturação
+// CDC Clínicas — Admin/Receção: Faturação
 // -----------------------------------------------------------------------------
 // LISTAGEM dos documentos internos (espelhos Invoice): navegação mensal
 // (?mes=YYYY-MM, padrão dos Relatórios), clínica (?clinic=) e estado
 // (?estado=). Cada linha abre o detalhe com as linhas do documento.
 //
-// O CDC Manager NÃO é o emissor fiscal — o Moloni é (Sprint 4, pós-
+// O CDC Clínicas NÃO é o emissor fiscal — o Moloni é (Sprint 4, pós-
 // aprovação). Enquanto a conta não ativa, os checkouts ficam
 // 'awaiting-emission': pagamento registado, documento certificado por
 // emitir — o botão "emitir pendentes" pluga aqui quando o Moloni ligar.

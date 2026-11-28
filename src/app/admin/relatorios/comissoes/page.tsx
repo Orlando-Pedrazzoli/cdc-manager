@@ -1,6 +1,6 @@
 // 📄 src/app/admin/relatorios/comissoes/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Listagem detalhada de remuneração (Fase 1, E7)
+// CDC Clínicas — Admin: Listagem detalhada de remuneração (Fase 1, E7)
 // -----------------------------------------------------------------------------
 // Pedido da Isabel: "listagens detalhadas do cálculo da remuneração dos
 // médicos, onde deve aparecer o nº paciente, nome, categoria do tratamento,

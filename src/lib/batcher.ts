@@ -1,6 +1,6 @@
 // 📄 src/lib/batcher.ts
 // =============================================================================
-// CDC Manager — Agrupador de pedidos (padrão "DataLoader")
+// CDC Clínicas — Agrupador de pedidos (padrão "DataLoader")
 // -----------------------------------------------------------------------------
 // Vários pedidos individuais feitos quase ao mesmo tempo saem numa ÚNICA
 // chamada. Usado na tradução dos títulos das Novidades: cada título tem a

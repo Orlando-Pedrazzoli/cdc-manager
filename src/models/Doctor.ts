@@ -1,6 +1,6 @@
 // 📄 src/models/Doctor.ts
 // =============================================================================
-// CDC Manager — Model: Doctor
+// CDC Clínicas — Model: Doctor
 // -----------------------------------------------------------------------------
 // Perfil de domínio do médico. A conta de acesso vive no User (via
 // User.doctorId); este model guarda o que interessa à operação:

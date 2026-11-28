@@ -1,6 +1,6 @@
 // 📄 src/lib/stock-ledger.ts
 // =============================================================================
-// CDC Manager — Ledger de stock: helpers partilhados pelas actions
+// CDC Clínicas — Ledger de stock: helpers partilhados pelas actions
 // -----------------------------------------------------------------------------
 // Extraído de actions/stock.ts (set/2026) quando o módulo passou a ter
 // vários ficheiros de actions (stock.ts, stock-locations.ts). Ficheiros

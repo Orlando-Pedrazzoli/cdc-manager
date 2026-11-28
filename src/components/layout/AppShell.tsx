@@ -1,6 +1,6 @@
 // 📄 src/components/layout/AppShell.tsx
 // =============================================================================
-// CDC Manager — Layout: Shell responsivo (áreas Admin/Receção e Médico)
+// CDC Clínicas — Layout: Shell responsivo (áreas Admin/Receção e Médico)
 // -----------------------------------------------------------------------------
 // Client Component mínimo: o único estado é o drawer aberto/fechado no
 // mobile. Recebe do layout (server) os nós já renderizados — barra superior

@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/AnamneseForm.tsx
 // =============================================================================
-// CDC Manager — Clínico: Anamnese estruturada (Client Component)
+// CDC Clínicas — Clínico: Anamnese estruturada (Client Component)
 // -----------------------------------------------------------------------------
 // A secção de saúde da ficha clínica, editável pelo médico:
 //   · ALERGIAS e MEDICAÇÃO como chips (adicionar/remover) — vermelho para

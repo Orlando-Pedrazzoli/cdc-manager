@@ -1,6 +1,6 @@
 // 📄 src/lib/pay-statement.ts
 // =============================================================================
-// CDC Manager — Extrato de pagamento ao médico: contas puras (8.ª ronda/14)
+// CDC Clínicas — Extrato de pagamento ao médico: contas puras (8.ª ronda/14)
 // -----------------------------------------------------------------------------
 // A pagar = remuneração dos atos (com estornos) + ajustes manuais.
 // O desconto de laboratório NÃO está aqui: falta a regra do Victor.

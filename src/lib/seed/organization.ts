@@ -1,6 +1,6 @@
 // 📄 src/lib/seed/organization.ts
 // =============================================================================
-// CDC Manager — Seed: Organização (idempotente)
+// CDC Clínicas — Seed: Organização (idempotente)
 // -----------------------------------------------------------------------------
 // Cria o registo singleton com os valores que estavam hardcoded no código
 // (DEFAULT_BRAND). Corre uma vez por instalação; nunca sobrescreve o que o

@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/ConsultProgress.tsx
 // =============================================================================
-// CDC Manager — Barra de tempo da consulta
+// CDC Clínicas — Barra de tempo da consulta
 // -----------------------------------------------------------------------------
 // Ideia do Victor (11/11/2026): "uma barra que vai sendo preenchida à medida
 // que o tempo da consulta passa, de acordo com a duração marcada. É útil

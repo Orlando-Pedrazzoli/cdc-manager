@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/AgendaGrid.tsx
 // =============================================================================
-// CDC Manager — Agenda: grelha do dia
+// CDC Clínicas — Agenda: grelha do dia
 // -----------------------------------------------------------------------------
 // Vista diária de UMA clínica: coluna por médico a trabalhar nesse dia
 // (+ coluna "Sem médico" quando há marcações por atribuir). Cada marcação é

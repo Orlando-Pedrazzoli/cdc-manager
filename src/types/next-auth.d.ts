@@ -1,6 +1,6 @@
 // 📄 src/types/next-auth.d.ts
 // =============================================================================
-// CDC Manager — Augmentação de tipos do NextAuth v5
+// CDC Clínicas — Augmentação de tipos do NextAuth v5
 // -----------------------------------------------------------------------------
 // O import do submódulo 'next-auth/jwt' é OBRIGATÓRIO: sem ele, o TS trata
 // o `declare module 'next-auth/jwt'` como módulo ambiente novo em vez de

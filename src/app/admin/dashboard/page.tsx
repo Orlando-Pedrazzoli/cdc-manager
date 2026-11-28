@@ -1,6 +1,6 @@
 // 📄 src/app/admin/dashboard/page.tsx
 // =============================================================================
-// CDC Manager — Dashboard Admin v2: "o que preciso fazer agora?"
+// CDC Clínicas — Dashboard Admin v2: "o que preciso fazer agora?"
 // -----------------------------------------------------------------------------
 // Server Component. O ecrã de entrada da gestão, desenhado em torno de cinco
 // perguntas — não em torno de métricas:

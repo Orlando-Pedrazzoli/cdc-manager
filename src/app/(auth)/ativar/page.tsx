@@ -1,6 +1,6 @@
 // 📄 src/app/(auth)/ativar/page.tsx
 // =============================================================================
-// CDC Manager — Ativação de conta (primeiro acesso)
+// CDC Clínicas — Ativação de conta (primeiro acesso)
 // Aceita ?codigo=CDC-XXXX-XXXX no URL (link enviado por email/WhatsApp
 // pré-preenche o campo) ou introdução manual.
 // =============================================================================

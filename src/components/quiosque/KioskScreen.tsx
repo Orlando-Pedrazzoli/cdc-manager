@@ -1,6 +1,6 @@
 // 📄 src/components/quiosque/KioskScreen.tsx
 // =============================================================================
-// CDC Manager — Tablet de assinatura: ecrã do paciente
+// CDC Clínicas — Tablet de assinatura: ecrã do paciente
 // -----------------------------------------------------------------------------
 // Três estados, sempre em ecrã inteiro e sem navegação:
 //   · não ligado   — instruções para o admin (ligação de Configurações)

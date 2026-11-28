@@ -1,6 +1,6 @@
 // 📄 src/components/pacientes/GdprConsentButton.tsx
 // =============================================================================
-// CDC Manager — Ficha do paciente: botão RGPD (Fase 3, P10)
+// CDC Clínicas — Ficha do paciente: botão RGPD (Fase 3, P10)
 // -----------------------------------------------------------------------------
 // "Conter botão para RGPD". Abre o texto do consentimento (GDPR_CONSENT_TEXT)
 // e recolhe a assinatura no ecrã (SignaturePad — o mesmo do consentimento

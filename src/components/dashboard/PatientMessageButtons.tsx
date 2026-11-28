@@ -1,6 +1,6 @@
 // 📄 src/components/dashboard/PatientMessageButtons.tsx
 // =============================================================================
-// CDC Manager — Dashboard: enviar mensagem ao paciente (7.ª ronda/A1)
+// CDC Clínicas — Dashboard: enviar mensagem ao paciente (7.ª ronda/A1)
 // -----------------------------------------------------------------------------
 // Dois botões por linha (aniversário ou falta):
 //   · WhatsApp — abre o WhatsApp com a conversa do paciente e o texto já

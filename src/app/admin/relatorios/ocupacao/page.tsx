@@ -1,6 +1,6 @@
 // 📄 src/app/admin/relatorios/ocupacao/page.tsx
 // =============================================================================
-// CDC Manager — Relatório: ocupação da agenda por médico (8.ª ronda/15)
+// CDC Clínicas — Relatório: ocupação da agenda por médico (8.ª ronda/15)
 // Só a gestão. As definições e as contas estão em src/lib/occupancy.ts.
 // =============================================================================
 

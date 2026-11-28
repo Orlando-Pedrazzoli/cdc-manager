@@ -1,6 +1,6 @@
 // 📄 src/lib/doctor-work-days.ts
 // =============================================================================
-// CDC Manager — Dias de trabalho do médico (faixa da "A minha agenda")
+// CDC Clínicas — Dias de trabalho do médico (faixa da "A minha agenda")
 // -----------------------------------------------------------------------------
 // 9.ª ronda (ponto 05, Victor, 17 e 18/11): "mesmo sem marcações, mostrar a
 // agenda do médico com os dias em que vai trabalhar".

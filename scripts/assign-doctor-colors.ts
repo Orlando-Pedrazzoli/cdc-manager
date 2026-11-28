@@ -1,6 +1,6 @@
 // 📄 scripts/assign-doctor-colors.ts
 // =============================================================================
-// CDC Manager — Atribuir uma cor diferente a cada médico (one-off)
+// CDC Clínicas — Atribuir uma cor diferente a cada médico (one-off)
 // -----------------------------------------------------------------------------
 // 4.ª ronda (Victor, nov. 2026), ponto 04. Os médicos importados do Dentoral
 // ficaram todos com a cor por omissão. Este script grava uma cor da paleta

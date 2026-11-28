@@ -1,6 +1,6 @@
 // 📄 src/components/ui/Badge.tsx
 // =============================================================================
-// CDC Manager — UI: Badge
+// CDC Clínicas — UI: Badge
 // -----------------------------------------------------------------------------
 // Etiqueta de estado (paciente ativo/inativo, marcação confirmada, fatura
 // paga…). Presentacional, sem 'use client'.

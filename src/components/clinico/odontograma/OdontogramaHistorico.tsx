@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/odontograma/OdontogramaHistorico.tsx
 // =============================================================================
-// CDC Manager — Odontograma: histórico de tratamentos no mesmo ecrã
+// CDC Clínicas — Odontograma: histórico de tratamentos no mesmo ecrã
 // -----------------------------------------------------------------------------
 // 5.ª ronda/03: passou para o LADO do mapa (lista compacta, rolagem
 // própria) — antes era uma tabela por baixo e perdia-se o mapa de vista.

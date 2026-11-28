@@ -1,6 +1,6 @@
 // 📄 src/components/medicos/DoctorSignaturePanel.tsx
 // =============================================================================
-// CDC Manager — Assinatura do médico para os documentos (respostas de 25/11, A8)
+// CDC Clínicas — Assinatura do médico para os documentos (respostas de 25/11, A8)
 // -----------------------------------------------------------------------------
 // Na ficha do médico, só para a gestão: carregar, ver e remover a imagem da
 // assinatura que sai impressa nos documentos. Fechado por omissão.

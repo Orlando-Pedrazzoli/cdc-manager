@@ -1,6 +1,6 @@
 // 📄 scripts/import-orientacoes.ts
 // =============================================================================
-// CDC Manager — Importa/atualiza as orientações pós-procedimento da clínica
+// CDC Clínicas — Importa/atualiza as orientações pós-procedimento da clínica
 // (3.ª reunião, 09/10/2026: documentos 06, 07 e 08 enviados por Victor Ruiz,
 // "substituem as anteriores").
 //

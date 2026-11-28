@@ -1,6 +1,6 @@
 // 📄 src/models/ProductSale.ts
 // =============================================================================
-// CDC Manager — Model: ProductSale (venda de produtos ao balcão)
+// CDC Clínicas — Model: ProductSale (venda de produtos ao balcão)
 // -----------------------------------------------------------------------------
 // 7.ª ronda/B2b. Uma venda feita pela receção, SEM médico e FORA das
 // comissões e da produção clínica (não é um Procedure). Guarda o que foi

@@ -1,6 +1,6 @@
 // 📄 src/app/admin/agenda/historico/page.tsx
 // =============================================================================
-// CDC Manager — Admin/Receção: Histórico de marcações apagadas/editadas
+// CDC Clínicas — Admin/Receção: Histórico de marcações apagadas/editadas
 // (Fase 2, P7 — paridade com "Consulta de Marcações Apagadas" do Dentoral)
 // -----------------------------------------------------------------------------
 // Never-delete: as marcações canceladas continuam na base; aqui listam-se

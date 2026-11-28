@@ -1,6 +1,6 @@
 // 📄 src/lib/attendance.ts
 // =============================================================================
-// CDC Manager — Faltas e cancelamentos por paciente (Victor, áudio de 12/11/2026)
+// CDC Clínicas — Faltas e cancelamentos por paciente (Victor, áudio de 12/11/2026)
 // -----------------------------------------------------------------------------
 // "Ter um rasto de quantas pessoas faltaram, ou daquela pessoa individualmente:
 // quantas vezes ela já faltou sem nos avisar. […] Para o ano que vem vou adotar

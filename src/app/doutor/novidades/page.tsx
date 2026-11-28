@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/novidades/page.tsx
 // =============================================================================
-// CDC Manager — Médico: Novidades científicas (PubMed)
+// CDC Clínicas — Médico: Novidades científicas (PubMed)
 // -----------------------------------------------------------------------------
 // "Uma distração para os médicos estudarem novidades enquanto não atendem."
 // Pesquisa nas E-utilities do NCBI (gratuito, sem chave): tema pré-definido
@@ -227,8 +227,8 @@ export default async function NovidadesPage({
 
       <p style={{ margin: 0, fontSize: '12px', color: '#9AA1B4' }}>
         {canTranslate
-          ? 'Títulos e resumos traduzidos automaticamente por IA — o original está sempre disponível. Nada fica registado no CDC Manager.'
-          : 'Conteúdo científico em inglês, tal como publicado. Nada fica registado no CDC Manager.'}
+          ? 'Títulos e resumos traduzidos automaticamente por IA — o original está sempre disponível. Nada fica registado no CDC Clínicas.'
+          : 'Conteúdo científico em inglês, tal como publicado. Nada fica registado no CDC Clínicas.'}
       </p>
     </div>
   );

@@ -1,6 +1,6 @@
 // 📄 src/components/layout/DoctorWaitingAlert.tsx
 // =============================================================================
-// CDC Manager — Médico: aviso luminoso de paciente lançado
+// CDC Clínicas — Médico: aviso luminoso de paciente lançado
 // -----------------------------------------------------------------------------
 // 9.ª ronda (ponto 10, Victor, 17 e 18/11). Vive no layout da área do médico,
 // por isso aparece em QUALQUER página (agenda, consulta, odontograma…).

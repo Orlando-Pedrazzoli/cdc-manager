@@ -1,6 +1,6 @@
 // 📄 src/components/documentos/IssueDocumentButton.tsx
 // =============================================================================
-// CDC Manager — Ficha do paciente: "Emitir documento" (Fase 5A, E14/P14)
+// CDC Clínicas — Ficha do paciente: "Emitir documento" (Fase 5A, E14/P14)
 // -----------------------------------------------------------------------------
 // 1. Escolher o modelo (só os que o utilizador pode emitir)
 // 2. Campos extra quando o modelo os usa: dias (atestado), acompanhante,

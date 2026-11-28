@@ -1,6 +1,6 @@
 // 📄 scripts/padronizar-titulos-medicos.ts
 // =============================================================================
-// CDC Manager — Padronizar os nomes dos médicos com "Dr." / "Dra." (one-off)
+// CDC Clínicas — Padronizar os nomes dos médicos com "Dr." / "Dra." (one-off)
 // -----------------------------------------------------------------------------
 // Victor, 25/11/2026 (resposta F3): "Sim, padroniza todos com Dr./Dra."
 // Regras em src/lib/doctor-title.ts:

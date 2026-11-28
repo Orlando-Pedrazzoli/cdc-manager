@@ -1,6 +1,6 @@
 // 📄 src/lib/stock-consumption.ts
 // =============================================================================
-// CDC Manager — Baixa automática de stock por BOM (consumo e estorno)
+// CDC Clínicas — Baixa automática de stock por BOM (consumo e estorno)
 // -----------------------------------------------------------------------------
 // DESENHO (decisão de arquitetura, ago/2026):
 //   · A baixa acontece ao CONCLUIR A CONSULTA, não na cobrança: os materiais

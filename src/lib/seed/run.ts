@@ -1,6 +1,6 @@
 // 📄 src/lib/seed/run.ts
 // =============================================================================
-// CDC Manager — Runner do seed
+// CDC Clínicas — Runner do seed
 // Uso:  npx tsx --env-file=.env.local src/lib/seed/run.ts
 // =============================================================================
 
@@ -12,7 +12,7 @@ import { seedDoctors } from './doctors';
 import { seedPatients } from './patients';
 
 async function main() {
-  console.log('CDC Manager — seed a iniciar…');
+  console.log('CDC Clínicas — seed a iniciar…');
   await dbConnect();
   await seedClinics();
   await seedTreatmentTypes();

@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/PlanEditor.tsx
 // =============================================================================
-// CDC Manager — Clínico: planos de tratamento (Client Components)
+// CDC Clínicas — Clínico: planos de tratamento (Client Components)
 // -----------------------------------------------------------------------------
 //   PlanEditor  — compor um plano novo: título, clínica, linhas de atos
 //                 (ato com lupa → PVP de tabela EDITÁVEL pelo médico com

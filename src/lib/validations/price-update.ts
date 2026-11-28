@@ -1,5 +1,5 @@
 // 📄 src/lib/validations/price-update.ts
-// CDC Manager — Validação do pedido de atualização de preços (E8)
+// CDC Clínicas — Validação do pedido de atualização de preços (E8)
 import { z } from 'zod';
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;

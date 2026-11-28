@@ -16,6 +16,6 @@ node scripts/odontograma/build-tooth-art.mjs
 
 Saída: `src/components/clinico/odontograma/tooth-art.generated.ts` (não editar à mão).
 
-Desenhados no CDC Manager (não vêm da arte de origem): vista incisal dos
+Desenhados no CDC Clínicas (não vêm da arte de origem): vista incisal dos
 dentes anteriores, implante, cruzes de extração/ausência e o sombreado
 coroa/raiz — ver `OdontogramaAnatomico.tsx`.

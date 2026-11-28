@@ -1,6 +1,6 @@
 // 📄 src/models/Recall.ts
 // =============================================================================
-// CDC Manager — Model: Recall
+// CDC Clínicas — Model: Recall
 // -----------------------------------------------------------------------------
 // Ciclo de reativação: criado automaticamente quando um Procedure de um ato
 // com recallIntervalMonths é executado (ex.: destartarização → recall a

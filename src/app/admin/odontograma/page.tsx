@@ -1,5 +1,5 @@
 // 📄 src/app/admin/odontograma/page.tsx
-// CDC Manager — Admin/receção: atalho para o odontograma (5.ª ronda/12)
+// CDC Clínicas — Admin/receção: atalho para o odontograma (5.ª ronda/12)
 import { OdontogramFinder } from '@/components/clinico/OdontogramFinder';
 
 export const metadata = { title: 'Odontograma' };

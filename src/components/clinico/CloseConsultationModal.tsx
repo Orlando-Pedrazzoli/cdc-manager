@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/CloseConsultationModal.tsx
 // =============================================================================
-// CDC Manager — Clínico: controlos de estado da consulta (Client Components)
+// CDC Clínicas — Clínico: controlos de estado da consulta (Client Components)
 // -----------------------------------------------------------------------------
 // Dois controlos que fecham o ciclo receção marca → médico atende:
 //

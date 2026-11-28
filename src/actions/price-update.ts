@@ -1,6 +1,6 @@
 // 📄 src/actions/price-update.ts
 // =============================================================================
-// CDC Manager — Server Actions: Aumentos de tabela (Fase 4, E8)
+// CDC Clínicas — Server Actions: Aumentos de tabela (Fase 4, E8)
 // -----------------------------------------------------------------------------
 // Dois passos, mesma validação: previewPriceUpdateAction devolve as linhas
 // (antes → depois) sem gravar; applyPriceUpdateAction recalcula NO SERVIDOR

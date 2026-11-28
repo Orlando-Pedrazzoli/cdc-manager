@@ -1,6 +1,6 @@
 // 📄 src/lib/data/atlas-flow.ts
 // =============================================================================
-// CDC Manager — Atlas Dentário: dados do FLUXO de conversa (v2)
+// CDC Clínicas — Atlas Dentário: dados do FLUXO de conversa (v2)
 // -----------------------------------------------------------------------------
 // Complementa lib/data/atlas.ts (que não muda): para cada sintoma, UMA
 // pergunta de seguimento cujas respostas realçam possibilidades; a lista

@@ -1,6 +1,6 @@
 // 📄 src/lib/patient-access.ts
 // =============================================================================
-// CDC Manager — Acesso do médico às fichas: regras puras
+// CDC Clínicas — Acesso do médico às fichas: regras puras
 // -----------------------------------------------------------------------------
 // 9.ª ronda (pontos 07 e 08, Victor, 17 e 18/11):
 //   07 — o médico pode abrir a ficha clínica de qualquer paciente, mas não vê

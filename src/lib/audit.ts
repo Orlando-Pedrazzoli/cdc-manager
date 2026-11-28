@@ -1,6 +1,6 @@
 // 📄 src/lib/audit.ts
 // =============================================================================
-// CDC Manager — Helper de auditoria
+// CDC Clínicas — Helper de auditoria
 // -----------------------------------------------------------------------------
 // Ponto único de escrita no AuditLog. Fire-and-forget com catch: um log
 // falhado NUNCA pode partir a operação principal (mas fica registado na

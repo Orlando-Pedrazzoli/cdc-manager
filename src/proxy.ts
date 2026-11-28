@@ -1,6 +1,6 @@
 // 📄 src/proxy.ts
 // =============================================================================
-// CDC Manager — Proxy de proteção de rotas (Edge Runtime)
+// CDC Clínicas — Proxy de proteção de rotas (Edge Runtime)
 // (Next 16 renomeou a convenção "middleware" para "proxy")
 // =============================================================================
 

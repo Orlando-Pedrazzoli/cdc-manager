@@ -1,6 +1,6 @@
 // 📄 src/app/admin/treinamento/page.tsx
 // =============================================================================
-// CDC Manager — Treinamento do CDC (8.ª ronda/08, Victor 17/11/2026)
+// CDC Clínicas — Treinamento do CDC (8.ª ronda/08, Victor 17/11/2026)
 // Receção: versões "Receção" e "Área do cliente". Gestão: todas, com edição.
 // =============================================================================
 

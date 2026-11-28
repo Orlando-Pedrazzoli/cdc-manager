@@ -1,6 +1,6 @@
 // 📄 src/models/StockLevel.ts
 // =============================================================================
-// CDC Manager — Model: StockLevel (par level por produto × local)
+// CDC Clínicas — Model: StockLevel (par level por produto × local)
 // -----------------------------------------------------------------------------
 // Mínimo/máximo de cada produto EM CADA LOCAL. Melhor prática de stock
 // clínico multi-localização: o par level calibra-se por local (o gabinete

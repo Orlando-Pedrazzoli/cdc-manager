@@ -1,6 +1,6 @@
 // 📄 src/lib/weather-source.ts
 // =============================================================================
-// CDC Manager — Meteorologia: chamada ao fornecedor (só servidor)
+// CDC Clínicas — Meteorologia: chamada ao fornecedor (só servidor)
 // -----------------------------------------------------------------------------
 // Um único pedido serve todos os postos: o Next guarda a resposta 3 horas
 // (mínimo exigido pela MET Norway fora dos países nórdicos, onde o modelo só
@@ -8,6 +8,7 @@
 // identifique a aplicação — por isso o pedido nunca sai do browser.
 // =============================================================================
 
+import { APP_SLUG, APP_VERSION } from './app-info';
 import {
   CLINIC_WEATHER_POINT,
   parseMetForecast,
@@ -22,7 +23,7 @@ export async function fetchClinicWeather(
   const { lat, lon } = CLINIC_WEATHER_POINT;
   const url = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lon}`;
   const contact = process.env.WEATHER_CONTACT_EMAIL?.trim();
-  const userAgent = `cdc-manager/1.0 https://www.cdcclinicas.com${contact ? ` ${contact}` : ''}`;
+  const userAgent = `${APP_SLUG}/${APP_VERSION} https://www.cdcclinicas.com${contact ? ` ${contact}` : ''}`;
 
   const res = await fetch(url, {
     headers: { 'User-Agent': userAgent, Accept: 'application/json' },

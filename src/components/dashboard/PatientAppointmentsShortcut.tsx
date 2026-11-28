@@ -1,6 +1,6 @@
 // 📄 src/components/dashboard/PatientAppointmentsShortcut.tsx
 // =============================================================================
-// CDC Manager — Dashboard: atalho "Próximas consultas de um paciente"
+// CDC Clínicas — Dashboard: atalho "Próximas consultas de um paciente"
 // -----------------------------------------------------------------------------
 // 7.ª ronda/B3 (Victor, 13/11/2026): "adicionar um atalho de ver próximas
 // consultas do paciente, para otimizar a busca no dia a dia através do nome,

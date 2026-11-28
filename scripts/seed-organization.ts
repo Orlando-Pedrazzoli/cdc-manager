@@ -1,6 +1,6 @@
 // 📄 scripts/seed-organization.ts
 // =============================================================================
-// CDC Manager — Cria o registo Organization (e as cores/nomes curtos das
+// CDC Clínicas — Cria o registo Organization (e as cores/nomes curtos das
 // clínicas históricas) numa base existente, SEM correr o seed completo.
 // Seguro em produção: idempotente, nunca sobrescreve edições do admin.
 //

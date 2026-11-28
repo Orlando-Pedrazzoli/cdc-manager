@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/dashboard/error.tsx
 // =============================================================================
-// CDC Manager — Dashboard médico: fronteira de erro
+// CDC Clínicas — Dashboard médico: fronteira de erro
 // -----------------------------------------------------------------------------
 // Mesmo racional da admin: uma falha temporária (Atlas, cold start) nunca
 // deve mostrar o erro genérico do Next ao médico. Mensagem calma + "Tentar

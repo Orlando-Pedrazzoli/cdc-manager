@@ -1,6 +1,6 @@
 // 📄 src/lib/consult-delays.ts
 // =============================================================================
-// CDC Manager — Atrasos das consultas: contas puras
+// CDC Clínicas — Atrasos das consultas: contas puras
 // -----------------------------------------------------------------------------
 // Victor, 25/11/2026 (resposta A3): "[A barra] termina no horário previsto do
 // agendamento. A partir daí começa a contar tempo de atraso. Assim consigo

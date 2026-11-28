@@ -1,6 +1,6 @@
 // 📄 src/models/Patient.ts
 // =============================================================================
-// CDC Manager — Model: Patient
+// CDC Clínicas — Model: Patient
 // -----------------------------------------------------------------------------
 // Ficha administrativa do paciente. Os dados CLÍNICOS (anamnese, odontograma,
 // procedimentos, documentos) vivem nos models próprios, referenciando este.

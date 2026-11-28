@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/AnamnesisQuestionnaire.tsx
 // =============================================================================
-// CDC Manager — Ficha de anamnese completa (Fase 3B, E19) — Client Component
+// CDC Clínicas — Ficha de anamnese completa (Fase 3B, E19) — Client Component
 // -----------------------------------------------------------------------------
 // Um formulário para três contextos (`mode`):
 //   staff   — receção/admin na ficha (saveQuestionnaireAction)

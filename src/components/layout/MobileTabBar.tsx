@@ -1,6 +1,6 @@
 // 📄 src/components/layout/MobileTabBar.tsx
 // =============================================================================
-// CDC Manager — Layout: barra de navegação inferior (telemóvel)
+// CDC Clínicas — Layout: barra de navegação inferior (telemóvel)
 // -----------------------------------------------------------------------------
 // Menu fixo no fundo do ecrã, ao estilo das apps: ícone + legenda para os
 // destinos mais usados de cada área. Usado no Portal do Paciente (PortalNav)

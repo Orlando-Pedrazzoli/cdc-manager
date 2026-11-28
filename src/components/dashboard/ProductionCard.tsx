@@ -1,6 +1,6 @@
 // 📄 src/components/dashboard/ProductionCard.tsx
 // =============================================================================
-// CDC Manager — Dashboard: Produção do mês com contexto
+// CDC Clínicas — Dashboard: Produção do mês com contexto
 // -----------------------------------------------------------------------------
 // "600 € · 1 ato" não diz nada. Aqui: valor do mês, variação vs o MESMO
 // intervalo de dias do mês anterior (dia 1–N, comparação honesta), o hoje,

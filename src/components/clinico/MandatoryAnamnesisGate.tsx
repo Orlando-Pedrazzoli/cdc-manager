@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/MandatoryAnamnesisGate.tsx
 // =============================================================================
-// CDC Manager — Anamnese obrigatória ao chamar o paciente (5.ª ronda/04)
+// CDC Clínicas — Anamnese obrigatória ao chamar o paciente (5.ª ronda/04)
 // -----------------------------------------------------------------------------
 // Victor, nov. 2026: "Quando o médico chama da sala de espera um paciente sem
 // anamnese, a ficha abre automaticamente e só fecha depois de preenchidos os

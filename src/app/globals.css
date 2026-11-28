@@ -44,9 +44,47 @@ body {
   padding: 48px 24px;
   background: #ffffff;
 }
-.cdc-auth-brand,
-.cdc-auth-foot {
+.cdc-auth-brand {
   display: none;
+}
+/* Rodapé do formulário: produto + versão + autoria (todas as larguras) */
+.cdc-auth-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 448px;
+  margin: 40px 0 0;
+  font-size: 12px;
+  text-align: center;
+  color: #9aa1b4;
+}
+.cdc-auth-foot a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.cdc-auth-foot a:hover {
+  text-decoration: underline;
+}
+.cdc-auth-foot-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.cdc-auth-version {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  vertical-align: 2px;
+  font-variant-numeric: tabular-nums;
 }
 .cdc-auth-card {
   width: 100%;
@@ -92,9 +130,9 @@ body {
     box-shadow: 0 10px 28px rgba(8, 15, 52, 0.35);
   }
   .cdc-auth-brand-name {
-    font-size: 15px;
+    font-size: 22px;
     font-weight: 700;
-    letter-spacing: 0.6px;
+    letter-spacing: -0.2px;
     color: #ffffff;
   }
   .cdc-auth-brand-sub {
@@ -109,10 +147,7 @@ body {
     box-shadow: 0 24px 60px rgba(8, 15, 52, 0.38);
   }
   .cdc-auth-foot {
-    display: block;
     margin: 20px 0 0;
-    font-size: 12px;
-    text-align: center;
     color: #9fb0f0;
   }
 }

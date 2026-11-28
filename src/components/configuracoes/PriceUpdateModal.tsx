@@ -1,6 +1,6 @@
 // 📄 src/components/configuracoes/PriceUpdateModal.tsx
 // =============================================================================
-// CDC Manager — Tratamentos: Atualizar preços em massa (Fase 4, E8)
+// CDC Clínicas — Tratamentos: Atualizar preços em massa (Fase 4, E8)
 // -----------------------------------------------------------------------------
 // Âmbito: toda a tabela · uma categoria · linhas escolhidas (picker com lupa)
 // Regra: +/− % ou +/− € · arredondamento (cêntimo / 0,50 € / euro)

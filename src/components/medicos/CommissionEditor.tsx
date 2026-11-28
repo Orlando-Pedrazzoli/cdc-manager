@@ -1,6 +1,6 @@
 // 📄 src/components/medicos/CommissionEditor.tsx
 // =============================================================================
-// CDC Manager — Médicos: remuneração por categoria e por ato (Fase 1, E9)
+// CDC Clínicas — Médicos: remuneração por categoria e por ato (Fase 1, E9)
 // -----------------------------------------------------------------------------
 // Duas tabelas, ambas com a mesma célula de regra: modo (% / € fixo) +
 // valor. Linha vazia = SEM override (segue a cadeia). Só as linhas

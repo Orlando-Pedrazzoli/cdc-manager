@@ -1,6 +1,6 @@
 // 📄 src/app/(auth)/login/page.tsx
 // =============================================================================
-// CDC Manager — Página de login (único ponto de entrada dos 4 perfis;
+// CDC Clínicas — Página de login (único ponto de entrada dos 4 perfis;
 // o redirect pós-login é decidido pelo role na action)
 // =============================================================================
 
@@ -11,6 +11,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { loginAction, type AuthFormState } from '@/actions/auth';
+import { APP_NAME } from '@/lib/app-info';
 
 /** useSearchParams exige Suspense — fica isolado neste componente */
 function OutsideClinicNotice() {
@@ -30,7 +31,7 @@ function OutsideClinicNotice() {
 /**
  * Cabeçalho do formulário. Quem chega pelo botão "Área do Paciente" do site
  * público (centrodentariocolombo.com → /login?origem=paciente) vê um texto
- * pensado para o paciente, sem a marca interna "CDC Manager". É só texto:
+ * pensado para o paciente (sem falar no software). É só texto:
  * o login, as permissões e o redirect por perfil não mudam.
  */
 function LoginHeading({ patient }: { patient: boolean }) {
@@ -42,7 +43,7 @@ function LoginHeading({ patient }: { patient: boolean }) {
       <p className='mt-1 text-sm' style={{ color: '#6A7186' }}>
         {patient
           ? 'Entre com o email e a password que definiu ao ativar a sua conta.'
-          : 'Aceda à sua área no CDC Manager'}
+          : `Aceda à sua área no ${APP_NAME}.`}
       </p>
     </>
   );

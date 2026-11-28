@@ -1,6 +1,6 @@
 // 📄 src/app/admin/orcamentos/[id]/pdf/route.ts
 // =============================================================================
-// CDC Manager — Orçamento em PDF A4 para entregar ao paciente (27/11/2026)
+// CDC Clínicas — Orçamento em PDF A4 para entregar ao paciente (27/11/2026)
 // GET — gestão e receção. Ver lib/budget-pdf-data.ts.
 // =============================================================================
 

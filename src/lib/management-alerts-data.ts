@@ -1,6 +1,6 @@
 // 📄 src/lib/management-alerts-data.ts
 // =============================================================================
-// CDC Manager — Avisos da gestão: leitura da base (8.ª ronda/09, 16, 17, 18)
+// CDC Clínicas — Avisos da gestão: leitura da base (8.ª ronda/09, 16, 17, 18)
 // As contas estão em lib/management-alerts.ts; aqui só se vai buscar os dados.
 // Só para Server Components / actions.
 // =============================================================================

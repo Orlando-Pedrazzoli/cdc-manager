@@ -1,6 +1,6 @@
 // 📄 src/components/dashboard/AttentionPanel.tsx
 // =============================================================================
-// CDC Manager — Dashboard: "Requer atenção"
+// CDC Clínicas — Dashboard: "Requer atenção"
 // -----------------------------------------------------------------------------
 // Centraliza as pendências que antes eram 5 cards espalhados (RX, próteses,
 // recalls, stock, catálogo). A dashboard deixa de dizer "aqui estão os dados"

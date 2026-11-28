@@ -1,7 +1,7 @@
 // 📄 src/actions/knowledge.ts
 'use server';
 // =============================================================================
-// CDC Manager — Protocolos internos e Treinamento: gravar (8.ª ronda/07, 08)
+// CDC Clínicas — Protocolos internos e Treinamento: gravar (8.ª ronda/07, 08)
 // Só a gestão escreve, publica e arquiva. Ver src/lib/knowledge.ts.
 // =============================================================================
 

@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/protocolos/page.tsx
 // =============================================================================
-// CDC Manager — Médico: Protocolos internos (9.ª ronda, ponto 06)
+// CDC Clínicas — Médico: Protocolos internos (9.ª ronda, ponto 06)
 // "Todos têm acesso aos protocolos internos da clínica" (Victor, 17 e 18/11).
 // Só leitura: os protocolos publicados pela gestão em /admin/protocolos.
 // =============================================================================

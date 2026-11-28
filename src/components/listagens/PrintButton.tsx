@@ -1,5 +1,5 @@
 // 📄 src/components/listagens/PrintButton.tsx
-// CDC Manager — Listagens: imprimir (o CSS @media print em globals.css só
+// CDC Clínicas — Listagens: imprimir (o CSS @media print em globals.css só
 // mostra a área .print-area)
 'use client';
 

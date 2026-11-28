@@ -1,6 +1,6 @@
 // 📄 src/lib/document-pdf.tsx
 // =============================================================================
-// CDC Manager — Geração de PDF A4 de documentos clínicos (Fase 5A)
+// CDC Clínicas — Geração de PDF A4 de documentos clínicos (Fase 5A)
 // -----------------------------------------------------------------------------
 // 9.ª ronda (ponto 01): cabeçalho padronizado com o logo; a morada deixou
 // de sair no cabeçalho ("não é preciso a morada: só a data e o campo para
@@ -204,7 +204,7 @@ export function DocPdf({ input }: { input: DocPdfInput }) {
           style={s.footer}
           fixed
           render={({ pageNumber, totalPages }) =>
-            `${input.footerNote ?? 'Documento emitido pelo CDC Manager'} · página ${pageNumber} de ${totalPages}`
+            `${input.footerNote ?? 'Documento emitido pelo CDC Clínicas'} · página ${pageNumber} de ${totalPages}`
           }
         />
       </Page>

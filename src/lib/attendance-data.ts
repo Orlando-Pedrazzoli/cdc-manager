@@ -1,6 +1,6 @@
 // 📄 src/lib/attendance-data.ts
 // =============================================================================
-// CDC Manager — Faltas dos pacientes de um dia, para o aviso no balcão
+// CDC Clínicas — Faltas dos pacientes de um dia, para o aviso no balcão
 // -----------------------------------------------------------------------------
 // 8.ª ronda/11 (Victor, 17/11/2026): "esse aviso vai funcionar melhor direto
 // no balcão […] a pessoa recebendo essa mensagem vai gerar muita confusão e

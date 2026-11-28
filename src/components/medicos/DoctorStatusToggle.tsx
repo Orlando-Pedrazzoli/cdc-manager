@@ -1,6 +1,6 @@
 // 📄 src/components/medicos/DoctorStatusToggle.tsx
 // =============================================================================
-// CDC Manager — Desativar / Reativar profissional (ficha do médico, tab Dados)
+// CDC Clínicas — Desativar / Reativar profissional (ficha do médico, tab Dados)
 // -----------------------------------------------------------------------------
 // NÃO existe "excluir" médico por design: never-delete — um profissional com
 // histórico clínico, consultas e comissões não pode desaparecer da base.

@@ -1,6 +1,6 @@
 // 📄 src/components/configuracoes/TabletLinkPanel.tsx
 // =============================================================================
-// CDC Manager — Configurações → Clínicas: tablet de assinatura
+// CDC Clínicas — Configurações → Clínicas: tablet de assinatura
 // -----------------------------------------------------------------------------
 // Admin liga o tablet da clínica: gera o token e mostra a ligação de
 // ativação (uma vez; abrir no tablet grava a cookie e leva a /quiosque).

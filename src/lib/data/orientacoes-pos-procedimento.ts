@@ -1,6 +1,6 @@
 // 📄 src/lib/data/orientacoes-pos-procedimento.ts
 // =============================================================================
-// CDC Manager — Orientações pós-procedimento da clínica (3.ª reunião, 09/10)
+// CDC Clínicas — Orientações pós-procedimento da clínica (3.ª reunião, 09/10)
 // -----------------------------------------------------------------------------
 // Transcrição fiel dos DOCX enviados por Victor Ruiz ("substituem as
 // anteriores"): 06 extração simples, 07 dentes do siso, 08 implantes.

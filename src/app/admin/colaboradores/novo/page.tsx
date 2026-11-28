@@ -1,5 +1,5 @@
 // 📄 src/app/admin/colaboradores/novo/page.tsx
-// CDC Manager — Admin: novo colaborador (Fase 6A) — SÓ ADMIN
+// CDC Clínicas — Admin: novo colaborador (Fase 6A) — SÓ ADMIN
 import Link from 'next/link';
 import { auth } from '@/lib/auth';
 import { getActiveClinics } from '@/models/Clinic';

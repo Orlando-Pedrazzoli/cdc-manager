@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/layout.tsx
 // =============================================================================
-// CDC Manager — Layout da área do Médico
+// CDC Clínicas — Layout da área do Médico
 // -----------------------------------------------------------------------------
 // Server Component: lê sessão e Organização e entrega ao AppShell (client)
 // os nós já renderizados. Mesmo shell da área admin → o médico tem drawer

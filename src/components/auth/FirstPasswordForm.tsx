@@ -1,6 +1,6 @@
 // 📄 src/components/auth/FirstPasswordForm.tsx
 // =============================================================================
-// CDC Manager — Formulário da primeira senha
+// CDC Clínicas — Formulário da primeira senha
 // -----------------------------------------------------------------------------
 // Client component (useActionState → firstPasswordAction). A senha recebida
 // da gestão é a prova de identidade; a nova segue a regra das contas da

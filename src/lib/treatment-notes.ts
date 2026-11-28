@@ -1,6 +1,6 @@
 // 📄 src/lib/treatment-notes.ts
 // =============================================================================
-// CDC Manager — Notas do tratamento (aba do odontograma)
+// CDC Clínicas — Notas do tratamento (aba do odontograma)
 // -----------------------------------------------------------------------------
 // Ponto 32 (Giulia, 27/11/2026): "Às vezes os médicos combinam procedimentos
 // ou querem deixar uma observação relevante sobre o tratamento, e deixam-na

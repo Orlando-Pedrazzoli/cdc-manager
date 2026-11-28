@@ -1,6 +1,6 @@
 // 📄 src/components/atlas/AtlasRadiography.tsx
 // =============================================================================
-// CDC Manager — Atlas: "Qual exame responde à nossa dúvida?" (v2)
+// CDC Clínicas — Atlas: "Qual exame responde à nossa dúvida?" (v2)
 // Comparação visual periapical vs panorâmica, com o exame recomendado em
 // destaque e o PORQUÊ em linguagem de pergunta clínica → exame.
 // =============================================================================

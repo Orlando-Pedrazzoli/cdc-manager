@@ -1,6 +1,6 @@
 // 📄 src/lib/data/modelos-clinica.ts
 // =============================================================================
-// CDC Manager — Modelos de documentos da clínica (9.ª ronda (c), 27/11/2026)
+// CDC Clínicas — Modelos de documentos da clínica (9.ª ronda (c), 27/11/2026)
 // -----------------------------------------------------------------------------
 // Transcrição dos 56 modelos Word enviados por Victor Ruiz a 27/11/2026 (C1):
 //   · 28 consentimentos informados (01 a 28) + 2 termos (29 recusa de

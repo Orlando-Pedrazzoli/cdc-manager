@@ -1,6 +1,6 @@
 // 📄 src/lib/odontogram-events.ts
 // =============================================================================
-// CDC Manager — Odontograma: carrega os EVENTOS que pintam o mapa dentário de
+// CDC Clínicas — Odontograma: carrega os EVENTOS que pintam o mapa dentário de
 // um paciente (server-only; usa mongoose). Três origens → três camadas:
 //   · existing  — versão gravada do Odontogram (estado inicial / achados
 //                 marcados à mão; inclui a v1 migrada do Dentoral)

@@ -1,6 +1,6 @@
 // 📄 src/app/admin/medicos/[id]/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Ficha do Médico
+// CDC Clínicas — Admin: Ficha do Médico
 // -----------------------------------------------------------------------------
 // Separadores por URL (?tab=), mesmo padrão da ficha do paciente:
 //   agenda    (DEFAULT) → marcações do médico nos próximos 7 dias, NAS DUAS

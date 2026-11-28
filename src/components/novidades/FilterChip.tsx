@@ -1,5 +1,5 @@
 // 📄 src/components/novidades/FilterChip.tsx
-// CDC Manager — Novidades: filtro (tema / período / tipo / língua).
+// CDC Clínicas — Novidades: filtro (tema / período / tipo / língua).
 // O clique responde logo: enquanto a navegação decorre o botão fica já
 // marcado e a pulsar (useLinkStatus) — o médico vê que o toque foi aceite
 // sem esperar pelo PubMed.

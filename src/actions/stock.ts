@@ -1,6 +1,6 @@
 // 📄 src/actions/stock.ts
 // =============================================================================
-// CDC Manager — Actions: Stock (admin + receção)
+// CDC Clínicas — Actions: Stock (admin + receção)
 // -----------------------------------------------------------------------------
 // PRODUTOS: criar/editar/ativar (catálogo global; a receção regista — é
 // quem recebe as encomendas).

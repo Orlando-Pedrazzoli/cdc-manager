@@ -1,5 +1,5 @@
 // 📄 src/components/fornecedores/ToggleActiveButton.tsx
-// CDC Manager — Fornecedores: desativar / reativar (never delete)
+// CDC Clínicas — Fornecedores: desativar / reativar (never delete)
 'use client';
 
 import { useState } from 'react';

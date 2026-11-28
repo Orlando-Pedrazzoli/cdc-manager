@@ -1,5 +1,5 @@
 // 📄 src/components/configuracoes/MoloniPanel.tsx
-// CDC Manager — Configurações: Integração Moloni (Fase 7A) — estado + teste
+// CDC Clínicas — Configurações: Integração Moloni (Fase 7A) — estado + teste
 'use client';
 
 import { useState } from 'react';

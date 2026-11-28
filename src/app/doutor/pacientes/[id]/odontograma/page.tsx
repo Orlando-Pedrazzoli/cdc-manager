@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/pacientes/[id]/odontograma/page.tsx
 // =============================================================================
-// CDC Manager — Médico: Odontograma do paciente
+// CDC Clínicas — Médico: Odontograma do paciente
 // -----------------------------------------------------------------------------
 // Server Component. Carrega a versão pedida (?v=N) ou a mais recente.
 // Versões antigas abrem READ-ONLY — o histórico é imutável ("como estava

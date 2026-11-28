@@ -1,6 +1,6 @@
 // 📄 src/models/Employee.ts
 // =============================================================================
-// CDC Manager — Model: Employee (ficha de colaborador — Fase 6A, E16)
+// CDC Clínicas — Model: Employee (ficha de colaborador — Fase 6A, E16)
 // -----------------------------------------------------------------------------
 // Pedido da Isabel: "salário inicial, taxa Seg. Social e taxa de escalão de
 // IRS, horário, outras regalias, aumentos e respetiva data, mudança de

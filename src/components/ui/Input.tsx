@@ -1,6 +1,6 @@
 // 📄 src/components/ui/Input.tsx
 // =============================================================================
-// CDC Manager — UI: Input (+ Textarea + Select + Checkbox)
+// CDC Clínicas — UI: Input (+ Textarea + Select + Checkbox)
 // -----------------------------------------------------------------------------
 // Campos de formulário com label, ícone opcional e mensagem de erro,
 // no vocabulário visual das páginas de auth. Sem 'use client' — são

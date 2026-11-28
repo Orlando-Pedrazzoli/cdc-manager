@@ -1,6 +1,6 @@
 // 📄 src/actions/doctor-signature.ts
 // =============================================================================
-// CDC Manager — Actions: imagem da assinatura do médico (só gestão)
+// CDC Clínicas — Actions: imagem da assinatura do médico (só gestão)
 // -----------------------------------------------------------------------------
 // Victor, 25/11/2026 (resposta A8). A gestão carrega, na ficha do médico, a
 // imagem da assinatura que ele entregou; passa a sair impressa nos documentos

@@ -1,6 +1,6 @@
 // 📄 src/components/recalls/RecallActions.tsx
 // =============================================================================
-// CDC Manager — Recalls: botões de ação por linha da fila
+// CDC Clínicas — Recalls: botões de ação por linha da fila
 // -----------------------------------------------------------------------------
 // 6.ª ronda/09 (Victor, nov. 2026): em cada contacto a receção escolhe o
 // RESULTADO — Agendado, Não atendeu, Retornar mais tarde, Pediu para ligar

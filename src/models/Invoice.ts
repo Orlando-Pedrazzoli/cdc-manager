@@ -1,9 +1,9 @@
 // 📄 src/models/Invoice.ts
 // =============================================================================
-// CDC Manager — Model: Invoice
+// CDC Clínicas — Model: Invoice
 // -----------------------------------------------------------------------------
 // Espelho local do documento de faturação emitido via Moloni (software
-// certificado AT). O CDC Manager NÃO é o emissor fiscal — o Moloni é.
+// certificado AT). O CDC Clínicas NÃO é o emissor fiscal — o Moloni é.
 // Este model guarda a referência ao documento certificado + o estado
 // operacional do checkout no balcão.
 //

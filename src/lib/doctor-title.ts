@@ -1,6 +1,6 @@
 // 📄 src/lib/doctor-title.ts
 // =============================================================================
-// CDC Manager — Título dos médicos ("Dr." / "Dra."): regras puras
+// CDC Clínicas — Título dos médicos ("Dr." / "Dra."): regras puras
 // -----------------------------------------------------------------------------
 // Victor, 25/11/2026 (resposta F3): "Sim, padroniza todos com Dr./Dra."
 // Os nomes vieram do Dentoral com formas diferentes ("Dra Ana", "DR. Rui",

@@ -1,6 +1,6 @@
 // 📄 src/app/admin/rx/page.tsx
 // =============================================================================
-// CDC Manager — Sala de RX: fila de pedidos
+// CDC Clínicas — Sala de RX: fila de pedidos
 // -----------------------------------------------------------------------------
 // O ecrã que fica ABERTO no PC da sala de RX. O médico pede na consulta e o
 // pedido aparece aqui na hora (AutoRefresh 30s — mais agressivo que as

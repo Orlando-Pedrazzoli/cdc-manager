@@ -1,6 +1,6 @@
 // 📄 src/app/admin/recalls/page.tsx
 // =============================================================================
-// CDC Manager — Admin/Receção: Recalls
+// CDC Clínicas — Admin/Receção: Recalls
 // -----------------------------------------------------------------------------
 // Fila de reativação POR CLÍNICA (?clinic=, padrão da agenda/cobrança):
 //   1. PROMOÇÃO LAZY no load: scheduled cuja dueAt chegou → due (substitui

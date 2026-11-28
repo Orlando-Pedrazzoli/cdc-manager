@@ -1,6 +1,6 @@
 // 📄 src/actions/employees.ts
 // =============================================================================
-// CDC Manager — Server Actions: Colaboradores / RH (Fase 6A, E16)
+// CDC Clínicas — Server Actions: Colaboradores / RH (Fase 6A, E16)
 // SÓ ADMIN. Históricos append-only. Never delete (active=false).
 // =============================================================================
 

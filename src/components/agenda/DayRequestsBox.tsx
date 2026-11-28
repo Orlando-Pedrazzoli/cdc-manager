@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/DayRequestsBox.tsx
 // =============================================================================
-// CDC Manager — Agenda: pedidos para "o médico X no dia X"
+// CDC Clínicas — Agenda: pedidos para "o médico X no dia X"
 // -----------------------------------------------------------------------------
 // 9.ª ronda (ponto 17, Victor, 17 e 18/11): "para pacientes que ligam e
 // querem o médico X no dia X (agenda ainda sem horário): quando surgir o

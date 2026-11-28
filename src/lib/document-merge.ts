@@ -1,6 +1,6 @@
 // 📄 src/lib/document-merge.ts
 // =============================================================================
-// CDC Manager — Substituição de placeholders {{...}} nos modelos (Fase 5A)
+// CDC Clínicas — Substituição de placeholders {{...}} nos modelos (Fase 5A)
 // Puro; testado em scripts/tests/document-merge.test.ts.
 // =============================================================================
 

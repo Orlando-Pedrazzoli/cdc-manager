@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/atlas/page.tsx
 // =============================================================================
-// CDC Manager — Atlas Dentário v2 (ferramenta de "cadeira")
+// CDC Clínicas — Atlas Dentário v2 (ferramenta de "cadeira")
 // -----------------------------------------------------------------------------
 // Página educativa que o médico abre À FRENTE DO PACIENTE. Dois modos:
 //   👤 Modo paciente — uma pergunta de cada vez, letras grandes, botões

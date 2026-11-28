@@ -1,6 +1,6 @@
 // 📄 src/lib/validations/supplier.ts
 // =============================================================================
-// CDC Manager — Validações: Fornecedores / Laboratórios (E3)
+// CDC Clínicas — Validações: Fornecedores / Laboratórios (E3)
 // =============================================================================
 
 import { z } from 'zod';

@@ -1,6 +1,6 @@
 // 📄 src/lib/pay-statement-pdf.tsx
 // =============================================================================
-// CDC Manager — PDF do extrato de pagamento a um médico (8.ª ronda/14)
+// CDC Clínicas — PDF do extrato de pagamento a um médico (8.ª ronda/14)
 // -----------------------------------------------------------------------------
 // A4 ao baixo: uma linha por ato ou estorno, os ajustes manuais e o total a
 // pagar. Os valores vêm já calculados (lib/pay-statement-data.ts): o PDF não

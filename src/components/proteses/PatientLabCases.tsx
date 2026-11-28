@@ -1,6 +1,6 @@
 // 📄 src/components/proteses/PatientLabCases.tsx
 // =============================================================================
-// CDC Manager — Ficha do paciente: separador "Laboratórios" (E3 "drill down")
+// CDC Clínicas — Ficha do paciente: separador "Laboratórios" (E3 "drill down")
 // -----------------------------------------------------------------------------
 // Server component: lista os pedidos a laboratórios/entidades externas deste
 // paciente (trabalho, laboratório, enviado, retorno previsto, estado, médico)

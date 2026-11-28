@@ -1,6 +1,6 @@
 // 📄 src/components/rx/RxAttachImage.tsx
 // =============================================================================
-// CDC Manager — Sala de RX: anexar a imagem captada ao pedido
+// CDC Clínicas — Sala de RX: anexar a imagem captada ao pedido
 // -----------------------------------------------------------------------------
 // O elo que faltava no circuito clínico (auditoria pós-demo 09/09/2026): o
 // operador capta no RVG/Carestream, exporta e anexa AQUI — a imagem entra

@@ -1,6 +1,6 @@
 // 📄 src/lib/labels.ts
 // =============================================================================
-// CDC Manager — Labels partilhados (PT) para enums do domínio
+// CDC Clínicas — Labels partilhados (PT) para enums do domínio
 // Usados por formulários, listagens e (futuro) documentos/emails.
 // =============================================================================
 

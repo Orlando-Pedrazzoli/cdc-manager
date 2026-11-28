@@ -1,6 +1,6 @@
 // 📄 src/lib/storage.ts
 // =============================================================================
-// CDC Manager — Armazenamento de ficheiros (Cloudflare R2, API S3)
+// CDC Clínicas — Armazenamento de ficheiros (Cloudflare R2, API S3)
 // -----------------------------------------------------------------------------
 // Até 11/2026 os ficheiros estavam na Cloudinary (lib/cloudinary.ts, removido).
 // Bucket PRIVADO, jurisdição UE.

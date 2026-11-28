@@ -1,6 +1,6 @@
 // 📄 src/models/ActivationCode.ts
 // =============================================================================
-// CDC Manager — Model: ActivationCode
+// CDC Clínicas — Model: ActivationCode
 // -----------------------------------------------------------------------------
 // Código de uso único que o admin gera para dar acesso ao sistema (médicos e
 // pacientes). Enviado por email/WhatsApp; o destinatário usa-o em /ativar para

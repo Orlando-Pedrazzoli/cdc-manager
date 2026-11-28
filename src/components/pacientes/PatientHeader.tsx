@@ -1,6 +1,6 @@
 // 📄 src/components/pacientes/PatientHeader.tsx
 // =============================================================================
-// CDC Manager — Pacientes: cabeçalho da ficha
+// CDC Clínicas — Pacientes: cabeçalho da ficha
 // -----------------------------------------------------------------------------
 // Identidade do paciente (nome, nº processo, idade, contactos, estado) +
 // as duas ações administrativas da ficha:

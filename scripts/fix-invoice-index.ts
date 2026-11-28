@@ -1,6 +1,6 @@
 // 📄 scripts/fix-invoice-index.ts
 // =============================================================================
-// CDC Manager — Correção one-off do índice `invoices.moloniDocumentId_1`
+// CDC Clínicas — Correção one-off do índice `invoices.moloniDocumentId_1`
 // -----------------------------------------------------------------------------
 // O índice antigo (unique + sparse) rejeitava a 2.ª fatura sem Moloni
 // (E11000 dup key { moloniDocumentId: null }). Este script apaga-o e cria

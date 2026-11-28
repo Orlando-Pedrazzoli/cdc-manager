@@ -1,6 +1,6 @@
 // 📄 src/app/admin/modelos/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Modelos de documentos (Fase 5A, P14)
+// CDC Clínicas — Admin: Modelos de documentos (Fase 5A, P14)
 // "modelos de documentos mais utilizados, prontos para editar e imprimir".
 // Semeia os defaults na primeira visita; lista por tipo; editar/desativar.
 // 3.ª reunião/05 (Victor): pesquisa por nome e filtro por tipo — a tabela

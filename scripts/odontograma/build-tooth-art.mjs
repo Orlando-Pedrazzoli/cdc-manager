@@ -1,11 +1,11 @@
 // 📄 scripts/odontograma/build-tooth-art.mjs
 // =============================================================================
-// CDC Manager — Odontograma: gerador da arte anatómica dos dentes
+// CDC Clínicas — Odontograma: gerador da arte anatómica dos dentes
 // -----------------------------------------------------------------------------
 // Lê os SVG de scripts/odontograma/svg/ (perfil "measured" do projeto
 // React Advanced Odontogram, de Zoltán Dul — licença MIT, ver
 // LICENSE-react-advanced-odontogram.txt na mesma pasta) e extrai APENAS as
-// camadas de que o CDC Manager precisa, como dados (paths), para
+// camadas de que o CDC Clínicas precisa, como dados (paths), para
 // src/components/clinico/odontograma/tooth-art.generated.ts.
 //
 // Cada SVG de origem tem ~130 camadas e ~100 KB; o módulo gerado fica com a

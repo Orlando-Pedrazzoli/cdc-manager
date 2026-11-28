@@ -1,6 +1,6 @@
 // 📄 src/app/conta/documentos/page.tsx
 // =============================================================================
-// CDC Manager — Portal do Paciente: os meus documentos
+// CDC Clínicas — Portal do Paciente: os meus documentos
 // -----------------------------------------------------------------------------
 // Lista APENAS documentos visibleToPatient: true e não anulados, do próprio
 // paciente (patientId da sessão) — os consentimentos RX assinados no gabinete

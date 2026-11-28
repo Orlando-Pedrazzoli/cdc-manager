@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/precos/page.tsx
 // =============================================================================
-// CDC Manager — Médico: Tabela de preços (9.ª ronda, ponto 06)
+// CDC Clínicas — Médico: Tabela de preços (9.ª ronda, ponto 06)
 // "Uma área com a tabela de preços, para todos poderem pesquisar o preço dos
 // tratamentos" (Victor, 17 e 18/11). Só leitura e só o que interessa ao
 // balcão: ato, categoria, código e PVP. Custos e comissões não vêm para aqui.

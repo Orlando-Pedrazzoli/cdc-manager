@@ -1,6 +1,6 @@
 // 📄 src/actions/plans.ts
 // =============================================================================
-// CDC Manager — Actions: planos de tratamento (área do médico)
+// CDC Clínicas — Actions: planos de tratamento (área do médico)
 // -----------------------------------------------------------------------------
 // CICLO: draft → proposed → approved → in-progress → completed
 //                     └──► declined

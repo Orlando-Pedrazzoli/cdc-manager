@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/NewAppointmentModal.tsx
 // =============================================================================
-// CDC Manager — Agenda: modal de nova marcação (balcão)
+// CDC Clínicas — Agenda: modal de nova marcação (balcão)
 // -----------------------------------------------------------------------------
 // Fluxo da receção: pesquisar paciente (nome/telefone/nº processo, top 8)
 // → DATA (o modal tem o seu próprio seletor — abre com o dia da agenda mas

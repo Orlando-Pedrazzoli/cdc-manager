@@ -1,6 +1,6 @@
 // 📄 src/lib/doctor-colors.ts
 // =============================================================================
-// CDC Manager — Cor de cada médico na agenda
+// CDC Clínicas — Cor de cada médico na agenda
 // -----------------------------------------------------------------------------
 // 4.ª ronda (Victor, nov. 2026), ponto 04: "os médicos aparecem quase todos
 // com a mesma cor". Os médicos importados do Dentoral ficaram com a cor por

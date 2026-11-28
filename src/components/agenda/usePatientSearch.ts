@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/usePatientSearch.ts
 // =============================================================================
-// CDC Manager — Hook partilhado: pesquisa de paciente com debounce (300 ms)
+// CDC Clínicas — Hook partilhado: pesquisa de paciente com debounce (300 ms)
 // -----------------------------------------------------------------------------
 // Usado por NewAppointmentModal, WalkInModal e NewLabCaseModal (antes cada
 // um tinha a sua cópia). Sem setState síncrono dentro de useEffect (regra do React

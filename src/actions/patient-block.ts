@@ -1,6 +1,6 @@
 // 📄 src/actions/patient-block.ts
 // =============================================================================
-// CDC Manager — Server Action: bloquear / desbloquear marcações de um paciente
+// CDC Clínicas — Server Action: bloquear / desbloquear marcações de um paciente
 // -----------------------------------------------------------------------------
 // 7.ª ronda/B4 (Victor, 13/11/2026). Só a GESTÃO (perfil admin) bloqueia e
 // desbloqueia. O bloqueio guarda o motivo, quem o fez e quando; fica também

@@ -1,6 +1,6 @@
 // 📄 src/components/faturacao/PartialCreditNoteModal.tsx
 // =============================================================================
-// CDC Manager — Faturação: nota de crédito PARCIAL (25/11, pedido da Isabel)
+// CDC Clínicas — Faturação: nota de crédito PARCIAL (25/11, pedido da Isabel)
 // -----------------------------------------------------------------------------
 // Duas formas:
 //   · Linhas — credita só algumas linhas da fatura. Para esses atos repete a

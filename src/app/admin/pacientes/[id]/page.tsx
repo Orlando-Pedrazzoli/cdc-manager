@@ -1,6 +1,6 @@
 // 📄 src/app/admin/pacientes/[id]/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Ficha do Paciente
+// CDC Clínicas — Admin: Ficha do Paciente
 // -----------------------------------------------------------------------------
 // Server Component. Estrutura da ficha:
 //   PatientHeader (identidade + ações) → separadores → conteúdo do separador.

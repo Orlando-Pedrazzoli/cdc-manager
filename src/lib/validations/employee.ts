@@ -1,5 +1,5 @@
 // 📄 src/lib/validations/employee.ts
-// CDC Manager — Validações: ficha de colaborador (E16)
+// CDC Clínicas — Validações: ficha de colaborador (E16)
 import { z } from 'zod';
 import { EMPLOYEE_CONTRACT_TYPES } from '@/lib/domain';
 

@@ -1,6 +1,6 @@
 // 📄 src/app/admin/agenda/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Agenda (vista Dia + vista Lista + painel 24h)
+// CDC Clínicas — Admin: Agenda (vista Dia + vista Lista + painel 24h)
 // -----------------------------------------------------------------------------
 // Server Component: /admin/agenda?clinic=...&date=...&view=dia|lista
 //                                &medico=...&estado=...

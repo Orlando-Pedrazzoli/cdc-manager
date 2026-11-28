@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/orcamentos/[id]/pdf/route.ts
 // =============================================================================
-// CDC Manager — Orçamento em PDF A4, pedido pelo médico (27/11/2026)
+// CDC Clínicas — Orçamento em PDF A4, pedido pelo médico (27/11/2026)
 // GET — só o médico que tem consultas com o paciente do orçamento (a regra
 // da página de planos). Ver lib/budget-pdf-data.ts.
 // =============================================================================

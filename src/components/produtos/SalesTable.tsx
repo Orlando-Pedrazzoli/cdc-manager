@@ -1,6 +1,6 @@
 // 📄 src/components/produtos/SalesTable.tsx
 // =============================================================================
-// CDC Manager — Produtos: vendas recentes (7.ª ronda/B2b)
+// CDC Clínicas — Produtos: vendas recentes (7.ª ronda/B2b)
 // -----------------------------------------------------------------------------
 // Cada venda com quem vendeu, o que foi, o total e o IVA. A venda não emite
 // fatura: a coluna "Documento" serve para anotar o n.º quando for passada.

@@ -1,6 +1,6 @@
 // 📄 src/lib/validations/rx.ts
 // =============================================================================
-// CDC Manager — Validações: pedidos de Raio-X
+// CDC Clínicas — Validações: pedidos de Raio-X
 // -----------------------------------------------------------------------------
 // A máquina de transições vive em domain.ts (canTransitionRx) — partilhada
 // cliente/servidor. Aqui ficam os schemas de entrada das actions.

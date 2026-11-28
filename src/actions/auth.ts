@@ -1,6 +1,6 @@
 // 📄 src/actions/auth.ts
 // =============================================================================
-// CDC Manager — Server Actions: autenticação
+// CDC Clínicas — Server Actions: autenticação
 // -----------------------------------------------------------------------------
 // login, logout, ativação de conta por código e recuperação de password.
 // Todas validadas com Zod. O redirect pós-login é decidido pelo ROLE.

@@ -1,6 +1,6 @@
 // 📄 src/models/Clinic.ts
 // =============================================================================
-// CDC Manager — Model: Clinic (substitui ClinicSettings)
+// CDC Clínicas — Model: Clinic (substitui ClinicSettings)
 // -----------------------------------------------------------------------------
 // O sistema gere DUAS clínicas com pacientes partilhados:
 //   · colombo — Centro Dentário Colombo (CC Colombo, Lisboa)

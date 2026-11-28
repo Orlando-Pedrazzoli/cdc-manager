@@ -1,6 +1,6 @@
 // 📄 src/components/relatorios/ExportCsvButton.tsx
 // =============================================================================
-// CDC Manager — Relatórios: botão "Exportar CSV"
+// CDC Clínicas — Relatórios: botão "Exportar CSV"
 // -----------------------------------------------------------------------------
 // Client fino e genérico: recebe cabeçalhos + linhas já calculadas no server
 // e descarrega um .csv no browser — sem route handler, sem nova query.

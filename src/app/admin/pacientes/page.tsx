@@ -1,6 +1,6 @@
 // 📄 src/app/admin/pacientes/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Listagem de Pacientes
+// CDC Clínicas — Admin: Listagem de Pacientes
 // -----------------------------------------------------------------------------
 // Server Component puro: a pesquisa e a paginação vivem nos URL params
 // (?q=&status=&page=), o que dá URLs partilháveis/bookmarkáveis, back/forward

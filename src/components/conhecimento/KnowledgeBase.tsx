@@ -1,7 +1,7 @@
 // 📄 src/components/conhecimento/KnowledgeBase.tsx
 'use client';
 // =============================================================================
-// CDC Manager — Protocolos internos e Treinamento: pesquisa, leitura e edição
+// CDC Clínicas — Protocolos internos e Treinamento: pesquisa, leitura e edição
 // (8.ª ronda/07 e 08). A equipa pesquisa e lê; só a gestão escreve e publica.
 // =============================================================================
 

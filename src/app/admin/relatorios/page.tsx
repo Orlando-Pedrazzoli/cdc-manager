@@ -1,6 +1,6 @@
 // 📄 src/app/admin/relatorios/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Relatórios do mês
+// CDC Clínicas — Admin: Relatórios do mês
 // -----------------------------------------------------------------------------
 // Server Component com navegação mensal (?mes=YYYY-MM, ‹ mês atual ›).
 // Três blocos, todos calculados ao vivo por agregação:

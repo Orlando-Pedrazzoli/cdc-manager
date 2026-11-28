@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/agenda/mes/page.tsx
 // =============================================================================
-// CDC Manager — Médico: a minha agenda, vista mensal
+// CDC Clínicas — Médico: a minha agenda, vista mensal
 // -----------------------------------------------------------------------------
 // Ponto 26 (Giulia, 27/11/2026): "Acrescentar uma vista mensal, com o mesmo
 // esquema de cores do dashboard da receção."

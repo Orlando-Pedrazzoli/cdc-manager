@@ -1,6 +1,6 @@
 // 📄 src/components/configuracoes/OrganizationForm.tsx
 // =============================================================================
-// CDC Manager — Configurações: Organização (identidade do cliente)
+// CDC Clínicas — Configurações: Organização (identidade do cliente)
 // -----------------------------------------------------------------------------
 // Client Component. Grava e fica na página (toast + refresh), como o
 // ClinicSettingsForm. Pré-visualização ao vivo do cabeçalho da sidebar

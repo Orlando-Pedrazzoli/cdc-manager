@@ -1,6 +1,6 @@
 // 📄 src/lib/follow-up.ts
 // =============================================================================
-// CDC Manager — "Há próxima consulta?" ao concluir a consulta
+// CDC Clínicas — "Há próxima consulta?" ao concluir a consulta
 // -----------------------------------------------------------------------------
 // Ponto 35 (Giulia, 27/11/2026): "Ao concluir a consulta, o médico responde a
 // uma pergunta: Há próxima consulta? Sim ou não. Se sim, indica o motivo:

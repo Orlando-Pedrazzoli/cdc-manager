@@ -1,6 +1,6 @@
 // 📄 src/components/configuracoes/CatalogTable.tsx
 // =============================================================================
-// CDC Manager — Configurações: Catálogo de Atos
+// CDC Clínicas — Configurações: Catálogo de Atos
 // -----------------------------------------------------------------------------
 // A tabela onde a clínica gere o catálogo SEM deploys: preço, duração, buffer,
 // marcável online, recall e ativo/inativo. Quando a matriz real de preços do

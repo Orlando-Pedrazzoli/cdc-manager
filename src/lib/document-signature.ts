@@ -1,6 +1,6 @@
 // 📄 src/lib/document-signature.ts
 // =============================================================================
-// CDC Manager — Assinatura do médico em imagem, para os documentos em PDF
+// CDC Clínicas — Assinatura do médico em imagem, para os documentos em PDF
 // -----------------------------------------------------------------------------
 // Victor, 25/11/2026 (resposta A8): "Não precisamos de Cartão de Cidadão nem
 // de Chave Móvel Digital. O médico entrega a imagem da assinatura, ela fica

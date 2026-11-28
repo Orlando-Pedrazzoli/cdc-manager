@@ -1,6 +1,6 @@
 // 📄 src/lib/username.ts
 // =============================================================================
-// CDC Manager — Login só com nome de utilizador e senha (Victor, 11/11/2026)
+// CDC Clínicas — Login só com nome de utilizador e senha (Victor, 11/11/2026)
 // -----------------------------------------------------------------------------
 // "Prefiro sem e-mail, só com nome e senha, que é mais prático. Se a
 // colaboradora se esquecer da senha, a gestão poderia redefini-la."

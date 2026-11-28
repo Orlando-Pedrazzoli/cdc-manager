@@ -1,6 +1,6 @@
 // 📄 src/app/conta/anamnese/page.tsx
 // =============================================================================
-// CDC Manager — Portal do paciente: Ficha de anamnese (Fase 3B, P10/E19)
+// CDC Clínicas — Portal do paciente: Ficha de anamnese (Fase 3B, P10/E19)
 // -----------------------------------------------------------------------------
 // "Anamnese na área dele, para que ele preencha e o médico tenha acesso."
 // O paciente preenche (ou renova) a ficha antes da consulta; fica "por

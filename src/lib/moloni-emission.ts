@@ -1,6 +1,6 @@
 // 📄 src/lib/moloni-emission.ts
 // =============================================================================
-// CDC Manager — Emissão interna no Moloni (Fase 7A) — NÃO é server action
+// CDC Clínicas — Emissão interna no Moloni (Fase 7A) — NÃO é server action
 // -----------------------------------------------------------------------------
 // Este ficheiro NÃO tem 'use server' de propósito. Num ficheiro 'use server'
 // TODA a função exportada vira um endpoint POST público, mesmo que só seja

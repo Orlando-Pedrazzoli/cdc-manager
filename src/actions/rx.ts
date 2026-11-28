@@ -1,6 +1,6 @@
 // 📄 src/actions/rx.ts
 // =============================================================================
-// CDC Manager — Actions: pedidos de Raio-X
+// CDC Clínicas — Actions: pedidos de Raio-X
 // -----------------------------------------------------------------------------
 // RBAC:
 // · createRxRequestAction / cancelRxRequestAction — MÉDICO, apenas nas SUAS

@@ -1,6 +1,6 @@
 // 📄 src/app/admin/protocolos/page.tsx
 // =============================================================================
-// CDC Manager — Protocolos internos (8.ª ronda/07, Victor 17/11/2026)
+// CDC Clínicas — Protocolos internos (8.ª ronda/07, Victor 17/11/2026)
 // A receção pesquisa e lê; a gestão escreve. Ver src/lib/knowledge.ts.
 // =============================================================================
 

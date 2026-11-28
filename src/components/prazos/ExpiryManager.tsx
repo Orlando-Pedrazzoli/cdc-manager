@@ -1,7 +1,7 @@
 // 📄 src/components/prazos/ExpiryManager.tsx
 'use client';
 // =============================================================================
-// CDC Manager — Prazos de validade: lista + formulário (8.ª ronda/16 e 17)
+// CDC Clínicas — Prazos de validade: lista + formulário (8.ª ronda/16 e 17)
 // Um componente para os dois casos: documentos dos médicos (scope 'doctor')
 // e empresas parceiras / renovações (scope 'partner').
 // =============================================================================

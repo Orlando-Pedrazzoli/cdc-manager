@@ -1,6 +1,6 @@
 // 📄 src/components/stock/StockNav.tsx
 // =============================================================================
-// CDC Manager — Stock: separadores Catálogo | Locais (set/2026)
+// CDC Clínicas — Stock: separadores Catálogo | Locais (set/2026)
 // Server Component simples; o ativo é decidido pela página que o inclui.
 // =============================================================================
 

@@ -1,7 +1,7 @@
 # Lançador CDC RX (`cdcrx://`)
 
 Faz no posto o que o Dentoral fazia: abre o paciente no software de imagem a partir da ficha.
-O CDC Manager é web e não pode lançar programas; os botões da ficha chamam um endereço `cdcrx://`
+O CDC Clínicas é web e não pode lançar programas; os botões da ficha chamam um endereço `cdcrx://`
 e o lançador instalado no posto valida-o e corre a mesma linha de comandos do Dentoral.
 
 | Botão | Endereço | Comando no posto |
@@ -63,7 +63,7 @@ o botão "Abrir no Kodak" não aparece. O arquivo Kodak da Buraca é outro e ain
 
 ## Estado
 
-- 19/11/2026: lançador v1 instalado à mão nos cinco gabinetes do Colombo; iRYS a abrir pelo CDC Manager em quatro
+- 19/11/2026: lançador v1 instalado à mão nos cinco gabinetes do Colombo; iRYS a abrir pelo CDC Clínicas em quatro
   (no `Gabinete-2` o iRYS não arranca; usa só o Kodak).
 - 21/11/2026: lançador v2 (pastas novas opcionais, mensagens por posto), instalador por uma linha e botão
   "Abrir no Kodak". **O caminho do Kodak ainda não foi testado num posto real** — previsto para 24/11/2026.

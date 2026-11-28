@@ -1,6 +1,6 @@
 // 📄 src/app/admin/produtos/page.tsx
 // =============================================================================
-// CDC Manager — Admin/Receção: Produtos e venda ao balcão (7.ª ronda/B2b)
+// CDC Clínicas — Admin/Receção: Produtos e venda ao balcão (7.ª ronda/B2b)
 // -----------------------------------------------------------------------------
 // Victor (13/11/2026): "abaixo da área de tratamentos, adicionar 'produtos'".
 // Três blocos:

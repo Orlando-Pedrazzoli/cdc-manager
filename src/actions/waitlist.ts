@@ -1,7 +1,7 @@
 // 📄 src/actions/waitlist.ts
 'use server';
 // =============================================================================
-// CDC Manager — Lista de espera: "Paciente quer outro horário" (8.ª ronda/10)
+// CDC Clínicas — Lista de espera: "Paciente quer outro horário" (8.ª ronda/10)
 // Receção e gestão. Ver src/lib/waitlist.ts.
 // =============================================================================
 

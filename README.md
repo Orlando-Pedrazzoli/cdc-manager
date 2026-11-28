@@ -1,4 +1,4 @@
-# CDC Manager
+# CDC Clínicas
 
 Sistema de gestão clínica full-stack para clínicas dentárias multi-unidade, desenvolvido para substituir integralmente um software de gestão legado (Dentoral). Cobre o ciclo completo de operação de duas clínicas de uma mesma entidade: pacientes, agenda, registo clínico, cobrança, faturação, recalls, stock e configurações — com dados clínicos globais e operação segregada por clínica.
 

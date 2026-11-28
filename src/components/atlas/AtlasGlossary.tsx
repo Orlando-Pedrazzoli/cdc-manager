@@ -1,6 +1,6 @@
 // 📄 src/components/atlas/AtlasGlossary.tsx
 // =============================================================================
-// CDC Manager — Atlas: glossário "explique-me isto" (v2)
+// CDC Clínicas — Atlas: glossário "explique-me isto" (v2)
 // Envolve termos clínicos conhecidos (GLOSSARY) com sublinhado pontilhado;
 // ao clicar mostra a explicação em linguagem simples. Puro cliente.
 // =============================================================================

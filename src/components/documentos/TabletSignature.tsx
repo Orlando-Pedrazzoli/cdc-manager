@@ -1,6 +1,6 @@
 // 📄 src/components/documentos/TabletSignature.tsx
 // =============================================================================
-// CDC Manager — Receção: "Enviar para o tablet" (3.ª reunião, out/2026)
+// CDC Clínicas — Receção: "Enviar para o tablet" (3.ª reunião, out/2026)
 // -----------------------------------------------------------------------------
 // Bloco reutilizável dentro dos modais que recolhem assinatura (RGPD na
 // ficha, Emitir documento). Em vez de o paciente assinar no ecrã da

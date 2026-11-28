@@ -1,6 +1,6 @@
 // 📄 src/components/configuracoes/UsersPanel.tsx
 // =============================================================================
-// CDC Manager — Configurações → Utilizadores: a equipa com acesso ao sistema
+// CDC Clínicas — Configurações → Utilizadores: a equipa com acesso ao sistema
 // -----------------------------------------------------------------------------
 // O admin convida administradores e rececionistas por email (fluxo /ativar:
 // o convidado define a própria password com código de uso único). Contas

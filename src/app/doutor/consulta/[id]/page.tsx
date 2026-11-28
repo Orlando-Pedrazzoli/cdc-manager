@@ -1,6 +1,6 @@
 // 📄 src/app/doutor/consulta/[id]/page.tsx
 // =============================================================================
-// CDC Manager — Médico: Fluxo da consulta
+// CDC Clínicas — Médico: Fluxo da consulta
 // -----------------------------------------------------------------------------
 // Server Component. O ecrã onde o médico VIVE durante o atendimento:
 //

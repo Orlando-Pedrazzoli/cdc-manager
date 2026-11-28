@@ -1,6 +1,6 @@
 // 📄 src/models/ExpiryItem.ts
 // =============================================================================
-// CDC Manager — Prazos de validade (8.ª ronda/16 e 17, Victor 17/11/2026)
+// CDC Clínicas — Prazos de validade (8.ª ronda/16 e 17, Victor 17/11/2026)
 // -----------------------------------------------------------------------------
 // Um registo = uma coisa com data de validade que a gestão tem de renovar:
 //   · scope 'doctor'  — documento de um médico (seguro, cédula, ficha de

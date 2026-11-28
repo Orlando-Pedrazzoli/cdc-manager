@@ -1,6 +1,6 @@
 // 📄 src/lib/knowledge-data.ts
 // =============================================================================
-// CDC Manager — Protocolos e Treinamento: leitura da base (8.ª ronda/07, 08)
+// CDC Clínicas — Protocolos e Treinamento: leitura da base (8.ª ronda/07, 08)
 // Só para Server Components.
 // =============================================================================
 

@@ -1,6 +1,6 @@
 // 📄 src/components/configuracoes/LogoUploader.tsx
 // =============================================================================
-// CDC Manager — Configurações › Organização: upload do logo
+// CDC Clínicas — Configurações › Organização: upload do logo
 // -----------------------------------------------------------------------------
 // Client Component com o SEU PRÓPRIO <form> (separado do OrganizationForm,
 // que grava os campos de texto): escolher ficheiro → submete logo, sem

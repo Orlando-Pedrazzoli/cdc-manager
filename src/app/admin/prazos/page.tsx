@@ -1,6 +1,6 @@
 // 📄 src/app/admin/prazos/page.tsx
 // =============================================================================
-// CDC Manager — Prazos e avisos da gestão (8.ª ronda/09, 16, 17, 18)
+// CDC Clínicas — Prazos e avisos da gestão (8.ª ronda/09, 16, 17, 18)
 // -----------------------------------------------------------------------------
 // Victor (17/11/2026): o controlo das validades dos documentos dos médicos,
 // das empresas parceiras e dos fins de contrato é feito em Excel. Esta página

@@ -1,6 +1,6 @@
 // 📄 src/components/proteses/NewLabCaseModal.tsx
 // =============================================================================
-// CDC Manager — Próteses: registar envio ao laboratório (modal + toolbar)
+// CDC Clínicas — Próteses: registar envio ao laboratório (modal + toolbar)
 // -----------------------------------------------------------------------------
 // Pesquisa de paciente igual ao modal de marcações (findPatientsAction) —
 // ou paciente FIXO quando aberto a partir da ficha (E3). Laboratório

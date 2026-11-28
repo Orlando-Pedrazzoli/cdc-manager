@@ -1,6 +1,6 @@
 // 📄 src/lib/data/training-starter.ts
 // =============================================================================
-// CDC Manager — Conteúdo inicial do Treinamento (8.ª ronda/08)
+// CDC Clínicas — Conteúdo inicial do Treinamento (8.ª ronda/08)
 // -----------------------------------------------------------------------------
 // Victor (17/11/2026): "O conteúdo pode ser gerado com o Claude, área a área,
 // e depois revisto por nós antes de publicar." Estes textos são carregados
@@ -26,7 +26,7 @@ export const TRAINING_STARTER: TrainingStarter[] = [
     title: '1. Entrar no sistema e conhecer o ecrã',
     keywords: 'login senha entrar menu pesquisa',
     body: `PARA QUE SERVE
-O CDC Manager junta num só sítio a agenda, as fichas dos pacientes, as cobranças e os documentos das duas clínicas.
+O CDC Clínicas junta num só sítio a agenda, as fichas dos pacientes, as cobranças e os documentos das duas clínicas.
 
 COMO ENTRAR
 Abra cdcclinicas.com e escreva o seu nome de utilizador e a senha. Se se esquecer da senha, peça à gestão para a repor em Configurações.
@@ -217,7 +217,7 @@ Ao apresentar um plano ao paciente, ele fica registado como orçamento entregue.
     title: '1. Área do cliente: o que o paciente recebe',
     keywords: 'paciente cliente confirmação marcação tablet assinatura mensagem',
     body: `O QUE O PACIENTE VÊ
-O paciente não entra no CDC Manager. O contacto com ele faz-se de três formas:
+O paciente não entra no CDC Clínicas. O contacto com ele faz-se de três formas:
 
 · Confirmação de marcação: recebe uma mensagem com uma ligação para confirmar a consulta. Quando confirma, a marcação passa a verde na agenda.
 · Tablet da receção: assina o consentimento RGPD e os consentimentos informados no tablet. O documento assinado fica guardado na ficha.

@@ -1,6 +1,6 @@
 // 📄 src/models/AuditLog.ts
 // =============================================================================
-// CDC Manager — Model: AuditLog
+// CDC Clínicas — Model: AuditLog
 // -----------------------------------------------------------------------------
 // Registo de auditoria RGPD: quem fez o quê, a quê, quando. Obrigatório
 // para dados de saúde (accountability, art. 5.º/32.º). Equivalente ao

@@ -1,6 +1,6 @@
 // 📄 src/models/TreatmentPlan.ts
 // =============================================================================
-// CDC Manager — Model: TreatmentPlan
+// CDC Clínicas — Model: TreatmentPlan
 // -----------------------------------------------------------------------------
 // Plano de tratamento / orçamento. O médico compõe os atos propostos,
 // gera-se o orçamento (PDF), o paciente aprova (presencial ou no portal),

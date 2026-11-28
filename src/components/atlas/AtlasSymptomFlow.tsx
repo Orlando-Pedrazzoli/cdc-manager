@@ -1,6 +1,6 @@
 // 📄 src/components/atlas/AtlasSymptomFlow.tsx
 // =============================================================================
-// CDC Manager — Atlas: "O que está a sentir?" + pergunta de seguimento (v2)
+// CDC Clínicas — Atlas: "O que está a sentir?" + pergunta de seguimento (v2)
 // Uma pergunta de cada vez. Botões grandes em modo paciente.
 // =============================================================================
 

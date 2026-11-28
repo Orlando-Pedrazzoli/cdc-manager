@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/OdontogramFinder.tsx
 // =============================================================================
-// CDC Manager — Atalho "Odontograma": procurar o paciente e abrir o mapa
+// CDC Clínicas — Atalho "Odontograma": procurar o paciente e abrir o mapa
 // -----------------------------------------------------------------------------
 // 5.ª ronda/12 (Victor, nov. 2026): "mais um caminho para a receção e os
 // médicos procurarem o paciente e abrirem diretamente o odontograma".

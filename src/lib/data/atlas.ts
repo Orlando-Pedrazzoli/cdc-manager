@@ -1,6 +1,6 @@
 // 📄 src/lib/data/atlas.ts
 // =============================================================================
-// CDC Manager — Atlas Dentário: conteúdo clínico-educativo
+// CDC Clínicas — Atlas Dentário: conteúdo clínico-educativo
 // -----------------------------------------------------------------------------
 // Base de dados da página /doutor/atlas — a ferramenta de "cadeira": o
 // médico abre à frente do paciente, seleciona o dente da queixa e o

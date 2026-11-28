@@ -1,6 +1,6 @@
 // 📄 src/lib/seed/demo.ts
 // =============================================================================
-// CDC Manager — SEED DE DEMONSTRAÇÃO ("um dia na clínica")
+// CDC Clínicas — SEED DE DEMONSTRAÇÃO ("um dia na clínica")
 // -----------------------------------------------------------------------------
 // Prepara a base de dados para a demo ao Victor e à Isabel: limpa TODOS os
 // dados operacionais e cria um cenário realista:
@@ -154,7 +154,7 @@ async function main() {
   const confirm = process.argv.includes('--confirmar');
   const demoEmail = process.env.SEED_DEMO_EMAIL ?? null;
 
-  console.log('CDC Manager — seed de DEMONSTRAÇÃO');
+  console.log('CDC Clínicas — seed de DEMONSTRAÇÃO');
   console.log('───────────────────────────────────────────────');
 
   await dbConnect();

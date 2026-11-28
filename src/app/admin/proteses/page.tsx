@@ -1,6 +1,6 @@
 // 📄 src/app/admin/proteses/page.tsx
 // =============================================================================
-// CDC Manager — Admin: Próteses (casos no laboratório externo)
+// CDC Clínicas — Admin: Próteses (casos no laboratório externo)
 // -----------------------------------------------------------------------------
 // A fila de perseguição dos trabalhos protéticos, no padrão dos sistemas
 // de case tracking: filtros de um clique com contadores, ATRASADAS à

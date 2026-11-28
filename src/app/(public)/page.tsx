@@ -1,6 +1,6 @@
 // 📄 src/app/(public)/page.tsx
 // =============================================================================
-// CDC Manager — Rota raiz (/)
+// CDC Clínicas — Rota raiz (/)
 // Redirect inteligente: sem sessão → /login; com sessão → área do role.
 // No Sprint 2 esta rota dará lugar à página pública de marcação online.
 // =============================================================================

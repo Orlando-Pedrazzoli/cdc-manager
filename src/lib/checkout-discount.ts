@@ -1,6 +1,6 @@
 // 📄 src/lib/checkout-discount.ts
 // =============================================================================
-// CDC Manager — Desconto no momento da faturação: regras puras
+// CDC Clínicas — Desconto no momento da faturação: regras puras
 // -----------------------------------------------------------------------------
 // Victor, 25/11/2026 (resposta A1): "O desconto deve ser aplicado no momento
 // da faturação. Gestão e receção devem conseguir aplicar desconto por

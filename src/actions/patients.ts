@@ -1,6 +1,6 @@
 // 📄 src/actions/patients.ts
 // =============================================================================
-// CDC Manager — Server Actions: Pacientes
+// CDC Clínicas — Server Actions: Pacientes
 // -----------------------------------------------------------------------------
 // CRUD administrativo de pacientes + convite de ativação do portal.
 // Pacientes são GLOBAIS (a ficha serve as duas clínicas) → o RBAC exige

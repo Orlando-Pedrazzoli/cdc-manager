@@ -1,6 +1,6 @@
 // 📄 src/actions/patient-alerts.ts
 // =============================================================================
-// CDC Manager — Server Actions: avisos do paciente (7.ª ronda/B5)
+// CDC Clínicas — Server Actions: avisos do paciente (7.ª ronda/B5)
 // -----------------------------------------------------------------------------
 //   · getPatientAlertsAction — avisos automáticos + observação da equipa
 //   · updatePatientAlertNoteAction — "que todos possam editar e colocar estas

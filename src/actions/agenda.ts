@@ -1,6 +1,6 @@
 // 📄 src/actions/agenda.ts
 // =============================================================================
-// CDC Manager — Server Actions: apoio à agenda (leitura)
+// CDC Clínicas — Server Actions: apoio à agenda (leitura)
 // -----------------------------------------------------------------------------
 // getFreeSlotsAction: slots livres de um médico para o modal de nova
 // marcação (chamado quando médico+ato+data estão escolhidos). Balcão →

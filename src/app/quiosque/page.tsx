@@ -1,6 +1,6 @@
 // 📄 src/app/quiosque/page.tsx
 // =============================================================================
-// CDC Manager — Tablet de assinatura (ecrã do paciente, ao balcão)
+// CDC Clínicas — Tablet de assinatura (ecrã do paciente, ao balcão)
 // -----------------------------------------------------------------------------
 // Rota pública (fora de /admin): a identidade vem da cookie do dispositivo
 // (src/lib/kiosk.ts). O servidor só decide o estado inicial; o resto

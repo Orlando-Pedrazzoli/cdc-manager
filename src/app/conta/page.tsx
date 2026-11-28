@@ -1,6 +1,6 @@
 // 📄 src/app/conta/page.tsx
 // =============================================================================
-// CDC Manager — Portal do Paciente: página inicial (v2)
+// CDC Clínicas — Portal do Paciente: página inicial (v2)
 // -----------------------------------------------------------------------------
 // Home do portal: hero com a PRÓXIMA CONSULTA (data por extenso, médico,
 // clínica e telefone clicável), atalhos com contagens reais para as secções

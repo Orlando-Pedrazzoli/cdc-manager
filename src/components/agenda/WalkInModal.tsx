@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/WalkInModal.tsx
 // =============================================================================
-// CDC Manager — Agenda: urgência / paciente sem marcação (Fase 2, P5)
+// CDC Clínicas — Agenda: urgência / paciente sem marcação (Fase 2, P5)
 // -----------------------------------------------------------------------------
 // "Opção para atendimentos de urgência (pacientes que chegam na clínica sem
 // marcação)". A receção pesquisa o paciente, escolhe o ato (picker com lupa)

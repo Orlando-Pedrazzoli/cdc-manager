@@ -1,6 +1,6 @@
 // 📄 src/models/LabCase.ts
 // =============================================================================
-// CDC Manager — Casos de laboratório (próteses enviadas a empresa externa)
+// CDC Clínicas — Casos de laboratório (próteses enviadas a empresa externa)
 // -----------------------------------------------------------------------------
 // Checkpoints (visão da CLÍNICA, não do laboratório):
 //   sent → received → delivered      (+ cancelled, nunca apagar)

@@ -1,6 +1,6 @@
 // 📄 src/components/atlas/AtlasToothFocus.tsx
 // =============================================================================
-// CDC Manager — Atlas: o dente "sai" da arcada (v2)
+// CDC Clínicas — Atlas: o dente "sai" da arcada (v2)
 // -----------------------------------------------------------------------------
 // Ilustração grande e genérica do dente selecionado (forma por classe:
 // incisivo/canino/pré-molar/molar; nº de raízes por posição e arcada) com

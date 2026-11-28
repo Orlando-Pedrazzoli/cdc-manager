@@ -1,6 +1,6 @@
 // 📄 scripts/migracao/lib/slots.ts
 // =============================================================================
-// Migração Dentoral → CDC Manager — agenda: juntar intervalos numa marcação
+// Migração Dentoral → CDC Clínicas — agenda: juntar intervalos numa marcação
 // -----------------------------------------------------------------------------
 // A agenda do Dentoral guarda UMA LINHA POR INTERVALO ocupado. Uma consulta
 // que ocupa dois intervalos (ex.: 10:20 e 10:40, grelha de 20 min) são duas

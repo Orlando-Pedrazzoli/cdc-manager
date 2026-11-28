@@ -1,6 +1,6 @@
 // 📄 src/app/admin/fornecedores/page.tsx
 // =============================================================================
-// CDC Manager — Admin/Receção: Fornecedores e Laboratórios (E3)
+// CDC Clínicas — Admin/Receção: Fornecedores e Laboratórios (E3)
 // -----------------------------------------------------------------------------
 // "Esta entidade 'Laboratórios' pode ser criada no separador FORNECEDORES
 // mas na ficha ter um campo que permita colocar um pisco em 'laboratório'."

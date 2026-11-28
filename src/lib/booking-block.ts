@@ -1,6 +1,6 @@
 // 📄 src/lib/booking-block.ts
 // =============================================================================
-// CDC Manager — Bloqueio de marcações de um paciente (7.ª ronda/B4)
+// CDC Clínicas — Bloqueio de marcações de um paciente (7.ª ronda/B4)
 // -----------------------------------------------------------------------------
 // Victor (13/11/2026): "Adicionar 'bloquear' pacientes para impedir marcações
 // na agenda. Quando tentarmos realizar a marcação, saltar um quadro

@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/odontograma/chart-style.ts
 // =============================================================================
-// CDC Manager — Odontograma: cores e regras de pintura partilhadas
+// CDC Clínicas — Odontograma: cores e regras de pintura partilhadas
 // -----------------------------------------------------------------------------
 // Fonte única das cores por camada (existente / executado / planeado), das
 // cores dos achados e do mapeamento posição visual → face anatómica. Usado

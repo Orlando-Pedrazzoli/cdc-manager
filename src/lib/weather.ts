@@ -1,6 +1,6 @@
 // 📄 src/lib/weather.ts
 // =============================================================================
-// CDC Manager — Relógio e meteorologia da barra superior (lógica pura)
+// CDC Clínicas — Relógio e meteorologia da barra superior (lógica pura)
 // -----------------------------------------------------------------------------
 // Sem I/O: o que aqui está corre igual no servidor, no browser e nos testes
 // (scripts/tests/weather.test.ts). A chamada ao fornecedor vive em

@@ -1,6 +1,6 @@
 // 📄 src/actions/patient-quick.ts
 // =============================================================================
-// CDC Manager — Server Actions: ficha rápida do paciente (agenda)
+// CDC Clínicas — Server Actions: ficha rápida do paciente (agenda)
 // -----------------------------------------------------------------------------
 // 4.ª ronda (Victor, nov. 2026), ponto 05: "clicar no nome do paciente na
 // marcação e abrir uma janela com os dados gerais (contacto, alertas, saldo,

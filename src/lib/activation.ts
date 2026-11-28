@@ -1,6 +1,6 @@
 // 📄 src/lib/activation.ts
 // =============================================================================
-// CDC Manager — Geração e validação de códigos de ativação
+// CDC Clínicas — Geração e validação de códigos de ativação
 // -----------------------------------------------------------------------------
 // Usada pelas Server Actions de auth. Nunca expõe códigos em claro exceto no
 // momento da geração (para envio imediato por email/WhatsApp).

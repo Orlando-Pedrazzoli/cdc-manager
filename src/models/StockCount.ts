@@ -1,6 +1,6 @@
 // 📄 src/models/StockCount.ts
 // =============================================================================
-// CDC Manager — Model: StockCount (contagem física de um local)
+// CDC Clínicas — Model: StockCount (contagem física de um local)
 // -----------------------------------------------------------------------------
 // É AQUI que o consumo de um gabinete se apura (decisão set/2026, Isabel):
 //   consumo = saldo esperado (cache) − quantidade contada

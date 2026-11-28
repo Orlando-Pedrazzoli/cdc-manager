@@ -1,6 +1,6 @@
 // 📄 src/lib/rbac.ts
 // =============================================================================
-// CDC Manager — Guards de RBAC partilhados entre actions
+// CDC Clínicas — Guards de RBAC partilhados entre actions
 // =============================================================================
 
 import { dbConnect } from '@/lib/mongodb';

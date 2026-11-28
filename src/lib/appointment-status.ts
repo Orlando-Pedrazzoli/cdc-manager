@@ -1,6 +1,6 @@
 // 📄 src/lib/appointment-status.ts
 // =============================================================================
-// CDC Manager — Estados da marcação: rótulo e cor, num só sítio
+// CDC Clínicas — Estados da marcação: rótulo e cor, num só sítio
 // -----------------------------------------------------------------------------
 // Fonte única para as pastilhas de estado nas várias vistas (ficha do
 // paciente, agenda, portal). A agenda ainda tem a sua cópia local

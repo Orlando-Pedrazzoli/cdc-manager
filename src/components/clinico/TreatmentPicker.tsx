@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/TreatmentPicker.tsx
 // =============================================================================
-// CDC Manager — Consulta: seletor de ato com pesquisa (P12 — "lupa de
+// CDC Clínicas — Consulta: seletor de ato com pesquisa (P12 — "lupa de
 // pesquisa prática na tabela de preços")
 // -----------------------------------------------------------------------------
 // Substitui o <select> de 749 atos por um combobox pesquisável:

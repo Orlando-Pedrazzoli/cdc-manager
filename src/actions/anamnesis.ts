@@ -1,6 +1,6 @@
 // 📄 src/actions/anamnesis.ts
 // =============================================================================
-// CDC Manager — Server Actions: Ficha de anamnese completa (Fase 3B, E19)
+// CDC Clínicas — Server Actions: Ficha de anamnese completa (Fase 3B, E19)
 // -----------------------------------------------------------------------------
 // · saveQuestionnaireAction — staff (admin/receção) ou médico preenche/atualiza
 //   na ficha; médico → fica logo validada (reviewedAt)

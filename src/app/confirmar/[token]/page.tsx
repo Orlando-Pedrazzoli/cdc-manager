@@ -1,6 +1,6 @@
 // 📄 src/app/confirmar/[token]/page.tsx
 // =============================================================================
-// CDC Manager — Página PÚBLICA de confirmação de presença (um clique)
+// CDC Clínicas — Página PÚBLICA de confirmação de presença (um clique)
 // -----------------------------------------------------------------------------
 // O paciente clica "Confirmar presença" no email (marcação ou lembrete 24h)
 // e cai aqui SEM login: /confirmar/[token]. Fora dos prefixos protegidos do
@@ -282,7 +282,7 @@ export default async function ConfirmarPage({
             color: '#6A7186',
           }}
         >
-          Centro Dentário Colombo · CDC Manager
+          Centro Dentário Colombo · CDC Clínicas
         </p>
       </div>
     </main>

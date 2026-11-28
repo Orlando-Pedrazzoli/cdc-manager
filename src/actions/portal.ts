@@ -1,6 +1,6 @@
 // 📄 src/actions/portal.ts
 // =============================================================================
-// CDC Manager — Actions: Portal do Paciente
+// CDC Clínicas — Actions: Portal do Paciente
 // -----------------------------------------------------------------------------
 // TODAS as actions deste ficheiro são exclusivas do role 'patient' e operam
 // SEMPRE sobre o patientId DA SESSÃO — nunca sobre um patientId vindo do

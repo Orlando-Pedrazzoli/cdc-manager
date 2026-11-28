@@ -1,6 +1,6 @@
 // 📄 src/lib/listagens.ts
 // =============================================================================
-// CDC Manager — Listagens (Fase 5B): definições + queries
+// CDC Clínicas — Listagens (Fase 5B): definições + queries
 // -----------------------------------------------------------------------------
 // P8 (Victor, "Listagens de Operador" do Dentoral): aniversários, últimas
 // visitas por paciente por idade, tabela de tratamentos, tratamentos por

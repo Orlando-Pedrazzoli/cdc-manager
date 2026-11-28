@@ -1,6 +1,6 @@
 // 📄 src/components/cobranca/CheckoutModal.tsx
 // =============================================================================
-// CDC Manager — Cobrança: modal de checkout (Client Component)
+// CDC Clínicas — Cobrança: modal de checkout (Client Component)
 // -----------------------------------------------------------------------------
 // A receção seleciona os atos a cobrar (todos por defeito — o paciente pode
 // pagar só parte hoje), escolhe o meio de pagamento e regista. NIF

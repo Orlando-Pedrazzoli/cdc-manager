@@ -1,6 +1,6 @@
 // 📄 src/components/rx/RxQueueActions.tsx
 // =============================================================================
-// CDC Manager — Sala de RX: botões de operação da fila
+// CDC Clínicas — Sala de RX: botões de operação da fila
 // -----------------------------------------------------------------------------
 // Client component mínimo: Iniciar (requested → in-progress) e Concluir
 // (→ done). A action valida a transição com atualização condicionada — dois

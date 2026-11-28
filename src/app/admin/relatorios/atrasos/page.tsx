@@ -1,6 +1,6 @@
 // 📄 src/app/admin/relatorios/atrasos/page.tsx
 // =============================================================================
-// CDC Manager — Gestão: atrasos das consultas (respostas de 25/11, A3)
+// CDC Clínicas — Gestão: atrasos das consultas (respostas de 25/11, A3)
 // -----------------------------------------------------------------------------
 // "[A barra] termina no horário previsto do agendamento. A partir daí começa
 // a contar tempo de atraso. Assim consigo medir quanto tempo de atraso o

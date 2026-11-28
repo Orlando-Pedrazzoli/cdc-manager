@@ -1,6 +1,6 @@
 // 📄 src/app/admin/faturacao/[id]/page.tsx
 // =============================================================================
-// CDC Manager — Faturação: detalhe do documento
+// CDC Clínicas — Faturação: detalhe do documento
 // -----------------------------------------------------------------------------
 // Read-only: cabeçalho (nº/estado/datas), paciente + NIF do documento,
 // linhas com snapshots imutáveis, total, referências Moloni quando emitida

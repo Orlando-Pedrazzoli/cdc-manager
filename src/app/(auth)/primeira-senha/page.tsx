@@ -1,6 +1,6 @@
 // 📄 src/app/(auth)/primeira-senha/page.tsx
 // =============================================================================
-// CDC Manager — Primeira senha (9.ª ronda, 25/11/2026)
+// CDC Clínicas — Primeira senha (9.ª ronda, 25/11/2026)
 // -----------------------------------------------------------------------------
 // Para contas criadas pela gestão só com nome de utilizador e senha inicial
 // (médicos sem email na clínica). Depois de entrar com a senha que recebeu,

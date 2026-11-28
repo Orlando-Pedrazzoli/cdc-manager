@@ -1,6 +1,6 @@
 // 📄 src/actions/doctor-waiting.ts
 // =============================================================================
-// CDC Manager — Server Action: pacientes lançados à espera do médico
+// CDC Clínicas — Server Action: pacientes lançados à espera do médico
 // -----------------------------------------------------------------------------
 // 9.ª ronda (ponto 10, Victor, 17 e 18/11): "um botão luminoso, que chame a
 // atenção do médico, a indicar que foi lançado um paciente novo e que precisa

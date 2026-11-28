@@ -1,6 +1,6 @@
 // 📄 src/components/pacientes/BookingBlockPanel.tsx
 // =============================================================================
-// CDC Manager — Ficha do paciente: bloqueio de marcações (7.ª ronda/B4)
+// CDC Clínicas — Ficha do paciente: bloqueio de marcações (7.ª ronda/B4)
 // -----------------------------------------------------------------------------
 // Victor (13/11/2026): "Adicionar 'bloquear' pacientes para impedir marcações
 // na agenda. [...] com a informação e o motivo descrito por quem o fez.

@@ -1,6 +1,6 @@
 // 📄 src/components/atlas/AtlasInvestigation.tsx
 // =============================================================================
-// CDC Manager — Atlas: "O que estamos a tentar perceber?" (v2)
+// CDC Clínicas — Atlas: "O que estamos a tentar perceber?" (v2)
 // Lista que se vai preenchendo: o que a consulta responde (✓ assim que há
 // sintoma) e o que só a radiografia responde (○ até ao passo do exame).
 // =============================================================================

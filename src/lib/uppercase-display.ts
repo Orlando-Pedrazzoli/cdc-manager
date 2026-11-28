@@ -1,6 +1,6 @@
 // 📄 src/lib/uppercase-display.ts
 // =============================================================================
-// CDC Manager — Ecrãs em maiúsculas (só apresentação)
+// CDC Clínicas — Ecrãs em maiúsculas (só apresentação)
 // -----------------------------------------------------------------------------
 // Victor, 25/11/2026 (resposta F3): "Uma dúvida: é possível ter o sistema todo
 // em maiúsculas sem precisar de Caps Lock? Se der, é preferível."

@@ -1,6 +1,6 @@
 // 📄 src/components/produtos/ProductCatalog.tsx
 // =============================================================================
-// CDC Manager — Produtos: catálogo (7.ª ronda/B2b)
+// CDC Clínicas — Produtos: catálogo (7.ª ronda/B2b)
 // -----------------------------------------------------------------------------
 // Lista dos produtos de venda com PVP (IVA incluído) e taxa de IVA. A gestão
 // cria, edita e tira de venda; a receção só consulta.

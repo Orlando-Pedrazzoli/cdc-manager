@@ -1,6 +1,6 @@
 // 📄 src/lib/cobranca-filters.ts
 // =============================================================================
-// CDC Manager — Cobranças: abre no dia de hoje (ponto 24, Giulia, 27/11/2026)
+// CDC Clínicas — Cobranças: abre no dia de hoje (ponto 24, Giulia, 27/11/2026)
 // "Ao abrir a aba de cobranças, filtrar primeiro pela data de hoje. Facilita e
 // evita erros de cobrança de outros dias e de outros pacientes."
 // Regra pura (testada em scripts/tests/ronda-9c.test.ts):

@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/odontograma/OdontogramaPaciente3D.tsx
 // =============================================================================
-// CDC Manager — Odontograma: vista do PACIENTE em 3D (boca aberta)
+// CDC Clínicas — Odontograma: vista do PACIENTE em 3D (boca aberta)
 // -----------------------------------------------------------------------------
 // Uma boca 3D que roda, abre e fecha, para o médico mostrar AO PACIENTE onde
 // está cada problema e cada tratamento. É só de leitura e propositadamente

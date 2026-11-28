@@ -1,6 +1,6 @@
 // 📄 src/actions/settings.ts
 // =============================================================================
-// CDC Manager — Actions: Configurações (admin-only)
+// CDC Clínicas — Actions: Configurações (admin-only)
 // -----------------------------------------------------------------------------
 // CATÁLOGO DE ATOS:
 //   · createTreatmentTypeAction — slug gerado do nome (imutável; colisão

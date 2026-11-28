@@ -1,6 +1,6 @@
 // 📄 scripts/import-modelos-clinica.ts
 // =============================================================================
-// CDC Manager — Importa os modelos de documentos enviados por Victor Ruiz a
+// CDC Clínicas — Importa os modelos de documentos enviados por Victor Ruiz a
 // 27/11/2026 (9.ª ronda (c)):
 //   · 56 modelos clínicos — 28 consentimentos, 2 termos, 24 orientações
 //     pós-procedimento, atestado médico e encaminhamento clínico

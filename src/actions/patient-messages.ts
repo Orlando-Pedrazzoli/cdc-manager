@@ -1,6 +1,6 @@
 // 📄 src/actions/patient-messages.ts
 // =============================================================================
-// CDC Manager — Server Actions: mensagens ao paciente (7.ª ronda/A1)
+// CDC Clínicas — Server Actions: mensagens ao paciente (7.ª ronda/A1)
 // -----------------------------------------------------------------------------
 // Parabéns de aniversário e seguimento de falta, a partir do dashboard.
 //   · sendPatientMessageEmailAction — envia o email (Resend) e regista

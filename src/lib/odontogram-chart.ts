@@ -1,6 +1,6 @@
 // 📄 src/lib/odontogram-chart.ts
 // =============================================================================
-// CDC Manager — Odontograma: efeito de cada ato no mapa dentário + derivação
+// CDC Clínicas — Odontograma: efeito de cada ato no mapa dentário + derivação
 // das 3 camadas (existente / executado / planeado) a partir dos dados que a
 // clínica JÁ regista (procedures, planos, estado inicial). Sem mongoose —
 // partilhado por server e client.

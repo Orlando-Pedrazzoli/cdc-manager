@@ -1,6 +1,6 @@
 // 📄 src/components/clinico/ProcedureList.tsx
 // =============================================================================
-// CDC Manager — Clínico: atos + notas da consulta (Client Component)
+// CDC Clínicas — Clínico: atos + notas da consulta (Client Component)
 // -----------------------------------------------------------------------------
 // Duas responsabilidades da consulta em curso:
 //   1. ATOS — lista dos Procedures desta consulta + form de registo

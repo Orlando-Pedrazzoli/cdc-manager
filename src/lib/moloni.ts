@@ -1,11 +1,11 @@
 // 📄 src/lib/moloni.ts
 // =============================================================================
-// CDC Manager — Cliente Moloni (faturação certificada AT) — Fase 7A
+// CDC Clínicas — Cliente Moloni (faturação certificada AT) — Fase 7A
 // -----------------------------------------------------------------------------
 // API v1 (https://www.moloni.pt/dev): OAuth "password grant" com a app de
 // developer da clínica; chamadas POST JSON a /v1/{modulo}/{acao}/.
 // Tudo por variáveis de ambiente — sem elas, `isMoloniConfigured()` = false e
-// o CDC Manager continua a funcionar como hoje ('awaiting-emission').
+// o CDC Clínicas continua a funcionar como hoje ('awaiting-emission').
 //
 //   MOLONI_CLIENT_ID, MOLONI_CLIENT_SECRET, MOLONI_USERNAME, MOLONI_PASSWORD
 //   MOLONI_COMPANY_ID          → empresa (Testar ligação lista as empresas)

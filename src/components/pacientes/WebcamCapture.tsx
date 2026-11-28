@@ -1,6 +1,6 @@
 // 📄 src/components/pacientes/WebcamCapture.tsx
 // =============================================================================
-// CDC Manager — Fotografia do paciente com a câmara do posto (28/11/2026)
+// CDC Clínicas — Fotografia do paciente com a câmara do posto (28/11/2026)
 // -----------------------------------------------------------------------------
 // Cada computador da receção tem uma câmara móvel: a rececionista aponta,
 // tira a fotografia e ela fica na ficha (Orlando, 28/11). Abre a câmara no

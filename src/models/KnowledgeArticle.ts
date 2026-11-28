@@ -1,6 +1,6 @@
 // 📄 src/models/KnowledgeArticle.ts
 // =============================================================================
-// CDC Manager — Artigo de Protocolos internos / Treinamento (8.ª ronda/07, 08)
+// CDC Clínicas — Artigo de Protocolos internos / Treinamento (8.ª ronda/07, 08)
 // Ver src/lib/knowledge.ts. `published: false` = rascunho, só a gestão vê
 // ("revisto por nós antes de publicar").
 // =============================================================================

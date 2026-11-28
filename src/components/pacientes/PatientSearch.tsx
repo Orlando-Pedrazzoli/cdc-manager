@@ -1,6 +1,6 @@
 // 📄 src/components/pacientes/PatientSearch.tsx
 // =============================================================================
-// CDC Manager — Pacientes: barra de pesquisa + filtro de estado
+// CDC Clínicas — Pacientes: barra de pesquisa + filtro de estado
 // -----------------------------------------------------------------------------
 // Client Component fino: o ÚNICO trabalho é escrever ?q=&status= no URL com
 // debounce (400ms) — quem pesquisa a sério é o Server Component da listagem.

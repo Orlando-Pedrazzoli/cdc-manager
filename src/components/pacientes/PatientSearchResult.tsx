@@ -1,6 +1,6 @@
 // 📄 src/components/pacientes/PatientSearchResult.tsx
 // =============================================================================
-// CDC Manager — Linha de resultado da pesquisa de paciente (partilhada)
+// CDC Clínicas — Linha de resultado da pesquisa de paciente (partilhada)
 // -----------------------------------------------------------------------------
 // Apontamento 02 da 2.ª reunião: identificar a pessoa certa entre homónimos
 // com a mesma data de nascimento. A mesma linha aparece no header (Ctrl+K),

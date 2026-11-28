@@ -1,6 +1,6 @@
 // 📄 src/lib/commissions.ts
 // =============================================================================
-// CDC Manager — Motor financeiro das linhas de tratamento (Fase 1)
+// CDC Clínicas — Motor financeiro das linhas de tratamento (Fase 1)
 // -----------------------------------------------------------------------------
 // FÓRMULA (pedido da Isabel, email de 10/09/2026):
 //

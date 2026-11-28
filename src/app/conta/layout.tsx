@@ -1,6 +1,6 @@
 // 📄 src/app/conta/layout.tsx
 // =============================================================================
-// CDC Manager — Layout do Portal do Paciente (v2)
+// CDC Clínicas — Layout do Portal do Paciente (v2)
 // -----------------------------------------------------------------------------
 // Header com identidade + sessão, navegação (PortalNav) e conteúdo centrado
 // a 640px — mobile-first: o paciente acede quase sempre pelo telemóvel.

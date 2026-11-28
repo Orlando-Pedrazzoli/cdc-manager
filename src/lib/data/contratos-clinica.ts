@@ -1,6 +1,6 @@
 // 📄 src/lib/data/contratos-clinica.ts
 // =============================================================================
-// CDC Manager — Contratos da clínica (9.ª ronda (c), 27/11/2026)
+// CDC Clínicas — Contratos da clínica (9.ª ronda (c), 27/11/2026)
 // -----------------------------------------------------------------------------
 // Enviados por Victor Ruiz a 27/11/2026: contrato de tratamento ortodôntico
 // (Word), três contratos de alinhadores — um por modalidade de pagamento —

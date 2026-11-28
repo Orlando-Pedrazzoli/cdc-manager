@@ -1,6 +1,6 @@
 // 📄 src/lib/rx-report-issue.ts
 // =============================================================================
-// CDC Manager — Emissão do relatório da radiografia em PDF (ponto 31)
+// CDC Clínicas — Emissão do relatório da radiografia em PDF (ponto 31)
 // -----------------------------------------------------------------------------
 // NÃO é server action (sem 'use server'): é chamada por actions/rx.ts depois
 // de a sessão e a posse da consulta terem sido verificadas.

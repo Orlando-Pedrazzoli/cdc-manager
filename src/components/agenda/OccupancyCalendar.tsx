@@ -1,6 +1,6 @@
 // 📄 src/components/agenda/OccupancyCalendar.tsx
 // =============================================================================
-// CDC Manager — Agenda: calendário mensal com cores de ocupação (Fase 4B, P4)
+// CDC Clínicas — Agenda: calendário mensal com cores de ocupação (Fase 4B, P4)
 // -----------------------------------------------------------------------------
 // "Calendário com cores para facilitar as marcações futuras" — o mini
 // calendário lateral do Dentoral. Cada dia recebe a cor da taxa de ocupação
