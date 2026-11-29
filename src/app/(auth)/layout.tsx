@@ -1,52 +1,55 @@
 // 📄 src/app/(auth)/layout.tsx
 // =============================================================================
 // CDC Clínicas — Layout da área de autenticação (login, ativar, recuperar)
-// Split-screen: painel institucional azul à esquerda (produto, versão,
-// clínicas, autoria), formulário à direita.
-// No telemóvel: fundo azul + marca + formulário num cartão branco
-// (.cdc-auth-* no globals.css).
-// Nome, versão e autoria vêm de src/lib/app-info.ts.
-// Logo servido com <img> nativo (sem otimizador) — máxima compatibilidade.
+// -----------------------------------------------------------------------------
+// Porta de entrada ÚNICA para pacientes, médicos e equipa das clínicas.
+// A marca no topo é a do SOFTWARE (CDC Clínicas, símbolo próprio); as duas
+// clínicas que ele gere — Centro Dentário Colombo e Clínica Dentária da
+// Buraca — aparecem à parte, como clínicas servidas, para não parecer que
+// o software se chama "Centro Dentário Colombo".
+//
+// ≥ 1024px: painel institucional azul à esquerda + formulário à direita.
+// <  1024px: fundo azul, marca no topo e formulário num cartão branco
+//            (.cdc-auth-* no globals.css) — os pacientes entram sobretudo
+//            pelo telemóvel.
+// Nome, versão, clínicas e autoria vêm de src/lib/app-info.ts.
 // =============================================================================
 
 import type { ReactNode } from 'react';
 import {
-  CalendarDays,
-  ClipboardList,
-  Receipt,
-  ScanLine,
+  MapPin,
   ShieldCheck,
+  Stethoscope,
+  UserRound,
+  Users,
 } from 'lucide-react';
+import { CdcClinicasMark } from '@/components/layout/CdcClinicasMark';
 import {
-  APP_DESCRIPTION,
+  APP_CLINICS,
   APP_DEVELOPER,
   APP_DEVELOPER_URL,
   APP_NAME,
   APP_VERSION_LABEL,
 } from '@/lib/app-info';
 
-const FEATURES = [
-  { icon: CalendarDays, label: 'Agenda das duas clínicas' },
-  { icon: ClipboardList, label: 'Fichas clínicas e odontograma' },
-  { icon: ScanLine, label: 'Raio-X integrado nos gabinetes' },
-  { icon: Receipt, label: 'Cobrança e faturação certificada' },
+// Quem entra por esta página — cada um é levado para a sua área
+const AUDIENCES = [
+  {
+    icon: UserRound,
+    title: 'Pacientes',
+    text: 'Marcações, documentos e orçamentos',
+  },
+  {
+    icon: Stethoscope,
+    title: 'Médicos',
+    text: 'Agenda, fichas clínicas e odontograma',
+  },
+  {
+    icon: Users,
+    title: 'Equipa das clínicas',
+    text: 'Receção, cobranças e gestão',
+  },
 ] as const;
-
-function ClinicLogo() {
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src='/logo-cdc.png'
-      alt='Centro Dentário Colombo'
-      style={{
-        height: '48px',
-        width: '48px',
-        objectFit: 'contain',
-        display: 'block',
-      }}
-    />
-  );
-}
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   const year = new Date().getFullYear();
@@ -71,132 +74,158 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           style={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
         />
 
-        {/* Logo da clínica em cartão branco */}
-        <div className='relative z-10'>
-          <div
-            className='inline-flex items-center gap-3 rounded-xl px-4 py-3'
-            style={{ backgroundColor: '#FFFFFF' }}
-          >
-            <ClinicLogo />
-            <span
-              className='text-sm font-bold leading-tight'
-              style={{ color: '#1B2A6B' }}
-            >
-              CENTRO DENTÁRIO
-              <br />
-              COLOMBO
+        {/* Marca do software */}
+        <div className='relative z-10 flex items-center gap-3'>
+          <CdcClinicasMark size={48} variant='light' />
+          <div className='leading-tight'>
+            <div className='flex items-center gap-2'>
+              <span className='text-xl font-bold' style={{ color: '#FFFFFF' }}>
+                {APP_NAME}
+              </span>
+              <span
+                className='rounded-full px-2 py-0.5 text-[11px] font-semibold'
+                style={{
+                  backgroundColor: 'rgba(255,255,255,0.14)',
+                  color: '#FFFFFF',
+                  border: '1px solid rgba(255,255,255,0.22)',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {APP_VERSION_LABEL}
+              </span>
+            </div>
+            <span className='text-sm' style={{ color: '#9FB0F0' }}>
+              Gestão clínica integrada
             </span>
           </div>
         </div>
 
-        {/* Produto */}
+        {/* Mensagem + públicos */}
         <div className='relative z-10 max-w-lg'>
+          <h1
+            className='text-4xl font-bold leading-tight'
+            style={{ color: '#FFFFFF', letterSpacing: '-0.02em' }}
+          >
+            Uma só entrada para pacientes, médicos e equipa.
+          </h1>
+          <p
+            className='mt-4 text-lg leading-relaxed'
+            style={{ color: '#C9D4FF' }}
+          >
+            Inicie sessão e é levado diretamente para a sua área.
+          </p>
+
+          <ul className='mt-8 space-y-3'>
+            {AUDIENCES.map(({ icon: Icon, title, text }) => (
+              <li
+                key={title}
+                className='flex items-center gap-4 rounded-xl px-4 py-3'
+                style={{
+                  backgroundColor: 'rgba(255,255,255,0.07)',
+                  border: '1px solid rgba(255,255,255,0.10)',
+                }}
+              >
+                <span
+                  className='flex h-10 w-10 shrink-0 items-center justify-center rounded-lg'
+                  style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}
+                >
+                  <Icon className='h-5 w-5' style={{ color: '#FFFFFF' }} />
+                </span>
+                <span>
+                  <span
+                    className='block text-sm font-semibold'
+                    style={{ color: '#FFFFFF' }}
+                  >
+                    {title}
+                  </span>
+                  <span className='block text-sm' style={{ color: '#C9D4FF' }}>
+                    {text}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Clínicas servidas + autoria */}
+        <div className='relative z-10'>
           <p
             className='text-xs font-semibold uppercase'
             style={{ color: '#9FB0F0', letterSpacing: '0.14em' }}
           >
-            Gestão clínica integrada
+            Ao serviço de
           </p>
-          <div className='mt-3 flex items-center gap-3'>
-            <h1
-              className='text-5xl font-bold leading-none'
-              style={{ color: '#FFFFFF', letterSpacing: '-0.02em' }}
-            >
-              {APP_NAME}
-            </h1>
-            <span
-              className='rounded-full px-2.5 py-1 text-xs font-semibold'
-              style={{
-                backgroundColor: 'rgba(255,255,255,0.14)',
-                color: '#FFFFFF',
-                border: '1px solid rgba(255,255,255,0.22)',
-                fontVariantNumeric: 'tabular-nums',
-              }}
-            >
-              {APP_VERSION_LABEL}
-            </span>
-          </div>
-          <p className='mt-4 text-lg leading-relaxed' style={{ color: '#C9D4FF' }}>
-            {APP_DESCRIPTION} — pacientes, agendas, consultas e faturação num
-            só lugar.
-          </p>
-
-          <ul className='mt-8 grid grid-cols-2 gap-3'>
-            {FEATURES.map(({ icon: Icon, label }) => (
+          <ul className='mt-3 grid grid-cols-2 gap-3'>
+            {APP_CLINICS.map(c => (
               <li
-                key={label}
-                className='flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm'
-                style={{
-                  backgroundColor: 'rgba(255,255,255,0.07)',
-                  border: '1px solid rgba(255,255,255,0.10)',
-                  color: '#E4EAFF',
-                }}
+                key={c.name}
+                className='rounded-xl px-4 py-3'
+                style={{ backgroundColor: 'rgba(255,255,255,0.95)' }}
               >
-                <Icon className='h-4 w-4 shrink-0' style={{ color: '#9FB0F0' }} />
-                {label}
-              </li>
-            ))}
-          </ul>
-
-          <ul
-            className='mt-6 flex items-center gap-5 text-sm'
-            style={{ color: '#C9D4FF' }}
-          >
-            {['Clínica Colombo', 'Clínica Buraca'].map(c => (
-              <li key={c} className='flex items-center gap-2'>
                 <span
-                  className='inline-block h-2 w-2 rounded-full'
-                  style={{ backgroundColor: '#6EE7A8' }}
-                />
-                {c}
+                  className='block text-sm font-bold leading-snug'
+                  style={{ color: '#1B2A6B' }}
+                >
+                  {c.name}
+                </span>
+                <span
+                  className='mt-0.5 flex items-center gap-1 text-xs'
+                  style={{ color: '#5B6584' }}
+                >
+                  <MapPin className='h-3.5 w-3.5' />
+                  {c.place}
+                </span>
               </li>
             ))}
           </ul>
-        </div>
 
-        {/* Rodapé: clínica + autoria */}
-        <div
-          className='relative z-10 flex items-end justify-between gap-6 border-t pt-5 text-sm'
-          style={{ borderColor: 'rgba(255,255,255,0.14)', color: '#9FB0F0' }}
-        >
-          <p>© {year} Centro Dentário Colombo</p>
-          <p className='text-right'>
-            Desenvolvido por{' '}
-            <a
-              href={APP_DEVELOPER_URL}
-              target='_blank'
-              rel='noopener noreferrer'
-              className='font-semibold hover:underline'
-              style={{ color: '#FFFFFF' }}
-            >
-              {APP_DEVELOPER}
-            </a>
-          </p>
+          <div
+            className='mt-6 flex items-end justify-between gap-6 border-t pt-5 text-sm'
+            style={{ borderColor: 'rgba(255,255,255,0.14)', color: '#9FB0F0' }}
+          >
+            <p>
+              © {year} {APP_NAME}
+            </p>
+            <p className='text-right'>
+              Desenvolvido por{' '}
+              <a
+                href={APP_DEVELOPER_URL}
+                target='_blank'
+                rel='noopener noreferrer'
+                className='font-semibold hover:underline'
+                style={{ color: '#FFFFFF' }}
+              >
+                {APP_DEVELOPER}
+              </a>
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* Formulário
-          ≥ 1024px: metade direita branca, formulário centrado.
-          <  1024px: fundo institucional azul, marca no topo e o formulário
-          num cartão branco com borda e sombra (.cdc-auth-* no globals.css) —
-          os pacientes entram sobretudo pelo telemóvel. */}
+      {/* Formulário */}
       <div className='cdc-auth-pane'>
         <div className='cdc-auth-brand'>
           <span className='cdc-auth-logo'>
-            <ClinicLogo />
+            <CdcClinicasMark size={64} variant='light' />
           </span>
           <span className='cdc-auth-brand-name'>
             {APP_NAME}
             <span className='cdc-auth-version'>{APP_VERSION_LABEL}</span>
           </span>
-          <span className='cdc-auth-brand-sub'>Clínicas Colombo e Buraca</span>
+          <span className='cdc-auth-brand-sub'>
+            {APP_CLINICS.map(c => c.name).join(' · ')}
+          </span>
         </div>
         <div className='cdc-auth-card'>{children}</div>
         <div className='cdc-auth-foot'>
           <ShieldCheck className='cdc-auth-foot-icon' aria-hidden='true' />
           <span>
             {APP_NAME} {APP_VERSION_LABEL} · Desenvolvido por{' '}
-            <a href={APP_DEVELOPER_URL} target='_blank' rel='noopener noreferrer'>
+            <a
+              href={APP_DEVELOPER_URL}
+              target='_blank'
+              rel='noopener noreferrer'
+            >
               {APP_DEVELOPER}
             </a>
           </span>

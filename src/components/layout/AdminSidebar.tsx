@@ -22,7 +22,6 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import {
   Smile,
@@ -55,6 +54,7 @@ import {
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { SidebarVersionFooter } from './AppVersion';
+import { CdcClinicasMark } from './CdcClinicasMark';
 import { APP_NAME } from '@/lib/app-info';
 
 type NavItem = {
@@ -195,24 +195,7 @@ export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
           textDecoration: 'none',
         }}
       >
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: '#FFFFFF',
-            borderRadius: '8px',
-            padding: '4px',
-          }}
-        >
-          <Image
-            src='/logo-cdc.png'
-            alt=''
-            width={28}
-            height={28}
-            style={{ display: 'block' }}
-          />
-        </span>
+        <CdcClinicasMark size={36} variant='light' />
         <span
           style={{
             color: '#FFFFFF',
