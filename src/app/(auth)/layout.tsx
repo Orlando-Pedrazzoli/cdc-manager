@@ -130,7 +130,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             className='mt-6 flex items-center gap-5 text-sm'
             style={{ color: '#C9D4FF' }}
           >
-            {['Clínica Colombo', 'Clínica Buraca'].map(c => (
+            {['Centro Dentário Colombo', 'Clínica Dentária da Buraca'].map(c => (
               <li key={c} className='flex items-center gap-2'>
                 <span
                   className='inline-block h-2 w-2 rounded-full'
@@ -174,7 +174,9 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             <AppLogo height={56} />
           </span>
           <span className='cdc-auth-version'>{APP_VERSION_LABEL}</span>
-          <span className='cdc-auth-brand-sub'>Clínicas Colombo e Buraca</span>
+          <span className='cdc-auth-brand-sub'>
+            Centro Dentário Colombo · Clínica Dentária da Buraca
+          </span>
         </div>
         <div className='cdc-auth-card'>{children}</div>
         <div className='cdc-auth-foot'>

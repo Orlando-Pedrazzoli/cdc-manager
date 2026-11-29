@@ -25,7 +25,7 @@ export const APP_VERSION = '1.0.0';
 /** Data de lançamento desta versão (AAAA-MM-DD) */
 export const APP_RELEASE_DATE = '2026-12-03';
 export const APP_DESCRIPTION =
-  'Software de gestão das clínicas Colombo e Buraca';
+  'Software de gestão do Centro Dentário Colombo e da Clínica Dentária da Buraca';
 export const APP_DEVELOPER = 'Pedrazzoli Digital';
 export const APP_DEVELOPER_URL = 'https://pedrazzolidigital.com';
 /** Identificador técnico (User-Agent, ferramenta NCBI…) */
