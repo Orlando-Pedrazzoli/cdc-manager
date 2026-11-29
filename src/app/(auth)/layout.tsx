@@ -3,7 +3,7 @@
 // CDC Clínicas — Layout da área de autenticação (login, ativar, recuperar)
 // -----------------------------------------------------------------------------
 // Porta de entrada ÚNICA para pacientes, médicos e equipa das clínicas.
-// A marca no topo é a do SOFTWARE (CDC Clínicas, símbolo próprio); as duas
+// A marca no topo é a do SOFTWARE: logótipo CDC + "CDC Clínicas". As duas
 // clínicas que ele gere — Centro Dentário Colombo e Clínica Dentária da
 // Buraca — aparecem à parte, como clínicas servidas, para não parecer que
 // o software se chama "Centro Dentário Colombo".
@@ -23,7 +23,6 @@ import {
   UserRound,
   Users,
 } from 'lucide-react';
-import { CdcClinicasMark } from '@/components/layout/CdcClinicasMark';
 import {
   APP_CLINICS,
   APP_DEVELOPER,
@@ -51,6 +50,22 @@ const AUDIENCES = [
   },
 ] as const;
 
+function CdcLogo({ size }: { size: number }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src='/logo-cdc.png'
+      alt='CDC Clínicas'
+      style={{
+        height: `${size}px`,
+        width: `${size}px`,
+        objectFit: 'contain',
+        display: 'block',
+      }}
+    />
+  );
+}
+
 export default function AuthLayout({ children }: { children: ReactNode }) {
   const year = new Date().getFullYear();
 
@@ -76,7 +91,12 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
 
         {/* Marca do software */}
         <div className='relative z-10 flex items-center gap-3'>
-          <CdcClinicasMark size={48} variant='light' />
+          <span
+            className='flex shrink-0 items-center justify-center rounded-xl'
+            style={{ backgroundColor: '#FFFFFF', padding: '8px' }}
+          >
+            <CdcLogo size={40} />
+          </span>
           <div className='leading-tight'>
             <div className='flex items-center gap-2'>
               <span className='text-xl font-bold' style={{ color: '#FFFFFF' }}>
@@ -206,7 +226,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <div className='cdc-auth-pane'>
         <div className='cdc-auth-brand'>
           <span className='cdc-auth-logo'>
-            <CdcClinicasMark size={64} variant='light' />
+            <CdcLogo size={48} />
           </span>
           <span className='cdc-auth-brand-name'>
             {APP_NAME}
