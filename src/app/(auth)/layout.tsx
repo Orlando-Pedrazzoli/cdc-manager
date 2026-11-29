@@ -37,7 +37,7 @@ function ClinicLogo() {
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src='/logo-cdc.png'
-      alt='Centro Dentário Colombo'
+      alt='CDC Clínicas'
       style={{
         height: '48px',
         width: '48px',
@@ -82,9 +82,9 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
               className='text-sm font-bold leading-tight'
               style={{ color: '#1B2A6B' }}
             >
-              CENTRO DENTÁRIO
+              CDC
               <br />
-              COLOMBO
+              CLÍNICAS
             </span>
           </div>
         </div>
