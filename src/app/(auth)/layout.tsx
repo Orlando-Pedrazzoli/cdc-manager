@@ -32,18 +32,14 @@ const FEATURES = [
   { icon: Receipt, label: 'Cobrança e faturação certificada' },
 ] as const;
 
-function ClinicLogo() {
+// Logótipo do software (símbolo + "CDC Clínicas"), fundo branco
+function AppLogo({ height }: { height: number }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src='/logo-cdc.png'
-      alt='CDC Clínicas'
-      style={{
-        height: '48px',
-        width: '48px',
-        objectFit: 'contain',
-        display: 'block',
-      }}
+      src='/logo-cdc-clinicas.png'
+      alt={APP_NAME}
+      style={{ height: `${height}px`, width: 'auto', display: 'block' }}
     />
   );
 }
@@ -74,18 +70,10 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         {/* Logo da clínica em cartão branco */}
         <div className='relative z-10'>
           <div
-            className='inline-flex items-center gap-3 rounded-xl px-4 py-3'
+            className='inline-flex items-center rounded-xl px-5 py-3'
             style={{ backgroundColor: '#FFFFFF' }}
           >
-            <ClinicLogo />
-            <span
-              className='text-sm font-bold leading-tight'
-              style={{ color: '#1B2A6B' }}
-            >
-              CDC
-              <br />
-              CLÍNICAS
-            </span>
+            <AppLogo height={76} />
           </div>
         </div>
 
@@ -142,7 +130,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             className='mt-6 flex items-center gap-5 text-sm'
             style={{ color: '#C9D4FF' }}
           >
-            {['Clínica Colombo', 'Clínica Buraca'].map(c => (
+            {['Centro Dentário Colombo', 'Clínica Dentária da Buraca'].map(c => (
               <li key={c} className='flex items-center gap-2'>
                 <span
                   className='inline-block h-2 w-2 rounded-full'
@@ -182,14 +170,13 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           os pacientes entram sobretudo pelo telemóvel. */}
       <div className='cdc-auth-pane'>
         <div className='cdc-auth-brand'>
-          <span className='cdc-auth-logo'>
-            <ClinicLogo />
+          <span className='cdc-auth-logo-wide'>
+            <AppLogo height={56} />
           </span>
-          <span className='cdc-auth-brand-name'>
-            {APP_NAME}
-            <span className='cdc-auth-version'>{APP_VERSION_LABEL}</span>
+          <span className='cdc-auth-version'>{APP_VERSION_LABEL}</span>
+          <span className='cdc-auth-brand-sub'>
+            Centro Dentário Colombo · Clínica Dentária da Buraca
           </span>
-          <span className='cdc-auth-brand-sub'>Clínicas Colombo e Buraca</span>
         </div>
         <div className='cdc-auth-card'>{children}</div>
         <div className='cdc-auth-foot'>

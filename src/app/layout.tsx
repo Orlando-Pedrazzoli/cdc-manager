@@ -20,7 +20,7 @@ const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
   title: {
-    default: `${APP_NAME} — Clínicas Colombo e Buraca`,
+    default: `${APP_NAME} — Centro Dentário Colombo e Clínica Dentária da Buraca`,
     template: `%s · ${APP_NAME}`,
   },
   applicationName: APP_NAME,
