@@ -78,6 +78,9 @@ export function UpcomingCard({
               className='cdc-hide-sm'
               aria-hidden='true'
               style={{
+                // block: a classe cdc-hide-sm põe display "initial" (inline),
+                // que ignora o padding lateral e corta 09h/23h nas pontas
+                display: 'block',
                 padding: '12px 22px 8px',
                 borderBottom: `1px solid ${C.lineSoft}`,
               }}

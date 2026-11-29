@@ -860,7 +860,12 @@ export function AgendaGrid({
                 key={m}
                 style={{
                   position: 'absolute',
-                  top: (m - gridStart) * pxPerMin - 7,
+                  // centrado na linha; a primeira e a última hora ficam
+                  // dentro da grelha (senão o rótulo sai cortado)
+                  top: Math.min(
+                    Math.max((m - gridStart) * pxPerMin - 7, 2),
+                    height - 16,
+                  ),
                   right: 8,
                   fontSize: '11px',
                   color: '#9AA1B4',
