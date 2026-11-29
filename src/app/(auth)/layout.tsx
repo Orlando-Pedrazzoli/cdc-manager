@@ -73,7 +73,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             className='inline-flex items-center rounded-xl px-5 py-3'
             style={{ backgroundColor: '#FFFFFF' }}
           >
-            <AppLogo height={56} />
+            <AppLogo height={76} />
           </div>
         </div>
 
@@ -171,7 +171,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <div className='cdc-auth-pane'>
         <div className='cdc-auth-brand'>
           <span className='cdc-auth-logo-wide'>
-            <AppLogo height={44} />
+            <AppLogo height={56} />
           </span>
           <span className='cdc-auth-version'>{APP_VERSION_LABEL}</span>
           <span className='cdc-auth-brand-sub'>Clínicas Colombo e Buraca</span>
