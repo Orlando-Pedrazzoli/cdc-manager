@@ -37,7 +37,7 @@ import {
 } from '@/lib/credit-notes';
 import { PaymentsPanel } from '@/components/faturacao/PaymentsPanel';
 import { MoloniButtons } from '@/components/faturacao/MoloniButtons';
-import { isMoloniEmissionReady } from '@/lib/moloni';
+import { isMoloniEmissionReady, moloniEmitsReceipts } from '@/lib/moloni';
 import { processLabel } from '@/lib/domain';
 
 export const dynamic = 'force-dynamic';
@@ -148,9 +148,12 @@ export default async function InvoiceDetailPage({
   const receiptOf = new Map(
     (inv.moloniReceipts ?? []).map(r => [String(r.paymentId), r.number ?? null]),
   );
-  const missingReceipts = inv.moloniDocumentId
-    ? (inv.payments ?? []).filter(p => !receiptOf.has(String(p._id))).length
-    : 0;
+  // 30/11: sem recibos automáticos (pagamentos registados à mão no Moloni)
+  // não há "recibos em falta" nem botão "Emitir recibo".
+  const missingReceipts =
+    inv.moloniDocumentId && moloniEmitsReceipts()
+      ? (inv.payments ?? []).filter(p => !receiptOf.has(String(p._id))).length
+      : 0;
   const sameDay = canVoidOnDay(inv.createdAt as Date, new Date());
   const cnUserIds = creditNotes.map(c => String(c.createdByUserId));
   const cnUsers = cnUserIds.length
@@ -253,9 +256,8 @@ export default async function InvoiceDetailPage({
             color: '#B06000',
           }}
         >
-          Pagamento registado no balcão — a fatura certificada (e o recibo de
-          cada pagamento) ainda não foi emitida no Moloni. Nada se perde: a
-          emissão pendente fica nesta fila.
+          Pagamento registado no balcão — a fatura certificada ainda não foi
+          emitida no Moloni. Nada se perde: a emissão pendente fica nesta fila.
         </div>
       )}
 

@@ -115,7 +115,7 @@ export function MoloniPanel({
           {ready
             ? 'Ativa — emissão automática'
             : configured
-              ? 'Credenciais OK — faltam IDs de emissão'
+              ? 'Credenciais OK — emissão desligada'
               : 'Não configurada'}
         </span>
       </div>
@@ -123,6 +123,12 @@ export function MoloniPanel({
         As credenciais vivem nas variáveis de ambiente (Vercel), nunca na base
         de dados. Enquanto não estiver ativa, as cobranças ficam «Aguarda
         emissão» e emitem-se depois.
+      </p>
+      <p style={{ margin: 0, fontSize: 13, color: '#6A7186' }}>
+        A emissão liga-se com MOLONI_EMISSION = on. O CDC Clínicas emite a
+        fatura e as notas de crédito; os pagamentos são registados pela
+        clínica diretamente no Moloni (MOLONI_RECEIPTS e
+        MOLONI_PAYMENT_METHODS ficam por preencher).
       </p>
       <ul style={{ margin: 0, paddingLeft: 18, columns: 2 }}>
         {Object.entries(present).map(([k, ok]) => li(k, ok))}
@@ -180,7 +186,7 @@ export function MoloniPanel({
             data.units.map(u => ({ id: u.unit_id, name: u.name })),
           )}
           {list(
-            'Meios de pagamento → MOLONI_PAYMENT_METHODS (JSON cash/card/mbway/transfer)',
+            'Meios de pagamento (só se os recibos saírem daqui) → MOLONI_PAYMENT_METHODS',
             data.paymentMethods.map(m => ({
               id: m.payment_method_id,
               name: m.name,

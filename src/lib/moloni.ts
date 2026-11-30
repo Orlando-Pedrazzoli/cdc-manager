@@ -61,13 +61,34 @@ export function isMoloniConfigured(): boolean {
     process.env.MOLONI_COMPANY_ID
   );
 }
+/**
+ * A emissão só fica ativa com o interruptor MOLONI_EMISSION=on.
+ * 30/11/2026 (decisão da clínica, pelo Orlando): o CDC Clínicas emite a
+ * FATURA e as notas de crédito; os PAGAMENTOS continuam a ser registados à
+ * mão no Moloni, pela gestão própria da clínica — por omissão não sai
+ * recibo nenhum daqui. Até aqui a emissão ligava-se pela presença de
+ * MOLONI_PAYMENT_METHODS, que deixou de ser precisa; um interruptor próprio
+ * evita que a emissão comece sozinha por faltar (ou sobrar) uma variável.
+ */
 export function isMoloniEmissionReady(): boolean {
   return (
     isMoloniConfigured() &&
     hasAnyDocumentSet() &&
     !!process.env.MOLONI_CATEGORY_ID &&
     !!process.env.MOLONI_UNIT_ID &&
-    !!process.env.MOLONI_PAYMENT_METHODS
+    process.env.MOLONI_EMISSION === 'on'
+  );
+}
+/**
+ * Recibos automáticos: DESLIGADOS por omissão (ver acima). Só com
+ * MOLONI_RECEIPTS=on e os meios de pagamento mapeados — para o caso de a
+ * clínica um dia querer o recibo emitido a partir daqui.
+ */
+export function moloniEmitsReceipts(): boolean {
+  return (
+    isMoloniEmissionReady() &&
+    process.env.MOLONI_RECEIPTS === 'on' &&
+    Object.keys(jsonMap(process.env.MOLONI_PAYMENT_METHODS)).length > 0
   );
 }
 export const companyId = () => Number(process.env.MOLONI_COMPANY_ID) || 0;
@@ -239,8 +260,26 @@ export async function discover() {
 const CONSUMIDOR_FINAL_VAT = '999999990';
 
 /** 1.º meio de pagamento configurado — o cliente Moloni exige um por defeito */
-function defaultPaymentMethodId(): number {
-  return Object.values(jsonMap(process.env.MOLONI_PAYMENT_METHODS))[0] ?? 0;
+let paymentMethodCache: number | null = null;
+/**
+ * Meio de pagamento por defeito do CLIENTE no Moloni (campo obrigatório ao
+ * criar o cliente; não regista pagamento nenhum). O mapeado, se existir;
+ * senão o primeiro que a empresa tem no Moloni.
+ */
+async function defaultPaymentMethodId(): Promise<number> {
+  const mapped = Object.values(jsonMap(process.env.MOLONI_PAYMENT_METHODS))[0];
+  if (mapped) return mapped;
+  if (paymentMethodCache != null) return paymentMethodCache;
+  try {
+    const list = await moloni<{ payment_method_id: number }[]>(
+      'paymentMethods/getAll',
+      { company_id: companyId() },
+    );
+    paymentMethodCache = list?.[0]?.payment_method_id ?? 0;
+  } catch {
+    paymentMethodCache = 0;
+  }
+  return paymentMethodCache;
 }
 let maturityCache: number | null = null;
 /** Prazo de vencimento por defeito do cliente (pronto pagamento) */
@@ -297,7 +336,7 @@ export async function ensureCustomer(p: {
       phone: p.phone ?? '',
       // obrigatórios na documentação e só aceitam ids válidos
       maturity_date_id: await defaultMaturityDateId(),
-      payment_method_id: defaultPaymentMethodId(),
+      payment_method_id: await defaultPaymentMethodId(),
       payment_day: 0,
       discount: 0,
       credit_limit: 0,
