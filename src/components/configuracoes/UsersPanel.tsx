@@ -231,12 +231,13 @@ export function UsersPanel({
         }}
       >
         <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#1C2233' }}>
-          Conta da receção sem email
+          Conta sem email
         </h2>
         <p style={{ margin: '6px 0 14px', fontSize: '13px', color: '#6A7186', lineHeight: 1.5 }}>
-          A colaboradora entra só com o nome de utilizador e a senha. A conta
-          fica logo ativa; entregue-lhe a senha em mão. Se a esquecer, repõe-se
-          aqui na lista, em “Repor senha”.
+          A pessoa entra só com o nome de utilizador e a senha. Escolha o
+          perfil: Receção ou Administração (acesso total). A conta fica logo
+          ativa; entregue a senha em mão. Se a esquecer, repõe-se aqui na
+          lista, em “Repor senha”.
         </p>
         <form
           action={createAction}
@@ -266,6 +267,10 @@ export function UsersPanel({
             autoComplete='new-password'
             help='10+ caracteres, com maiúscula, minúscula e número'
           />
+          <Select id='nu-role' name='role' label='Perfil' defaultValue='receptionist'>
+            <option value='receptionist'>Receção</option>
+            <option value='admin'>Administração</option>
+          </Select>
           <Button type='submit' disabled={createPending}>
             {createPending ? 'A criar…' : 'Criar conta'}
           </Button>
@@ -373,7 +378,8 @@ export function UsersPanel({
                 >
                   Editar nome
                 </Button>
-                {u.role === 'receptionist' && u.status !== 'disabled' && (
+                {(u.role === 'receptionist' || (u.role === 'admin' && !!u.username)) &&
+                  u.status !== 'disabled' && (
                   <Button
                     type='button'
                     variant='secondary'

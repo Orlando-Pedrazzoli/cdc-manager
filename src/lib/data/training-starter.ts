@@ -276,4 +276,66 @@ O QUE CONVÉM SABER
 · Os comprovativos de presença (do paciente e do acompanhante) não têm "Editável": usam sempre as horas registadas no sistema.
 · A assinatura do médico sai impressa quando a gestão a carregou na ficha do profissional; sem ela, o documento sai com a linha para assinar à mão.`,
   },
+  // ---------------------------------------------------------------------------
+  // Pedidos de 30/11 (05): a aba Treinamento dos médicos estava vazia. Três
+  // artigos novos sobre o que entrou no sistema depois de 17/11. Entram como
+  // RASCUNHO com "Carregar conteúdo inicial"; a gestão revê e publica.
+  // ---------------------------------------------------------------------------
+  {
+    slug: 'medicos-06-primeiro-acesso',
+    audience: 'doctor',
+    title: '6. Primeiro acesso, "O meu dia" e a agenda do mês',
+    keywords: 'primeiro acesso entrar senha o meu dia agenda vista mensal mês',
+    body: `PARA QUE SERVE
+Entrar pela primeira vez e saber onde está cada coisa.
+
+ENTRAR
+Abra cdcclinicas.com e entre com os dados que a gestão lhe entregou. A mesma página serve para a equipa, os médicos e os pacientes.
+
+O MENU
+· "O meu dia": as suas consultas de hoje e quem já chegou.
+· "Agenda": as suas marcações, com as mesmas cores da receção.
+· "Pacientes": só os pacientes com quem tem ou teve consultas.
+· "Treinamento": estes artigos.
+
+A AGENDA DO MÊS
+Na Agenda, "Vista mensal" mostra o mês inteiro, com as consultas das duas clínicas e a cor do estado de cada uma. Os dias em que não trabalha aparecem a cinzento. Carregue num dia para abrir a vista desse dia.
+
+BOA PRÁTICA
+Use sempre a sua conta. Tudo o que regista fica com o seu nome e a sua cédula.`,
+  },
+  {
+    slug: 'medicos-07-fechar-consulta',
+    audience: 'doctor',
+    title: '7. Fechar a consulta: próxima consulta, notas e radiografias',
+    keywords: 'concluir consulta próxima consulta notas tratamento radiografia relatório tempo excedido',
+    body: `O TEMPO DA CONSULTA
+A barra no topo da consulta mostra o tempo marcado. Depois da hora de fim passa a "Tempo excedido". Se a consulta começou depois da hora marcada, aparece também "Começou X min depois da hora".
+
+AO CONCLUIR
+Antes de fechar, o sistema pergunta "Há próxima consulta?". Responda Sim ou Não. Se for Sim, indique o motivo e, se quiser, o tempo necessário e uma nota. A receção vê essa indicação na sala de espera e nas cobranças, e marca com o paciente antes de ele sair.
+
+NOTAS DO TRATAMENTO
+No odontograma há um painel de notas. Sirva-se dele para deixar indicações sobre o tratamento que não são atos nem orçamento. As notas podem ser arquivadas quando deixam de fazer falta.
+
+RELATÓRIO DA RADIOGRAFIA
+No painel "Raio-X" da consulta, cada radiografia concluída tem o botão "Escrever relatório". Escreva o que foi detetado e guarde: o relatório fica nos documentos do paciente, com o seu nome e cédula. Depois de guardado não pode ser alterado, por isso confira antes.`,
+  },
+  {
+    slug: 'medicos-08-orcamentos-imprimir',
+    audience: 'doctor',
+    title: '8. Orçamentos do paciente, impressão e contratos',
+    keywords: 'orçamento orçamentos imprimir a4 plano contrato ortodontia alinhadores',
+    body: `ONDE ESTÃO OS ORÇAMENTOS
+Na ficha do paciente, o separador "Orçamentos" mostra os planos e orçamentos desse paciente, com a data, o número e o estado em que cada um está.
+
+IMPRIMIR
+Cada orçamento tem o botão "Imprimir", que abre o orçamento em PDF, em A4, para entregar ao paciente. Sai com os tratamentos, os dentes, o valor, o desconto quando existe e a validade.
+
+EXECUTAR SÓ O QUE FOI FEITO
+No plano, cada tratamento tem o seu botão "Executar". Lance apenas o que fez nessa consulta; o resto continua no plano para as consultas seguintes.
+
+CONTRATOS
+Os contratos de ortodontia e de alinhadores só aparecem aos médicos a quem a gestão deu acesso. Se precisar e não os vir, fale com a gestão.`,
+  },
 ];

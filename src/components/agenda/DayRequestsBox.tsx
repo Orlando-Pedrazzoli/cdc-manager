@@ -274,12 +274,19 @@ export function DayRequestsBox({
                     // painel (a caixa e a barra lateral cortam o que sai
                     // delas). Passa a ocupar espaço na própria caixa, que
                     // cresce com ela; com muitos resultados, rola por dentro.
+                    // Pedidos de 30/11 (02): a caixa fica no fundo da barra
+                    // lateral e os resultados nasciam abaixo do ecrã — via-se
+                    // só o primeiro. Ao aparecer, a lista é trazida para a
+                    // parte visível; mais baixa, para caber inteira.
+                    ref={el => {
+                      el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                    }}
                     style={{
                       marginTop: 4,
                       backgroundColor: '#FFFFFF',
                       border: '1px solid #D8DEEF',
                       borderRadius: '10px',
-                      maxHeight: 360,
+                      maxHeight: 260,
                       overflowY: 'auto',
                     }}
                   >
