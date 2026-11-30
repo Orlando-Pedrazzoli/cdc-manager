@@ -13,6 +13,7 @@
 //   documentos → placeholder (Sprint 3/5: RX, consentimentos, faturas)
 // =============================================================================
 
+import { PatientBudgets } from '@/components/orcamentos/PatientBudgets';
 import { getOrganization } from '@/models/Organization';
 import { gdprConsentText } from '@/lib/domain';
 import Link from 'next/link';
@@ -62,6 +63,7 @@ const TABS = [
   { key: 'documentos', label: 'Documentos' },
   { key: 'laboratorios', label: 'Laboratórios' }, // E3 (Fase 2)
   { key: 'conta', label: 'Conta-corrente' }, // P16 (Fase 5C)
+  { key: 'orcamentos', label: 'Orçamentos' }, // pedidos de 30/11 (04)
   // Subrota própria (versões por URL), como na área do médico — leitura
   { key: 'odontograma', label: 'Odontograma' },
 ] as const;
@@ -401,6 +403,17 @@ export default async function PatientPage({
             patientLabel={`${patient.name} · ${processLabel(patient.processNumber)}`}
             mode='staff'
           />
+        </div>
+      ) : tab === 'orcamentos' ? (
+        <div
+          style={{
+            backgroundColor: '#FFFFFF',
+            border: '1px solid #EEF1F8',
+            borderRadius: '12px',
+            padding: '20px',
+          }}
+        >
+          <PatientBudgets patientId={id} />
         </div>
       ) : tab === 'conta' ? (
         <div
