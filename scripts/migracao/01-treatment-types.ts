@@ -14,8 +14,8 @@
 //     procedures/planos antigos tenham referência. A clínica activa se quiser.
 // =============================================================================
 
-import { runScript, q, cents, str, yn, log, upsertByLegacyId, IS_BURACA, type UpsertStats } from './lib/common';
-import { normName } from './lib/buraca';
+import { runScript, q, cents, str, yn, log, upsertByLegacyId, IS_BURACA, ttCode, type UpsertStats } from './lib/common';
+import { inferChartEffect } from '@/lib/odontogram-chart';
 
 /** tipot.DescTipoTT → SPECIALTIES (lib/domain) */
 const CATEGORY_TO_SPECIALTY: Record<string, string> = {
@@ -74,8 +74,11 @@ type Row = {
 
 void runScript('01-treatment-types', async args => {
   const { TreatmentType } = await import('@/models');
-  // Buraca: o catálogo do CDC é partilhado e já está afinado — só se criam os códigos em falta (inativos)
-  if (IS_BURACA && args.update) throw new Error('01-treatment-types: --update não é permitido com --origem buraca (reescreveria o catálogo do Colombo)');
+  // Buraca (30/11/2026): a tabela de atos da Buraca NÃO é a do Colombo — o mesmo
+  // código é muitas vezes outro ato (002 = selamento de fissuras na Buraca,
+  // consulta no Colombo). Cada código da Buraca ganha um tipo PRÓPRIO, inativo,
+  // com o nome da Buraca (dentoralCode 'BURACA:<código>', ver ttCode) e o
+  // efeito no odontograma inferido do nome. O catálogo do Colombo não é tocado.
 
   // 1. tabela canónica (12) + códigos de outras tabelas que foram usados
   // (MySQL 5.5 re-avalia subqueries IN(...) linha a linha → fazemos o filtro em JS)
@@ -112,19 +115,15 @@ void runScript('01-treatment-types', async args => {
   const toCreate: Record<string, any>[] = [];
   const unmatchedSample: string[] = [];
 
-  const differentName: string[] = [];
-  for (const [code, r] of byCode) {
+  for (const [rawCode, r] of byCode) {
+    const code = ttCode(rawCode);
     if (existingByCode.has(code)) {
       matched++;
-      // Buraca: o mesmo código com outro nome pode ser outro ato — listar para confirmar
-      const cdcName = (existingByCode.get(code) as { name?: string }).name;
-      const dentoralName = str(r.NomeT, 160) ?? str(r.Abrev, 160);
-      if (IS_BURACA && dentoralName && cdcName && normName(dentoralName) !== normName(cdcName)) differentName.push(`${code}: Buraca "${dentoralName}" × CDC "${cdcName}"`);
       continue;
     }
     const category = str(r.DescTipoTT, 60);
     const specialty = (category && CATEGORY_TO_SPECIALTY[category]) || 'dentisteria';
-    const name = str(r.NomeT, 160) ?? str(r.Abrev, 160) ?? `Ato Dentoral ${code}`;
+    const name = str(r.NomeT, 160) ?? str(r.Abrev, 160) ?? `Ato Dentoral ${rawCode}`;
     let slug = slugFromCode(code);
     let n = 2;
     while (existingSlugs.has(slug)) slug = `${slugFromCode(code)}-${n++}`;
@@ -150,14 +149,17 @@ void runScript('01-treatment-types', async args => {
       recallIntervalMonths: Number(r.Meses) >= 1 && Number(r.Meses) <= 60 ? Number(r.Meses) : null,
       priceHistory: [],
       source: 'imported',
-      notes: `Importado do Dentoral (tabela ${r.Entidade}${yn(r.Desactivar) ? ', desactivado no Dentoral' : ''}) — não constava do catálogo CDC.`,
+      notes: IS_BURACA
+        ? `Ato da tabela da Clínica Dentária da Buraca (Dentoral, código ${rawCode}, tabela ${r.Entidade}) — só para o histórico importado.`
+        : `Importado do Dentoral (tabela ${r.Entidade}${yn(r.Desactivar) ? ', desactivado no Dentoral' : ''}) — não constava do catálogo CDC.`,
+      ...(IS_BURACA ? { chartEffect: inferChartEffect(name, category) } : {}),
       active: false,
       createdAt: new Date(),
     });
   }
 
   log(`match por dentoralCode: ${matched}; a criar (inactivos): ${toCreate.length}`);
-  if (IS_BURACA) log(`Buraca: códigos com nome diferente do catálogo CDC: ${differentName.length}`, { exemplos: differentName.slice(0, 40) });
+  if (IS_BURACA) log('Buraca: tipos próprios (dentoralCode BURACA:…, inativos) — o catálogo do Colombo não é tocado');
   if (unmatchedSample.length) log('amostra dos não encontrados:', { codes: unmatchedSample });
 
   // keyField = dentoralCode (único/sparse no schema) — a função usa o nome

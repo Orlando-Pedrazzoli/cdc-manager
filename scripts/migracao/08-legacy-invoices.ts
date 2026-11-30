@@ -14,7 +14,7 @@
 // · Sem PDFs assinados (PDFSignDoc vazio na base) — só metadados.
 // =============================================================================
 
-import { runScript, q, str, cents, nif, postalCode, tooth, facesText, lisbonDate, yn, log, progress, upsertByLegacyId, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, type UpsertStats } from './lib/common';
+import { runScript, q, str, cents, nif, postalCode, tooth, facesText, lisbonDate, yn, log, progress, upsertByLegacyId, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, type UpsertStats, ttCode } from './lib/common';
 import { columns, tableExists, pick, selectAll, describeMapping } from './lib/dyn';
 
 type Head = Record<string, any>;
@@ -111,7 +111,7 @@ void runScript('08-legacy-invoices', async args => {
       const lines = (linesByHead.get(headKey) ?? []).map(l => ({
         legacyLineId: String(Number(l.AuxAutoInc)),
         dentoralCode: str(l.CodTT),
-        treatmentTypeId: ttByCode.get(str(l.CodTT) ?? '') ?? null,
+        treatmentTypeId: ttByCode.get(ttCode(str(l.CodTT) ?? '')) ?? null,
         description: str(l.DescLin, 300),
         tooth: tooth(l.Dente),
         faces: facesText(l.Faces),

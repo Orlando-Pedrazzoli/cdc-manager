@@ -15,7 +15,7 @@
 // =============================================================================
 
 import { Types } from 'mongoose';
-import { runScript, q, tooth, lisbonDate, log, progress, loadPatientMap, loadRefs, dk } from './lib/common';
+import { runScript, q, tooth, lisbonDate, log, progress, loadPatientMap, loadRefs, dk, ttCode } from './lib/common';
 import { deriveToothStates, facesFromMask, DEFAULT_FACE_BITS, type ChartEvent, type ChartEffect, type ToothFaceKey } from '@/lib/odontogram-chart';
 
 type Row = { AuxAuto: number; Pac: number; Dia: string; Trat: string; Dente: string; Face: number; SitFac: number; Inicial: string };
@@ -70,7 +70,7 @@ void runScript('14-odontogram', async args => {
       for (const r of list) {
         const fdi = tooth(r.Dente);
         if (!fdi) continue;
-        const effect = effectByCode.get(String(r.Trat).trim()) ?? 'none';
+        const effect = effectByCode.get(ttCode(r.Trat)) ?? 'none';
         if (effect === 'none' || effect === 'removable' || effect === 'ortho' || effect === 'perio') continue;
         const at = lisbonDate(r.Dia);
         if (at && (!last || at > last)) last = at;
