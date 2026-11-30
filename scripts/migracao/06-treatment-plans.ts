@@ -19,7 +19,7 @@
 
 import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
-import { runScript, q, str, cents, tooth, lisbonDate, yn, log, progress, upsertByLegacyId, loadLegacyMap, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, type UpsertStats } from './lib/common';
+import { runScript, q, str, cents, tooth, lisbonDate, yn, log, progress, upsertByLegacyId, loadLegacyMap, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, type UpsertStats, ttCode } from './lib/common';
 
 type Row = { NumGeral: number; Titulo: string | null; NumOrc: number; Pac: number; Dia: string; Trat: string; Dente: string; Valor: string; Situacao: string; Aprovado: string; AuxAutoTrt: number; Fase: number; Clinico: number; Total: string; FaseDesc: string | null; SeqNum: number; prognostico: string | null; grau_dificuldade: string | null };
 
@@ -78,7 +78,7 @@ void runScript('06-treatment-plans', async args => {
       const procIds: Types.ObjectId[] = [];
       const planItems = items.map(r => {
         const code = str(r.Trat) ?? '';
-        const tt = ttById.get(code) ?? { _id: refs.legacyAppointmentTypeId, name: `Ato Dentoral ${code}` };
+        const tt = ttById.get(ttCode(code)) ?? { _id: refs.legacyAppointmentTypeId, name: `Ato Dentoral ${code}` };
         const procId = Number(r.AuxAutoTrt) ? procMap.get(lk(`tratexec:${Number(r.AuxAutoTrt)}`)) ?? null : null;
         if (procId) procIds.push(procId);
         const v = cents(r.Valor);

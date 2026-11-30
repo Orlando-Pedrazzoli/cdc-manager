@@ -110,7 +110,11 @@ migram-na com `--origem buraca` (ou `MIGRACAO_ORIGEM=buraca`):
   horários e estado não mudam. Só os que não existem são criados.
 - **Kodak/iRYS**: a pasta e o PRXLink da Buraca vão para `legacyData.buraca.kodakFolder/prxLink`
   — nunca para `kodakFolder` (os botões do Colombo abririam o paciente errado).
-- Não se correm na Buraca: 11, 13, 15, 17, 18 (recusam). O 01 não aceita `--update`.
+- **Atos**: a tabela da Buraca não é a do Colombo (o mesmo código é muitas vezes outro ato — 002 é
+  selamento de fissuras na Buraca e consulta no Colombo). O 01 cria tipos próprios, inativos, com o
+  nome da Buraca e o efeito no odontograma inferido (`dentoralCode` `BURACA:<código>`); o catálogo do
+  Colombo não é tocado. Os passos 05, 06, 08 e 14 usam esses tipos.
+- Não se correm na Buraca: 11, 13, 15, 17, 18 (recusam).
 
 Ordem (cada um primeiro com `--dry-run`, depois a sério):
 

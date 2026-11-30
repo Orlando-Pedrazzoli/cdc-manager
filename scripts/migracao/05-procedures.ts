@@ -16,7 +16,7 @@
 // · legacyId = tratexec:<AuxAuto>
 // =============================================================================
 
-import { runScript, q, pageByKey, str, cents, tooth, facesText, lisbonDate, log, progress, upsertByLegacyId, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, lkRe, type UpsertStats } from './lib/common';
+import { runScript, q, pageByKey, str, cents, tooth, facesText, lisbonDate, log, progress, upsertByLegacyId, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, lkRe, type UpsertStats, ttCode } from './lib/common';
 
 // SitFac (validado 6 nov 2026 com contagens 2026): 0 por faturar · 1 faturado ·
 // 2 faturado parcial · 50 faturado (talão/consulta — a confirmar) · 99 anulado.
@@ -81,7 +81,7 @@ void runScript('05-procedures', async args => {
       const patientId = patientMap.get(dk(r.Pac));
       if (!patientId) { noPatient++; continue; }
       const code = str(r.Trat) ?? '';
-      let tt = ttById.get(code);
+      let tt = ttById.get(ttCode(code));
       if (!tt) { noTT++; tt = { _id: refs.legacyAppointmentTypeId, name: `Ato Dentoral ${code}`, category: legacyTT?.category ?? null }; }
       const executedAt = lisbonDate(r.Dia, r.Time) ?? lisbonDate(r.Dia) ?? null;
       const day = r.Dia?.slice(0, 10);

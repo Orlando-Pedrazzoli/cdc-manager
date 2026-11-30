@@ -66,6 +66,18 @@ export function dk(code: unknown): string {
   return lk(`dentoral:${Number(code)}`);
 }
 
+/**
+ * Código do ato no catálogo (TreatmentType.dentoralCode) para um código do Dentoral.
+ * A tabela de atos da Buraca é OUTRA: o mesmo código é muitas vezes outro ato
+ * (ex.: 002 = "SELAMENTO DE FISSURAS" na Buraca e "CONSULTA" no Colombo) — por
+ * isso os atos da Buraca têm tipos próprios, inativos, com o nome da Buraca:
+ * dentoralCode 'BURACA:<código>'. Colombo: o código tal como está.
+ */
+export function ttCode(code: unknown): string {
+  const c = String(code ?? '').trim();
+  return IS_BURACA ? `BURACA:${c}` : c;
+}
+
 /** Regex das chaves legacy da origem para os tipos dados (ex.: lkRe('agenda','faltas')) */
 export function lkRe(...kinds: string[]): RegExp {
   const alt = kinds.join('|');
