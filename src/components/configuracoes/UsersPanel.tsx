@@ -12,6 +12,7 @@
 
 'use client';
 
+import toast from 'react-hot-toast';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import {
   adminSetPasswordAction,
@@ -143,7 +144,10 @@ export function UsersPanel({
   const [nameState, nameAction, namePending] = useActionState(
     async (prev: Awaited<ReturnType<typeof renameUserAction>>, fd: FormData) => {
       const r = await renameUserAction(prev, fd);
-      if (r && 'success' in r) setNameFor(null);
+      if (r && 'success' in r) {
+        setNameFor(null);
+        toast.success(r.message, { duration: 6000 });
+      }
       return r;
     },
     undefined,
@@ -376,7 +380,7 @@ export function UsersPanel({
                   size='sm'
                   onClick={() => setNameFor(nameFor === u.id ? null : u.id)}
                 >
-                  Editar nome
+                  Editar
                 </Button>
                 {(u.role === 'receptionist' || (u.role === 'admin' && !!u.username)) &&
                   u.status !== 'disabled' && (
@@ -455,8 +459,20 @@ export function UsersPanel({
                       help='É o nome que aparece nos registos. O nome de utilizador para entrar não muda.'
                     />
                   </div>
+                  <div style={{ flex: '0 1 200px' }}>
+                    <Select
+                      id={`ed-role-${u.id}`}
+                      name='role'
+                      label='Perfil'
+                      defaultValue={u.role}
+                      help='Receção ou Administração (acesso total)'
+                    >
+                      <option value='receptionist'>Receção</option>
+                      <option value='admin'>Administração</option>
+                    </Select>
+                  </div>
                   <Button type='submit' size='sm' disabled={namePending}>
-                    {namePending ? 'A guardar…' : 'Guardar nome'}
+                    {namePending ? 'A guardar…' : 'Guardar'}
                   </Button>
                   <Button type='button' size='sm' variant='secondary' onClick={() => setNameFor(null)}>
                     Cancelar

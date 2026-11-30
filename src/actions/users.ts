@@ -462,7 +462,7 @@ export async function adminSetPasswordAction(
 }
 
 // -----------------------------------------------------------------------------
-// ALTERAR O NOME DE UM UTILIZADOR (pela gestão) — pedidos de 26/11, ponto 02
+// EDITAR UM UTILIZADOR: NOME E PERFIL (pela gestão) — 26/11 (02) e 30/11 (01)
 // -----------------------------------------------------------------------------
 // "A gestão consegue editar o nome e a senha de cada utilizador." A senha já
 // se repõe em adminSetPasswordAction; aqui muda-se o nome que aparece nos
@@ -485,23 +485,65 @@ export async function renameUserAction(
   if (name.length < 2) return { error: 'Indique o nome.' };
   if (name.length > 120) return { error: 'O nome é demasiado longo.' };
 
-  await dbConnect();
-  const user = await User.findById(parsed.data.userId).select('name role');
-  if (!user || (user.role !== 'receptionist' && user.role !== 'admin')) {
-    return { error: 'Só é possível alterar o nome de contas da gestão e da receção.' };
+  // Pedidos de 30/11, ajuste das 14:19: ao editar muda-se também o perfil
+  // (Administração ↔ Receção). Sem o campo, o perfil fica como está.
+  const roleRaw = formData.get('role');
+  if (roleRaw != null && roleRaw !== 'admin' && roleRaw !== 'receptionist') {
+    return { error: 'Perfil inválido.' };
   }
-  if (user.name === name) return { success: true, message: 'O nome já era esse.' };
 
-  const before = user.name;
-  await User.updateOne({ _id: user._id }, { $set: { name } });
+  await dbConnect();
+  const user = await User.findById(parsed.data.userId).select('name role status');
+  if (!user || (user.role !== 'receptionist' && user.role !== 'admin')) {
+    return { error: 'Só é possível editar contas da gestão e da receção.' };
+  }
+  const newRole = (roleRaw ?? user.role) as 'admin' | 'receptionist';
+  const roleChanged = newRole !== user.role;
+  const nameChanged = user.name !== name;
+  if (!roleChanged && !nameChanged) {
+    return { success: true, message: 'Nada para alterar.' };
+  }
+  if (roleChanged) {
+    // Ninguém muda o próprio perfil (evita ficar sem acesso por engano)
+    if (String(user._id) === guard.adminId) {
+      return { error: 'Não pode mudar o seu próprio perfil. Peça a outra pessoa da administração.' };
+    }
+    // Tem de sobrar sempre pelo menos uma conta ativa da administração
+    if (user.role === 'admin') {
+      const otherAdmins = await User.countDocuments({
+        role: 'admin',
+        status: 'active',
+        _id: { $ne: user._id },
+      });
+      if (otherAdmins === 0) {
+        return { error: 'Esta é a única conta ativa da administração — não pode passar a Receção.' };
+      }
+    }
+  }
+
+  const before = { name: user.name, role: user.role };
+  await User.updateOne(
+    { _id: user._id },
+    { $set: { name, ...(roleChanged ? { role: newRole } : {}) } },
+  );
+  const label = (r: string) => (r === 'admin' ? 'Administração' : 'Receção');
+  const changes = [
+    nameChanged ? `nome ${before.name} → ${name}` : null,
+    roleChanged ? `perfil ${label(before.role)} → ${label(newRole)}` : null,
+  ].filter(Boolean);
   await logAudit({
     userId: guard.adminId,
     action: 'update',
     entityType: 'User',
     entityId: String(user._id),
-    summary: `Nome de utilizador alterado pela gestão: ${before} → ${name}`,
-    changedFields: ['name'],
+    summary: `Utilizador ${name} alterado pela gestão: ${changes.join('; ')}`,
+    changedFields: [...(nameChanged ? ['name'] : []), ...(roleChanged ? ['role'] : [])],
   });
   revalidatePath('/admin/configuracoes');
-  return { success: true, message: `Nome alterado para ${name}.` };
+  return {
+    success: true,
+    message: roleChanged
+      ? `${name} passa a ter o perfil ${label(newRole)}. Tem de sair e voltar a entrar para o novo acesso valer.`
+      : `Nome alterado para ${name}.`,
+  };
 }

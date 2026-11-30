@@ -33,6 +33,7 @@ import { patientNameWithProcess } from '@/lib/domain';
 import Appointment from '@/models/Appointment';
 import Doctor from '@/models/Doctor';
 import Patient from '@/models/Patient';
+import { patientSearchOr } from '@/lib/patient-search';
 import TreatmentPlan from '@/models/TreatmentPlan';
 import { PrintBudgetLink } from '@/components/orcamentos/PrintBudgetLink';
 import Procedure from '@/models/Procedure';
@@ -97,7 +98,7 @@ const value = (p: { totalCents?: number | null; discountCents?: number | null })
 export default async function OrcamentosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ m?: string; dias?: string; semvalor?: string; med?: string }>;
+  searchParams: Promise<{ m?: string; dias?: string; semvalor?: string; med?: string; q?: string }>;
 }) {
   const session = await requireActiveSession(['admin', 'receptionist'] as const);
   if (!session?.user?.id) return null;
@@ -125,16 +126,29 @@ export default async function OrcamentosPage({
   // Pedidos de 30/11 (10): filtrar as listas por médico (ajuda no recall e
   // a ver quem entrega orçamentos). Vazio = todos.
   const med = /^[a-f0-9]{24}$/i.test(sp.med ?? '') ? (sp.med as string) : '';
-  const byDoctor = med ? { doctorId: med } : {};
+  // Ajuste das 14:19: filtrar também pelo paciente (nome, n.º de processo,
+  // telemóvel ou NIF — a mesma pesquisa do resto do sistema).
+  const q = (sp.q ?? '').trim().slice(0, 80);
   const href = (o: { m?: string; dias?: number; hideZero?: boolean }) =>
     `/admin/orcamentos?m=${o.m ?? month}&dias=${o.dias ?? pendingDays}${
       (o.hideZero ?? hideZero) ? '' : '&semvalor=1'
-    }${med ? `&med=${med}` : ''}`;
+    }${med ? `&med=${med}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
 
   // Só orçamentos entregues nos últimos 12 meses entram nas listas de chamadas
   const recentFrom = new Date(nowMs - RECENT_DAYS * 86_400_000);
 
   await dbConnect();
+  // Pacientes que correspondem à pesquisa (até 500); sem correspondência,
+  // as listas ficam vazias em vez de mostrarem tudo.
+  let patientFilter: Record<string, unknown> = {};
+  if (q.length >= 2) {
+    const or = patientSearchOr(q);
+    const matches = or.length
+      ? await Patient.find({ $or: or }).select('_id').limit(500).lean()
+      : [];
+    patientFilter = { patientId: { $in: matches.map(m => m._id) } };
+  }
+  const byDoctor = { ...(med ? { doctorId: med } : {}), ...patientFilter };
   const [doctors, monthPlans, pendingPlans, ongoingPlans] = await Promise.all([
     Doctor.find({ active: true }).select('name').sort({ name: 1 }).lean(),
     isAdmin
@@ -352,6 +366,27 @@ export default async function OrcamentosPage({
               </option>
             ))}
           </select>
+          <label htmlFor='orc-q' style={{ fontSize: '13px', fontWeight: 600, color: '#1C2233' }}>
+            Paciente
+          </label>
+          <input
+            id='orc-q'
+            name='q'
+            type='search'
+            defaultValue={q}
+            maxLength={80}
+            placeholder='Nome, n.º, telemóvel ou NIF'
+            autoComplete='off'
+            style={{
+              border: '1px solid #D8DEEF',
+              borderRadius: '8px',
+              padding: '7px 10px',
+              fontSize: '13px',
+              color: '#1C2233',
+              backgroundColor: '#FFFFFF',
+              minWidth: 220,
+            }}
+          />
           <button
             type='submit'
             style={{
@@ -367,11 +402,21 @@ export default async function OrcamentosPage({
           >
             Filtrar
           </button>
-          {med && (
-            <span style={{ fontSize: '12px', color: '#6A7186' }}>
-              As listas de pendentes e de tratamentos em curso mostram só{' '}
-              {doctorName.get(med) ?? 'este médico'}.
-            </span>
+          {(med || q) && (
+            <>
+              <Link
+                href={`/admin/orcamentos?m=${month}&dias=${pendingDays}${hideZero ? '' : '&semvalor=1'}`}
+                style={{ fontSize: '13px', fontWeight: 600, color: '#2743A6' }}
+              >
+                Limpar filtros
+              </Link>
+              <span style={{ flexBasis: '100%', fontSize: '12px', color: '#6A7186' }}>
+                As listas de pendentes e de tratamentos em curso mostram só
+                {med ? ` ${doctorName.get(med) ?? 'este médico'}` : ''}
+                {med && q ? ' e' : ''}
+                {q ? ` os pacientes que correspondem a "${q}"` : ''}.
+              </span>
+            </>
           )}
         </form>
       </div>
