@@ -15,6 +15,7 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import {
   adminSetPasswordAction,
+  renameUserAction,
   createUsernameAccountAction,
   inviteUserAction,
   resendInviteAction,
@@ -137,6 +138,16 @@ export function UsersPanel({
     undefined,
   );
   const [pwFor, setPwFor] = useState<string | null>(null);
+  // Pedidos de 26/11 (02): a gestão altera o nome de cada utilizador
+  const [nameFor, setNameFor] = useState<string | null>(null);
+  const [nameState, nameAction, namePending] = useActionState(
+    async (prev: Awaited<ReturnType<typeof renameUserAction>>, fd: FormData) => {
+      const r = await renameUserAction(prev, fd);
+      if (r && 'success' in r) setNameFor(null);
+      return r;
+    },
+    undefined,
+  );
 
   const inviteFormRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -354,6 +365,14 @@ export function UsersPanel({
                     </Button>
                   </form>
                 )}
+                <Button
+                  type='button'
+                  variant='secondary'
+                  size='sm'
+                  onClick={() => setNameFor(nameFor === u.id ? null : u.id)}
+                >
+                  Editar nome
+                </Button>
                 {u.role === 'receptionist' && u.status !== 'disabled' && (
                   <Button
                     type='button'
@@ -404,6 +423,45 @@ export function UsersPanel({
                   </form>
                 )}
               </div>
+              {nameFor === u.id && (
+                <form
+                  action={nameAction}
+                  autoComplete='off'
+                  style={{
+                    flexBasis: '100%',
+                    display: 'flex',
+                    gap: '10px',
+                    alignItems: 'flex-end',
+                    flexWrap: 'wrap',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    backgroundColor: '#F8F9FD',
+                  }}
+                >
+                  <input type='hidden' name='userId' value={u.id} />
+                  <div style={{ flex: '1 1 240px' }}>
+                    <Input
+                      name='name'
+                      label='Nome'
+                      defaultValue={u.name}
+                      required
+                      maxLength={120}
+                      help='É o nome que aparece nos registos. O nome de utilizador para entrar não muda.'
+                    />
+                  </div>
+                  <Button type='submit' size='sm' disabled={namePending}>
+                    {namePending ? 'A guardar…' : 'Guardar nome'}
+                  </Button>
+                  <Button type='button' size='sm' variant='secondary' onClick={() => setNameFor(null)}>
+                    Cancelar
+                  </Button>
+                  {nameState && 'error' in nameState && (
+                    <p style={{ flexBasis: '100%', margin: 0, fontSize: '12px', color: '#B3261E' }}>
+                      {nameState.error}
+                    </p>
+                  )}
+                </form>
+              )}
               {pwFor === u.id && (
                 <form
                   action={pwAction}

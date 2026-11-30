@@ -441,3 +441,48 @@ export async function adminSetPasswordAction(
     message: `Senha de ${user.name} reposta. Entregue-lhe a nova senha em mão.`,
   };
 }
+
+// -----------------------------------------------------------------------------
+// ALTERAR O NOME DE UM UTILIZADOR (pela gestão) — pedidos de 26/11, ponto 02
+// -----------------------------------------------------------------------------
+// "A gestão consegue editar o nome e a senha de cada utilizador." A senha já
+// se repõe em adminSetPasswordAction; aqui muda-se o nome que aparece nos
+// registos e na auditoria. Contas da gestão e da receção (as dos médicos e
+// dos pacientes seguem o nome da ficha respetiva). O nome de utilizador
+// (login) não muda.
+// -----------------------------------------------------------------------------
+export async function renameUserAction(
+  _prev: UsersActionState,
+  formData: FormData,
+): Promise<UsersActionState> {
+  const guard = await requireAdmin();
+  if ('error' in guard) return guard;
+
+  const parsed = idSchema.safeParse({ userId: formData.get('userId') });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const name = String(formData.get('name') ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (name.length < 2) return { error: 'Indique o nome.' };
+  if (name.length > 120) return { error: 'O nome é demasiado longo.' };
+
+  await dbConnect();
+  const user = await User.findById(parsed.data.userId).select('name role');
+  if (!user || (user.role !== 'receptionist' && user.role !== 'admin')) {
+    return { error: 'Só é possível alterar o nome de contas da gestão e da receção.' };
+  }
+  if (user.name === name) return { success: true, message: 'O nome já era esse.' };
+
+  const before = user.name;
+  await User.updateOne({ _id: user._id }, { $set: { name } });
+  await logAudit({
+    userId: guard.adminId,
+    action: 'update',
+    entityType: 'User',
+    entityId: String(user._id),
+    summary: `Nome de utilizador alterado pela gestão: ${before} → ${name}`,
+    changedFields: ['name'],
+  });
+  revalidatePath('/admin/configuracoes');
+  return { success: true, message: `Nome alterado para ${name}.` };
+}
