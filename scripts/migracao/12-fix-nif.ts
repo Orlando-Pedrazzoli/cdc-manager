@@ -6,11 +6,11 @@
 // fica em legacyData.nifOriginal. Idempotente.
 // =============================================================================
 
-import { runScript, nif, log } from './lib/common';
+import { runScript, nif, log, lkRe } from './lib/common';
 
 void runScript('12-fix-nif', async args => {
   const { Patient } = await import('@/models');
-  const cursor = Patient.find({ legacyId: /^dentoral:/, nif: { $type: 'string' } }, { nif: 1 }).lean().cursor({ batchSize: 5000 });
+  const cursor = Patient.find({ legacyId: lkRe('dentoral'), nif: { $type: 'string' } }, { nif: 1 }).lean().cursor({ batchSize: 5000 });
   const ops: any[] = [];
   const reasons = new Map<string, number>();
   for await (const p of cursor) {

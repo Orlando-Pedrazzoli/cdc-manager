@@ -13,11 +13,78 @@
 // Variáveis (.env.local — correr com `npx tsx --env-file=.env.local ...`):
 //   MONGODB_URI          cluster CDC (conta da clínica)
 //   DENTORAL_MYSQL_URL   mysql://root@127.0.0.1:3308/drdata   (MySQL 5.5 local)
+//   DENTORAL_BURACA_MYSQL_URL  mysql://root@127.0.0.1:3309/drdata  (só --origem buraca)
 //   R2_*                 só para 09-documents / 10-photos (as mesmas da app)
+//
+// ORIGEM (30/11/2026): `--origem buraca` (ou MIGRACAO_ORIGEM=buraca) migra a
+// base Dentoral da Clínica Dentária da Buraca, que é OUTRA base (numeração
+// de pacientes, médicos, faturas… própria). Em modo Buraca:
+//   · chaves legacy com prefixo `buraca:` (buraca:dentoral:<n>, buraca:tratexec:<n>…)
+//     — nunca colidem com as do Colombo e as rotinas do Colombo não as tocam
+//   · clinicId = clínica 'buraca'; MySQL na porta 3309
+//   · n.º de processo = BURACA_PROCESS_OFFSET + n.º antigo (1234 → 501234)
+//   · paciente que já existe no Colombo (NIF válido igual + nome ou data de
+//     nascimento iguais) NÃO é duplicado: a ficha do Colombo recebe
+//     legacyData.buraca = { processo, … } e o histórico da Buraca liga-se a ela
+//   · médicos/funcionários ligados aos do Colombo pelo nome (legacyData.buraca.codigo)
+// Sem a flag, tudo funciona exatamente como antes (Colombo).
 // =============================================================================
 
 import mongoose, { type Model, Types } from 'mongoose';
+import { PROCESS_NUMBER_RESERVED_FROM } from '@/lib/domain';
 import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
+
+// -----------------------------------------------------------------------------
+// Origem (Colombo | Buraca) — lida já no carregamento do módulo
+// -----------------------------------------------------------------------------
+export type Origin = 'colombo' | 'buraca';
+
+function argAfter(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`);
+  const v = i >= 0 ? process.argv[i + 1] : undefined;
+  return v && !v.startsWith('--') ? v : undefined;
+}
+
+const rawOrigin = (argAfter('origem') ?? process.env.MIGRACAO_ORIGEM ?? 'colombo').trim().toLowerCase();
+if (rawOrigin !== 'colombo' && rawOrigin !== 'buraca') {
+  throw new Error(`--origem inválida: "${rawOrigin}" (usar colombo ou buraca)`);
+}
+export const ORIGIN: Origin = rawOrigin;
+export const IS_BURACA = ORIGIN === 'buraca';
+/** Slug da clínica de destino (Clinic.slug) */
+export const CLINIC_SLUG: Origin = ORIGIN;
+/** N.º de processo no CDC dos pacientes da Buraca = offset + n.º antigo */
+export const BURACA_PROCESS_OFFSET = PROCESS_NUMBER_RESERVED_FROM;
+
+/** Chave legacy da origem: Colombo sem prefixo (como sempre), Buraca com `buraca:` */
+export function lk(key: string): string {
+  return IS_BURACA ? `buraca:${key}` : key;
+}
+
+/** Chave legacy de paciente / médico / funcionário (PMecano / Codigo) */
+export function dk(code: unknown): string {
+  return lk(`dentoral:${Number(code)}`);
+}
+
+/** Regex das chaves legacy da origem para os tipos dados (ex.: lkRe('agenda','faltas')) */
+export function lkRe(...kinds: string[]): RegExp {
+  const alt = kinds.join('|');
+  return new RegExp(IS_BURACA ? `^buraca:(${alt}):` : `^(${alt}):`);
+}
+
+/** Filtro Mongo: documentos migrados DESTA origem pelo campo legacyId (qualquer formato) */
+export function originLegacyFilter(field = 'legacyId'): Record<string, unknown> {
+  return IS_BURACA
+    ? { [field]: { $regex: /^buraca:/ } }
+    : { [field]: { $type: 'string', $not: /^buraca:/ } };
+}
+
+/** Recusa scripts que só fazem sentido para o Colombo */
+export function colomboOnly(name: string): void {
+  if (IS_BURACA) {
+    throw new Error(`${name} é só para o Colombo — não se corre com --origem buraca`);
+  }
+}
 
 // -----------------------------------------------------------------------------
 // CLI
@@ -63,7 +130,7 @@ let pool: Pool | null = null;
 
 export function getMysql(): Pool {
   if (pool) return pool;
-  const url = process.env.DENTORAL_MYSQL_URL ?? 'mysql://root@127.0.0.1:3308/drdata';
+  const url = mysqlUrl();
   pool = mysql.createPool({
     uri: url,
     // O Dentoral guarda latin1 real (verificado: 'Ã' = 0xC3, um byte).
@@ -80,6 +147,30 @@ export function getMysql(): Pool {
   return pool;
 }
 
+function mysqlUrl(): string {
+  return IS_BURACA
+    ? (process.env.DENTORAL_BURACA_MYSQL_URL ?? 'mysql://root@127.0.0.1:3309/drdata')
+    : (process.env.DENTORAL_MYSQL_URL ?? 'mysql://root@127.0.0.1:3308/drdata');
+}
+
+/** Pacientes na base Dentoral: o Colombo tem ~90 mil; a Buraca, poucos milhares.
+ *  Trava a mistura de bases (ex.: --origem buraca apontado ao MySQL do Colombo). */
+const ORIGIN_SIZE_LIMIT = 50000;
+
+async function checkMysqlOrigin(): Promise<void> {
+  const [{ n }] = await q<{ n: number }>('SELECT COUNT(*) n FROM paciente');
+  const total = Number(n);
+  const safe = (process.env.DENTORAL_MYSQL_URL ?? '').replace(/:\/\/.*@/, '://***@');
+  log(`origem: ${ORIGIN.toUpperCase()} · MySQL ${mysqlUrl().replace(/:\/\/.*@/, '://***@')} · ${total} pacientes`);
+  if (process.argv.includes('--sem-verificar-base')) return;
+  if (IS_BURACA && total >= ORIGIN_SIZE_LIMIT) {
+    throw new Error(`--origem buraca mas o MySQL tem ${total} pacientes — parece a base do Colombo. Confirma a porta (3309) ou usa --sem-verificar-base.`);
+  }
+  if (!IS_BURACA && total < ORIGIN_SIZE_LIMIT) {
+    throw new Error(`origem Colombo mas o MySQL tem só ${total} pacientes — parece a base da Buraca (${safe}). Para a Buraca usar --origem buraca; senão --sem-verificar-base.`);
+  }
+}
+
 export async function connectAll(): Promise<void> {
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('MONGODB_URI em falta (.env.local)');
@@ -90,6 +181,7 @@ export async function connectAll(): Promise<void> {
   // regista TODOS os models (populate / refs)
   await import('@/models');
   getMysql();
+  await checkMysqlOrigin();
 }
 
 export async function closeAll(): Promise<void> {
@@ -252,6 +344,46 @@ export async function loadLegacyMap(model: Model<any>, field = 'legacyId'): Prom
   return map;
 }
 
+/**
+ * Mapa dk(n) → _id dos PACIENTES da origem.
+ *  · Colombo: legacyId 'dentoral:<n>' (como sempre)
+ *  · Buraca : legacyId 'buraca:dentoral:<n>' (fichas novas) + fichas do Colombo
+ *             a que um paciente da Buraca foi juntado (legacyData.buraca.processo)
+ */
+export async function loadPatientMap(): Promise<Map<string, Types.ObjectId>> {
+  const { Patient } = await import('@/models');
+  if (!IS_BURACA) return loadPrefixMap(Patient, /^dentoral:/);
+  return loadBuracaMap(Patient);
+}
+
+/** Mapa dk(codigo) → _id dos MÉDICOS da origem (ver loadPatientMap) */
+export async function loadDoctorMap(): Promise<Map<string, Types.ObjectId>> {
+  const { Doctor } = await import('@/models');
+  if (!IS_BURACA) return loadPrefixMap(Doctor, /^dentoral:/);
+  return loadBuracaMap(Doctor, 'codigo');
+}
+
+/** Como loadLegacyMap, mas só as chaves que começam pelo prefixo dado (Colombo: sem os 'buraca:…') */
+async function loadPrefixMap(model: Model<any>, re: RegExp): Promise<Map<string, Types.ObjectId>> {
+  const map = new Map<string, Types.ObjectId>();
+  for await (const d of model.find({ legacyId: re }, { legacyId: 1 }).lean().cursor()) {
+    map.set(String((d as any).legacyId), (d as any)._id);
+  }
+  return map;
+}
+
+async function loadBuracaMap(model: Model<any>, codeField = 'processo'): Promise<Map<string, Types.ObjectId>> {
+  const map = new Map<string, Types.ObjectId>();
+  for await (const d of model.find({ legacyId: /^buraca:dentoral:/ }, { legacyId: 1 }).lean().cursor()) {
+    map.set(String((d as any).legacyId), (d as any)._id);
+  }
+  const path = `legacyData.buraca.${codeField}`;
+  for await (const d of model.find({ [path]: { $type: 'number' } }, { [path]: 1 }).lean().cursor()) {
+    map.set(dk((d as any).legacyData.buraca[codeField]), (d as any)._id);
+  }
+  return map;
+}
+
 // -----------------------------------------------------------------------------
 // Escrita em lote, idempotente por legacyId
 // -----------------------------------------------------------------------------
@@ -276,10 +408,17 @@ export async function upsertByLegacyId(
     delete rest.createdAt;
     delete rest.updatedAt;
     if (args.update) {
+      // legacyData campo a campo: um --update do Colombo nunca apaga o que a
+      // migração da Buraca lá pôs (legacyData.buraca — fichas e médicos juntados)
+      const { legacyData, ...plain } = rest;
+      const legacySet: Record<string, unknown> =
+        legacyData && typeof legacyData === 'object' && !Array.isArray(legacyData)
+          ? Object.fromEntries(Object.entries(legacyData).map(([k, v]) => [`legacyData.${k}`, v]))
+          : { legacyData: legacyData ?? null };
       return {
         updateOne: {
           filter: { [keyField]: key },
-          update: { $set: { ...rest, updatedAt }, $setOnInsert: { [keyField]: key, createdAt } },
+          update: { $set: { ...plain, ...legacySet, updatedAt }, $setOnInsert: { [keyField]: key, createdAt } },
           upsert: true,
         },
       };
@@ -316,8 +455,8 @@ export type Refs = {
 
 export async function loadRefs(): Promise<Refs> {
   const { Clinic, User, Doctor, TreatmentType } = await import('@/models');
-  const clinic = await Clinic.findOne({ slug: 'colombo' }).lean();
-  if (!clinic) throw new Error("Clínica 'colombo' não existe — correr o seed do CDC primeiro");
+  const clinic = await Clinic.findOne({ slug: CLINIC_SLUG }).lean();
+  if (!clinic) throw new Error(`Clínica '${CLINIC_SLUG}' não existe — correr o seed do CDC primeiro`);
   const user = await User.findOne({ email: SYSTEM_USER_EMAIL }).lean();
   const doc = await Doctor.findOne({ legacyId: PLACEHOLDER_DOCTOR_LEGACY }).lean();
   const tt = await TreatmentType.findOne({ dentoralCode: LEGACY_APPOINTMENT_TT_CODE }).lean();

@@ -15,7 +15,7 @@
 // =============================================================================
 
 import { Types } from 'mongoose';
-import { runScript, q, tooth, lisbonDate, log, progress, loadLegacyMap, loadRefs } from './lib/common';
+import { runScript, q, tooth, lisbonDate, log, progress, loadPatientMap, loadRefs, dk } from './lib/common';
 import { deriveToothStates, facesFromMask, DEFAULT_FACE_BITS, type ChartEvent, type ChartEffect, type ToothFaceKey } from '@/lib/odontogram-chart';
 
 type Row = { AuxAuto: number; Pac: number; Dia: string; Trat: string; Dente: string; Face: number; SitFac: number; Inicial: string };
@@ -32,9 +32,9 @@ function parseFaceBits(): Record<number, ToothFaceKey> {
 }
 
 void runScript('14-odontogram', async args => {
-  const { Odontogram, Patient, TreatmentType } = await import('@/models');
+  const { Odontogram, TreatmentType } = await import('@/models');
   const refs = await loadRefs();
-  const patientMap = await loadLegacyMap(Patient);
+  const patientMap = await loadPatientMap();
   const faceBits = parseFaceBits();
   log('bits de face', faceBits as any);
 
@@ -62,7 +62,7 @@ void runScript('14-odontogram', async args => {
     for (const [pac, list] of byPac) {
       if (done >= args.limit) break;
       done++;
-      const patientId = patientMap.get(`dentoral:${pac}`);
+      const patientId = patientMap.get(dk(pac));
       if (!patientId) { skipped++; continue; }
       if (hasOdo.has(String(patientId)) && !args.update) { skipped++; continue; }
       const events: ChartEvent[] = [];

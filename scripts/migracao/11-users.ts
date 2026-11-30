@@ -20,13 +20,14 @@
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { runScript, log } from './lib/common';
+import { runScript, log, colomboOnly } from './lib/common';
 
 type Entry = { name: string; email: string; title?: string; dentoralCode?: number };
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z\s]/g, ' ').replace(/\b(dr|dra|doutor|doutora)\b/g, '').split(/\s+/).filter(t => t.length > 1);
 
 void runScript('11-users', async args => {
+  colomboOnly('11-users');
   const { Doctor, User } = await import('@/models');
   const loose = process.argv.includes('--loose');
   const list: Entry[] = JSON.parse(readFileSync(resolve('scripts/migracao/data/medicos-ativos.json'), 'utf8'));

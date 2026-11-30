@@ -14,7 +14,7 @@
 // · Sem PDFs assinados (PDFSignDoc vazio na base) — só metadados.
 // =============================================================================
 
-import { runScript, q, str, cents, nif, postalCode, tooth, facesText, lisbonDate, yn, log, progress, upsertByLegacyId, loadLegacyMap, loadRefs, type UpsertStats } from './lib/common';
+import { runScript, q, str, cents, nif, postalCode, tooth, facesText, lisbonDate, yn, log, progress, upsertByLegacyId, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, type UpsertStats } from './lib/common';
 import { columns, tableExists, pick, selectAll, describeMapping } from './lib/dyn';
 
 type Head = Record<string, any>;
@@ -43,10 +43,10 @@ function kindFromName(name: string): string {
 }
 
 void runScript('08-legacy-invoices', async args => {
-  const { LegacyInvoice, Patient, Doctor, TreatmentType } = await import('@/models');
+  const { LegacyInvoice, TreatmentType } = await import('@/models');
   const refs = await loadRefs();
-  const patientMap = await loadLegacyMap(Patient);
-  const doctorMap = await loadLegacyMap(Doctor);
+  const patientMap = await loadPatientMap();
+  const doctorMap = await loadDoctorMap();
   const ttByCode = new Map<string, any>();
   for (const t of await TreatmentType.find({ dentoralCode: { $type: 'string' } }, { dentoralCode: 1 }).lean()) ttByCode.set(String(t.dentoralCode), t._id);
 
@@ -103,11 +103,12 @@ void runScript('08-legacy-invoices', async args => {
     for (const h of hs) {
       if (heads >= args.limit) break;
       heads++;
-      const legacyId = `${Number(h.TipDoc)}-${Number(h.Terc)}-${Number(h.DocPri)}`;
-      const patientId = patientMap.get(`dentoral:${Number(h.Terc)}`) ?? null;
+      const headKey = `${Number(h.TipDoc)}-${Number(h.Terc)}-${Number(h.DocPri)}`;
+      const legacyId = lk(headKey);
+      const patientId = patientMap.get(dk(h.Terc)) ?? null;
       if (!patientId) noPatient++;
       const dt = docTypes.get(Number(h.TipDoc)) ?? { name: `Documento tipo ${Number(h.TipDoc)}`, kind: 'OTHER', series: 'CL', atcud: null };
-      const lines = (linesByHead.get(legacyId) ?? []).map(l => ({
+      const lines = (linesByHead.get(headKey) ?? []).map(l => ({
         legacyLineId: String(Number(l.AuxAutoInc)),
         dentoralCode: str(l.CodTT),
         treatmentTypeId: ttByCode.get(str(l.CodTT) ?? '') ?? null,
@@ -119,16 +120,16 @@ void runScript('08-legacy-invoices', async args => {
         entityCents: cents(l.ValEnt),
         discountCents: cents(l.Desconto),
         vatPct: Number(l.PercIva) || 0,
-        doctorId: (Number(l.Clinico) ? doctorMap.get(`dentoral:${Number(l.Clinico)}`) : null) ?? null,
+        doctorId: (Number(l.Clinico) ? doctorMap.get(dk(l.Clinico)) : null) ?? null,
         treatmentDate: lisbonDate(l.DiaTrt) ?? lisbonDate(l.Dia),
         voided: yn(l.Anul),
       }));
       linesTotal += lines.length;
       const related: string[] = [];
-      if (Number(h.RelacionaDoc)) related.push(`${Number(h.RelacionaTipo)}-${Number(h.Terc)}-${Number(h.RelacionaDoc)}`);
-      if (Number(h.DocNovo)) related.push(`${Number(h.TipoNovo)}-${Number(h.Terc)}-${Number(h.DocNovo)}`);
-      if (Number(h.DocOld)) related.push(`${Number(h.TipoOld)}-${Number(h.Terc)}-${Number(h.DocOld)}`);
-      if (Number(h.anula_doc)) related.push(`${Number(h.anula_tipo)}-${Number(h.Terc)}-${Number(h.anula_doc)}`);
+      if (Number(h.RelacionaDoc)) related.push(lk(`${Number(h.RelacionaTipo)}-${Number(h.Terc)}-${Number(h.RelacionaDoc)}`));
+      if (Number(h.DocNovo)) related.push(lk(`${Number(h.TipoNovo)}-${Number(h.Terc)}-${Number(h.DocNovo)}`));
+      if (Number(h.DocOld)) related.push(lk(`${Number(h.TipoOld)}-${Number(h.Terc)}-${Number(h.DocOld)}`));
+      if (Number(h.anula_doc)) related.push(lk(`${Number(h.anula_tipo)}-${Number(h.Terc)}-${Number(h.anula_doc)}`));
       const pm = Number(h.TipPag);
       docs.push({
         legacyId,
@@ -162,7 +163,7 @@ void runScript('08-legacy-invoices', async args => {
           retencaoFonte: h.RetencaoFonte, retencaoImposto: h.RetencaoImposto, tipoAnulaDoc: h.TipoAnulaDoc,
           anulacaoOperador: h.AnulacaoOperador, hashKeyControl: h.HashKeyControl, pacBenef: h.pac_benef,
           idSignDoc: str(h.IDSignDoc) || null, dateSignDoc: h.DateSignDoc,
-          linhasExtra: (linesByHead.get(legacyId) ?? []).map(l => ({ aux: l.AuxAutoInc, entid: l.Entid, guia: l.Guia, episodio: l.Episodio })),
+          linhasExtra: (linesByHead.get(headKey) ?? []).map(l => ({ aux: l.AuxAutoInc, entid: l.Entid, guia: l.Guia, episodio: l.Episodio })),
         },
         createdAt: lisbonDate(h.Dia) ?? new Date('2010-01-01T00:00:00Z'),
       });
@@ -187,7 +188,7 @@ void runScript('08-legacy-invoices', async args => {
       const rows = await q<any>(`SELECT \`${cTerc}\` AS terc, \`${cT1}\` AS t1, \`${cD1}\` AS d1, \`${cT2}\` AS t2, \`${cD2}\` AS d2 FROM ccconcilia`);
       const ops: any[] = [];
       for (const r of rows) {
-        const a = `${Number(r.t1)}-${Number(r.terc)}-${Number(r.d1)}`, b = `${Number(r.t2)}-${Number(r.terc)}-${Number(r.d2)}`;
+        const a = lk(`${Number(r.t1)}-${Number(r.terc)}-${Number(r.d1)}`), b = lk(`${Number(r.t2)}-${Number(r.terc)}-${Number(r.d2)}`);
         ops.push({ updateOne: { filter: { legacyId: a }, update: { $addToSet: { relatedLegacyIds: b } } } });
         ops.push({ updateOne: { filter: { legacyId: b }, update: { $addToSet: { relatedLegacyIds: a } } } });
       }

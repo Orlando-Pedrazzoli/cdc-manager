@@ -88,6 +88,58 @@ npx tsx --env-file=.env.local scripts/migracao/99-verify.ts
 Flags comuns: `--dry-run` (não escreve) · `--limit N` · `--batch N` (default 2000) · `--update`
 (reescreve existentes) · `--since AAAA-MM-DD` (04 e 09).
 
+## 2b. Buraca (`--origem buraca`, desde 30/11/2026)
+
+A Clínica Dentária da Buraca tem uma base Dentoral **própria** (MySQL 5.5 no PC da receção
+da Buraca, cópia de 30/11/2026 em `C:\cdc\dentoral-buraca-2026-11-30`). Os mesmos scripts
+migram-na com `--origem buraca` (ou `MIGRACAO_ORIGEM=buraca`):
+
+- MySQL local na **porta 3309** (`DENTORAL_BURACA_MYSQL_URL`, por omissão
+  `mysql://root@127.0.0.1:3309/drdata`); os scripts recusam correr se a base não parecer a certa
+  (Colombo ≥ 50 000 pacientes, Buraca < 50 000 — `--sem-verificar-base` para forçar).
+- Chaves legacy com prefixo `buraca:` (`buraca:dentoral:<n>`, `buraca:tratexec:<n>`, …);
+  `clinicId` = clínica `buraca`. As rotinas do Colombo não tocam nestes registos.
+- **N.º de processo = 500 000 + n.º antigo** (1234 → 501234). Os pacientes novos continuam a
+  numeração normal abaixo de 500 000 e a pesquisa por "1234" encontra também o 501234
+  (`PROCESS_NUMBER_RESERVED_FROM` em `src/lib/domain.ts`).
+- **Pacientes nas duas clínicas**: só se juntam à ficha do Colombo com NIF válido igual (numa só
+  ficha) **e** nome ou data de nascimento iguais (`lib/buraca.ts → decideMerge`). A ficha do
+  Colombo recebe `legacyData.buraca` e só ganha os contactos que tinha vazios. Os duvidosos
+  entram como fichas novas e saem em `C:\cdc\inventario\buraca-pacientes-revisao.csv`.
+- **Médicos/funcionários**: ligados pelo nome aos que já existem (`legacyData.buraca.codigo`);
+  horários e estado não mudam. Só os que não existem são criados.
+- **Kodak/iRYS**: a pasta e o PRXLink da Buraca vão para `legacyData.buraca.kodakFolder/prxLink`
+  — nunca para `kodakFolder` (os botões do Colombo abririam o paciente errado).
+- Não se correm na Buraca: 11, 13, 15, 17, 18 (recusam). O 01 não aceita `--update`.
+
+Ordem (cada um primeiro com `--dry-run`, depois a sério):
+
+```powershell
+npx tsx --env-file=.env.local scripts/migracao/00-setup.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/01-treatment-types.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/02-doctors.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/03-patients.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/04-appointments.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/05-procedures.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/06-treatment-plans.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/07-clinical-records.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/08-legacy-invoices.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/08b-concilia.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/12-fix-nif.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/14-odontogram.ts --origem buraca --faces "1=O,2=M,4=D,16=V,32=L"
+npx tsx --env-file=.env.local scripts/migracao/16-rx-kodak.ts --origem buraca            # simulação; depois --apply
+npx tsx --env-file=.env.local scripts/migracao/09-documents.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/10-photos.ts --origem buraca
+npx tsx --env-file=.env.local scripts/migracao/99-verify.ts --origem buraca
+```
+
+**Sem pendências (30/11/2026, as duas clínicas):** todos os atos JÁ EXECUTADOS que vêm do Dentoral
+entram como `invoiced` (nunca `completed`) — a fila de cobrança e o "por cobrar" começam vazios;
+a clínica lança à mão o que estiver em dívida. No Colombo isto aplica-se aos atos já importados
+ao correr o `05-procedures.ts --update` da migração final. O 99 confirma ("tem de ser 0").
+
+Um `--update` do Colombo grava `legacyData` campo a campo — nunca apaga `legacyData.buraca`.
+
 ## 3. Repor e recomeçar (se for preciso)
 
 Na base Atlas, apagar só o que veio do Dentoral:
@@ -104,9 +156,31 @@ db.documents.deleteMany({ legacyId: /^documents:/ })
 
 Os ficheiros no R2 ficam (os scripts 09/10 detetam-nos e não voltam a enviar).
 
+Só a Buraca (não toca no Colombo):
+
+```js
+const buraca = (await db.clinics.findOne({ slug: 'buraca' }))._id
+db.appointments.deleteMany({ legacyId: /^buraca:/ })
+db.procedures.deleteMany({ legacyId: /^buraca:/ })
+db.treatmentplans.deleteMany({ legacyId: /^buraca:/ })
+db.legacyinvoices.deleteMany({ legacyId: /^buraca:/ })
+db.documents.deleteMany({ legacyId: /^buraca:/ })
+db.clinicalrecords.updateMany({}, { $pull: { notes: { legacyId: /^buraca:/ } } })
+db.odontograms.deleteMany({ patientId: { $in: db.patients.distinct('_id', { legacyId: /^buraca:/ }) } })
+db.clinicalrecords.deleteMany({ patientId: { $in: db.patients.distinct('_id', { legacyId: /^buraca:/ }) } })
+db.patients.deleteMany({ legacyId: /^buraca:/ })
+db.patients.updateMany({ 'legacyData.buraca': { $exists: true } }, { $unset: { 'legacyData.buraca': '' } })
+db.doctors.deleteMany({ legacyId: /^buraca:/ })
+db.doctors.updateMany({ 'legacyData.buraca': { $exists: true } }, { $unset: { 'legacyData.buraca': '' } })
+db.employees.deleteMany({ legacyId: /^buraca:/ })
+db.employees.updateMany({ 'legacyData.buraca': { $exists: true } }, { $unset: { 'legacyData.buraca': '' }, $pull: { clinicIds: buraca } })
+```
+
+(Os contactos preenchidos nas fichas do Colombo juntadas ficam — só se preencheram os que estavam vazios.)
+
 ## 4. Decisões tomadas
 
-- **Tudo vai para a clínica `colombo`** (só `RefClinica=1` existe no Dentoral).
+- **Tudo vai para a clínica `colombo`** (só `RefClinica=1` existe no Dentoral do Colombo). A Buraca tem base própria — ver 2b.
 - **Histórico clínico e financeiro completo** (2010→) — obrigação legal de conservação (processo
   clínico; documentos fiscais 10 anos).
 - **Faturação antiga é arquivo só-leitura** (`LegacyInvoice`) — nunca se reemite nem altera.

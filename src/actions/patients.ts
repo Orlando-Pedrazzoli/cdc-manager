@@ -48,7 +48,7 @@ import { sendActivationEmail } from '@/lib/resend';
 import { logAudit } from '@/lib/audit';
 import { finalizeGdprConsent } from '@/lib/signing';
 import { createGdprSignatureRequestAction } from '@/actions/signature-requests';
-import { processLabel } from '@/lib/domain';
+import { processLabel, PROCESS_NUMBER_RESERVED_FROM } from '@/lib/domain';
 import {
   createPatientSchema,
   updatePatientSchema,
@@ -109,8 +109,11 @@ async function requireStaff() {
 // Nº de processo sequencial (ver estratégia no cabeçalho)
 // -----------------------------------------------------------------------------
 async function nextProcessNumber(): Promise<number> {
-  // 6.ª ronda/01: as pré-marcações não têm número (null) — ficam de fora
-  const last = await Patient.findOne({ processNumber: { $ne: null } })
+  // 6.ª ronda/01: as pré-marcações não têm número (null) — ficam de fora.
+  // Migração da Buraca (30/11/2026): as fichas da Buraca têm 500000 + n.º
+  // antigo (PROCESS_NUMBER_RESERVED_FROM) — os pacientes novos continuam a
+  // numeração normal, abaixo dessa faixa.
+  const last = await Patient.findOne({ processNumber: { $ne: null, $lt: PROCESS_NUMBER_RESERVED_FROM } })
     .sort({ processNumber: -1 })
     .select('processNumber');
   return (last?.processNumber ?? 0) + 1;

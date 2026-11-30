@@ -30,12 +30,13 @@
 //   npx tsx --env-file=.env.local scripts/migracao/17-sync-agenda.ts --since 2026-11-01 --apply
 // =============================================================================
 
-import { runScript, q, lisbonDate, log, loadLegacyMap } from './lib/common';
+import { runScript, q, lisbonDate, log, loadLegacyMap, colomboOnly } from './lib/common';
 import { mergeSlots, type SlotItem } from './lib/slots';
 
 type Row = { Medico: number; Dia: string; Hora: string; Mecano: number };
 
 void runScript('17-sync-agenda', async args => {
+  colomboOnly('17-sync-agenda');
   const { Appointment, Patient, Procedure } = await import('@/models');
   const { default: RxRequest } = await import('@/models/RxRequest');
   const { default: LabCase } = await import('@/models/LabCase');

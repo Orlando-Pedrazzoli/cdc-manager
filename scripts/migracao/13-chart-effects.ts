@@ -9,12 +9,13 @@
 // =============================================================================
 
 import { writeFileSync } from 'node:fs';
-import { runScript, log } from './lib/common';
+import { runScript, log, colomboOnly } from './lib/common';
 import { inferChartEffect } from '@/lib/odontogram-chart';
 
 const CSV = 'C:\\cdc\\inventario\\atos-odontograma.csv';
 
 void runScript('13-chart-effects', async args => {
+  colomboOnly('13-chart-effects');
   const { TreatmentType } = await import('@/models');
   const types = await TreatmentType.find({}, { dentoralCode: 1, name: 1, category: 1, chartEffect: 1, chartEffectReviewed: 1, active: 1 }).lean();
   const ops: any[] = [];

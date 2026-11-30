@@ -33,10 +33,16 @@ test('nome: todas as palavras, sem cláusulas numéricas', () => {
   assert.equal(and.length, 2);
 });
 
-test('nº de processo (até 6 dígitos): processo, sem nome', () => {
+test('nº de processo (até 6 dígitos): processo e o mesmo n.º da Buraca (500000+n), sem nome', () => {
   const or = patientSearchOr('1234');
   assert.deepEqual(keys(or), ['processNumber']);
-  assert.deepEqual(or[0], { processNumber: 1234 });
+  assert.deepEqual(or[0], { processNumber: { $in: [1234, 501234] } });
+});
+
+test('nº de processo já na faixa da Buraca: só esse número (6 dígitos também tenta telefone)', () => {
+  const or = patientSearchOr('501234');
+  assert.deepEqual(keys(or), ['phone', 'processNumber']);
+  assert.deepEqual(or.find(c => 'processNumber' in c), { processNumber: 501234 });
 });
 
 test('9 dígitos: telemóvel + NIF + utente (sem nome, sem processo)', () => {

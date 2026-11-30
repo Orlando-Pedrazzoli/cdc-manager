@@ -38,6 +38,7 @@ import path from 'node:path';
 import { dbConnect } from '@/lib/mongodb';
 import '@/models';
 import Patient from '@/models/Patient';
+import { PROCESS_NUMBER_RESERVED_FROM } from '@/lib/domain';
 import { isValidNif, normalizePhonePT } from '@/lib/validations/patient';
 
 // -----------------------------------------------------------------------------
@@ -346,9 +347,10 @@ async function main() {
       existingByPhoneName.set(`${p.phone}|${normalizeName(p.name)}`, p);
   }
 
+  // abaixo da faixa reservada às fichas da Buraca (lib/domain)
   let maxProcess =
     (
-      await Patient.findOne()
+      await Patient.findOne({ processNumber: { $ne: null, $lt: PROCESS_NUMBER_RESERVED_FROM } })
         .sort({ processNumber: -1 })
         .select('processNumber')
     )?.processNumber ?? 0;

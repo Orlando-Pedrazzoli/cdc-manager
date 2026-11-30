@@ -34,7 +34,7 @@ import { createWriteStream, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Types } from 'mongoose';
-import { runScript, log } from './lib/common';
+import { runScript, log, colomboOnly } from './lib/common';
 import { mergeSlots, joinNotes, type SlotItem } from './lib/slots';
 
 type Doc = {
@@ -60,6 +60,7 @@ const lisbonDay = (d: Date) => dayFmt.format(d);
 const hhmm = (d: Date | number) => timeFmt.format(d);
 
 void runScript('15-fix-split-appointments', async args => {
+  colomboOnly('15-fix-split-appointments');
   const { Appointment, Procedure, Document, Notification, Odontogram, ClinicalRecord, Patient, Doctor } = await import('@/models');
   const { default: LabCase } = await import('@/models/LabCase');
   const { default: RxRequest } = await import('@/models/RxRequest');

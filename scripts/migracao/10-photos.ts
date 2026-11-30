@@ -10,7 +10,7 @@
 // · Deteta formato pelos magic bytes (JPEG/PNG/BMP/GIF); desconhecido → jpg.
 // =============================================================================
 
-import { runScript, q, log, progress, loadLegacyMap } from './lib/common';
+import { runScript, q, log, progress, loadPatientMap, dk } from './lib/common';
 import sharp from 'sharp';
 import { uploadBuffer, withRetry, errMsg, ROOT_FOLDER } from './lib/cloud';
 
@@ -70,8 +70,9 @@ function sniff(buf: Buffer): string {
 
 void runScript('10-photos', async args => {
   const { Patient } = await import('@/models');
-  const patientMap = await loadLegacyMap(Patient);
-  const withPhoto = new Set<string>((await Patient.find({ photoPublicId: { $type: 'string' } }, { legacyId: 1 }).lean()).map(p => String(p.legacyId)));
+  const patientMap = await loadPatientMap();
+  // por _id (não por legacyId): na Buraca, a ficha pode ser a do Colombo — se já tem foto, fica a dela
+  const withPhoto = new Set<string>((await Patient.find({ photoPublicId: { $type: 'string' } }, { _id: 1 }).lean()).map(p => String(p._id)));
   // Minimização RGPD (decisão 6 nov 2026): só pacientes com atividade (consulta ou
   // ato) desde ACTIVE_SINCE — override com --since AAAA-MM-DD; --all migra todas.
   const all = process.argv.includes('--all');
@@ -85,16 +86,15 @@ void runScript('10-photos', async args => {
     log(`pacientes com atividade desde ${activeSince}: ${active.size}`);
   }
   const idsAll = await q<{ PMecano: number }>('SELECT PMecano FROM paciente WHERE PFoto IS NOT NULL AND LENGTH(PFoto) > 0 ORDER BY PMecano');
-  const ids = all ? idsAll : idsAll.filter(({ PMecano }) => { const pid = patientMap.get(`dentoral:${Number(PMecano)}`); return pid && active.has(String(pid)); });
+  const ids = all ? idsAll : idsAll.filter(({ PMecano }) => { const pid = patientMap.get(dk(PMecano)); return pid && active.has(String(pid)); });
   log(`fotos no Dentoral: ${idsAll.length} · a migrar: ${ids.length} · já com foto no CDC: ${withPhoto.size}`);
   const t0 = Date.now();
   let done = 0, uploaded = 0, skipped = 0, failed = 0, repaired = 0;
   for (const { PMecano } of ids) {
     if (done >= args.limit) break;
     done++;
-    const legacyId = `dentoral:${Number(PMecano)}`;
-    const patientId = patientMap.get(legacyId);
-    if (!patientId || withPhoto.has(legacyId)) { skipped++; continue; }
+    const patientId = patientMap.get(dk(PMecano));
+    if (!patientId || withPhoto.has(String(patientId))) { skipped++; continue; }
     if (args.dryRun) { progress('fotos', done, ids.length, t0); continue; }
     const publicId = `${ROOT_FOLDER()}/pacientes-foto/${String(patientId)}`;
     try {
@@ -106,6 +106,7 @@ void runScript('10-photos', async args => {
       const up = await withRetry(() => uploadBuffer(img.data, publicId, img.ext));
       uploaded++;
       await Patient.updateOne({ _id: patientId, photoPublicId: null }, { $set: { photoPublicId: up.publicId } }, { timestamps: false });
+      withPhoto.add(String(patientId));
     } catch (e: any) {
       failed++;
       log(`ERRO foto ${PMecano}: ${errMsg(e)}`);

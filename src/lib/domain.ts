@@ -773,3 +773,12 @@ export const REFERRAL_SOURCE_LABEL: Record<ReferralSource, string> = {
   promocao: 'Promoção do mês',
   outro: 'Outro',
 };
+
+// -----------------------------------------------------------------------------
+// N.º de processo — faixa reservada aos pacientes da Buraca (migração 30/11/2026)
+// -----------------------------------------------------------------------------
+// As fichas vindas do Dentoral da Buraca têm PROCESS_NUMBER_RESERVED_FROM +
+// n.º antigo (Buraca 1234 → 501234). Os pacientes novos continuam a numeração
+// normal, abaixo desta faixa (actions/patients.ts → nextProcessNumber), e a
+// pesquisa por "1234" encontra também o 501234 (lib/patient-search.ts).
+export const PROCESS_NUMBER_RESERVED_FROM = 500000;
