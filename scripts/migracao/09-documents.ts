@@ -20,7 +20,7 @@
 
 import { writeFileSync } from 'node:fs';
 import { Types } from 'mongoose';
-import { runScript, q, str, lisbonDate, log, progress, loadLegacyMap, loadRefs } from './lib/common';
+import { runScript, q, str, lisbonDate, log, progress, loadLegacyMap, loadPatientMap, loadRefs, dk, lk, IS_BURACA } from './lib/common';
 import { uploadBuffer, extOf, withRetry, errMsg, ROOT_FOLDER } from './lib/cloud';
 
 type Meta = { FileName: string; FileSize: number; FileType: string; DatePost: string; OperatorPost: number; md5: string };
@@ -28,12 +28,12 @@ type Blob = Meta & { Document: Buffer | null };
 type Link = { Espec: number; Pac: number; ItemNumber: number; FileName: string; SharePac: string; SharePacName: string | null; SharePacObs: string | null };
 
 const ITEM_LABEL: Record<number, string> = { 1: 'Ficha anterior à informatização (Dentoral)', 2: 'Ficha antiga (Dentoral)', 3: 'Ficha de paciente (Dentoral)', 4: 'Consentimento RGPD (Dentoral)' };
-const AMBIGUOUS_CSV = 'C:\\cdc\\inventario\\documentos-ambiguos.csv';
+const AMBIGUOUS_CSV = IS_BURACA ? 'C:\\cdc\\inventario\\documentos-ambiguos-buraca.csv' : 'C:\\cdc\\inventario\\documentos-ambiguos.csv';
 
 void runScript('09-documents', async args => {
-  const { Document, Patient } = await import('@/models');
+  const { Document } = await import('@/models');
   const refs = await loadRefs();
-  const patientMap = await loadLegacyMap(Patient);
+  const patientMap = await loadPatientMap();
   const t0 = Date.now();
 
   // limpeza da 1.ª tentativa (chave antiga documents:<FileName>, sem paciente/índice)
@@ -58,9 +58,9 @@ void runScript('09-documents', async args => {
 
   async function migrateOne(blobRow: Blob, link: Link, k: number, flags: Record<string, unknown>): Promise<void> {
     const pac = Number(link.Pac);
-    const legacyId = `documents:${blobRow.FileName}:${pac}:${k}`;
+    const legacyId = lk(`documents:${blobRow.FileName}:${pac}:${k}`);
     if (have.has(legacyId)) { stats.jaExistiam++; return; }
-    const patientId = patientMap.get(`dentoral:${pac}`);
+    const patientId = patientMap.get(dk(pac));
     if (!patientId) { stats.semPaciente++; return; }
     if (args.dryRun) return;
     const ext = extOf(blobRow.FileName, blobRow.FileType);
@@ -68,7 +68,7 @@ void runScript('09-documents', async args => {
     const publicId = `${ROOT_FOLDER()}/pacientes/${docId.toHexString()}`;
     const item = Number(link.ItemNumber);
     const category = item === 4 ? 'consent' : 'other';
-    const title = ITEM_LABEL[item] ?? str(blobRow.FileName, 160) ?? 'Documento Dentoral';
+    const title = (ITEM_LABEL[item] ?? str(blobRow.FileName, 160) ?? 'Documento Dentoral').replace('(Dentoral)', IS_BURACA ? '(Dentoral Buraca)' : '(Dentoral)');
     const note = [link.SharePacName ? `Partilhado: ${str(link.SharePacName, 60)}` : null, str(link.SharePacObs, 200)].filter(Boolean).join(' · ').slice(0, 300) || null;
     try {
       const up = await withRetry(() => uploadBuffer(blobRow.Document!, publicId, ext));
@@ -101,7 +101,7 @@ void runScript('09-documents', async args => {
     if (!ls.length) { stats.semLigacao++; continue; }
     const distinctMd5 = new Set(ms.map(m => m.md5));
     // salta cedo se tudo deste grupo já existe
-    const pendingKeys = ls.map((l, k) => `documents:${name}:${Number(l.Pac)}:${k}`).filter(key => !have.has(key));
+    const pendingKeys = ls.map((l, k) => lk(`documents:${name}:${Number(l.Pac)}:${k}`)).filter(key => !have.has(key));
     if (!pendingKeys.length) { stats.jaExistiam += ls.length; progress('grupos', stats.grupos, names.length, t0); continue; }
 
     if (args.dryRun) {
@@ -109,7 +109,7 @@ void runScript('09-documents', async args => {
       if (distinctMd5.size === 1) { if (ls.length > 1) stats.partilhados += ls.length; }
       else if (ms.length === ls.length) stats.porOrdem += ms.length;
       else { stats.ambiguos += ms.length; ambiguous.push(`${name};${ms.length};${ls.length};${[...new Set(ls.map(l => l.Pac))].join(' ')};${ms.map(m => m.FileSize).join(' ')}`); }
-      for (const l of ls) if (!patientMap.has(`dentoral:${Number(l.Pac)}`)) stats.semPaciente++;
+      for (const l of ls) if (!patientMap.has(dk(l.Pac))) stats.semPaciente++;
       progress('grupos', stats.grupos, names.length, t0);
       continue;
     }

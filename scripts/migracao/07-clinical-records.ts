@@ -16,17 +16,19 @@
 
 import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
-import { runScript, q, str, tooth, lisbonDate, yn, log, progress, loadLegacyMap, loadRefs } from './lib/common';
+import { runScript, q, str, tooth, lisbonDate, yn, log, progress, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, IS_BURACA } from './lib/common';
 import { columns, tableExists, pick, selectAll, describeMapping } from './lib/dyn';
 
 type ObsGer = { Pac: number; Tipo: number; Dia: string; Dente: string; AuxAutoTrt: number; Vista: string; Obs: string | null; Operador: number; Aux: number };
 
 void runScript('07-clinical-records', async args => {
-  const { ClinicalRecord, Patient, Doctor } = await import('@/models');
+  const { ClinicalRecord } = await import('@/models');
   const refs = await loadRefs();
-  const patientMap = await loadLegacyMap(Patient);
-  const doctorMap = await loadLegacyMap(Doctor);
-  const docFor = (op: unknown) => (Number(op) ? doctorMap.get(`dentoral:${Number(op)}`) : null) ?? refs.placeholderDoctorId;
+  const patientMap = await loadPatientMap();
+  const doctorMap = await loadDoctorMap();
+  const docFor = (op: unknown) => (Number(op) ? doctorMap.get(dk(op)) : null) ?? refs.placeholderDoctorId;
+  // Buraca: as notas levam a clínica à frente (a ficha pode ser partilhada com o Colombo)
+  const tag = IS_BURACA ? '[Buraca] ' : '';
   const t0 = Date.now();
 
   // ---------------------------------------------------------------------------
@@ -69,12 +71,12 @@ void runScript('07-clinical-records', async args => {
   function addNote(pac: number, legacyId: string, text: string | null, dia: unknown, operador: unknown, extra: Record<string, unknown>) {
 
     if (!text) return;
-    const patientId = patientMap.get(`dentoral:${pac}`);
+    const patientId = patientMap.get(dk(pac));
     const recId = patientId && recByPatient.get(String(patientId));
     if (!recId) { skippedNoPatient++; return; }
     if (haveNote.has(legacyId)) return;
     haveNote.add(legacyId);
-    pending.push({ recId, note: { _id: new Types.ObjectId(), legacyId, doctorId: docFor(operador), appointmentId: null, text: text.slice(0, 5000), amendsNoteId: null, createdAt: lisbonDate(dia) ?? new Date('2010-01-01T00:00:00Z'), ...extra } });
+    pending.push({ recId, note: { _id: new Types.ObjectId(), legacyId, doctorId: docFor(operador), appointmentId: null, text: (tag + text).slice(0, 5000), amendsNoteId: null, createdAt: lisbonDate(dia) ?? new Date('2010-01-01T00:00:00Z'), ...extra } });
   }
 
   // ---------------------------------------------------------------------------
@@ -97,14 +99,14 @@ void runScript('07-clinical-records', async args => {
       const prefix = [Number(r.Tipo) === 15 ? '[Alerta]' : null, d ? `[Dente ${d}]` : null].filter(Boolean).join(' ');
       const body = str(r.Obs) ?? '';
       const text = [prefix, body].filter(Boolean).join(' ');
-      addNote(Number(r.Pac), `obsger:${Number(r.Pac)}:${r.Dia}:${Number(r.Aux)}:${Number(r.Tipo)}:${h8(body)}`, text, r.Dia, r.Operador, {});
+      addNote(Number(r.Pac), lk(`obsger:${Number(r.Pac)}:${r.Dia}:${Number(r.Aux)}:${Number(r.Tipo)}:${h8(body)}`), text, r.Dia, r.Operador, {});
     }
     if (pending.length >= args.batch) await flush();
     progress('obsger', n, null, t0);
   }
   await flush();
   console.log();
-  log('obsger → notes', { lidas: n, adicionadas: [...haveNote].filter(k => k.startsWith('obsger:')).length, semPaciente: skippedNoPatient });
+  log('obsger → notes', { lidas: n, adicionadas: [...haveNote].filter(k => k.startsWith(lk('obsger:'))).length, semPaciente: skippedNoPatient });
 
   // ---------------------------------------------------------------------------
   // 3) obsdent (esquema desconhecido → mapeamento dinâmico)
@@ -126,7 +128,7 @@ void runScript('07-clinical-records', async args => {
         i++;
         const d = tooth(r[cDente ?? '']);
         const body = str(r[cObs]) ?? '';
-        const legacyId = `obsdent:${r[cPac]}:${cDia ? r[cDia] : ''}:${cKey ? r[cKey] : i}:${h8(body)}`;
+        const legacyId = lk(`obsdent:${r[cPac]}:${cDia ? r[cDia] : ''}:${cKey ? r[cKey] : i}:${h8(body)}`);
         const text = [d ? `[Dente ${d}]` : null, body].filter(Boolean).join(' ');
         addNote(Number(r[cPac]), legacyId, text, cDia ? r[cDia] : null, cOp ? r[cOp] : 0, {});
         if (pending.length >= args.batch) await flush();
@@ -160,7 +162,7 @@ void runScript('07-clinical-records', async args => {
       const ops: any[] = [];
       let withContent = 0;
       for (const [pac, answers] of byPac) {
-        const patientId = patientMap.get(`dentoral:${pac}`);
+        const patientId = patientMap.get(dk(pac));
         const recId = patientId && recByPatient.get(String(patientId));
         if (!recId) continue;
         const lines: string[] = [];
@@ -178,7 +180,7 @@ void runScript('07-clinical-records', async args => {
         }
         if (!lines.length) continue;
         withContent++;
-        const text = `Anamnese Dentoral (migrada; respostas positivas):\n${lines.join('\n')}`.slice(0, 3000);
+        const text = `Anamnese Dentoral${IS_BURACA ? ' da Buraca' : ''} (migrada; respostas positivas):\n${lines.join('\n')}`.slice(0, 3000);
         ops.push({ updateOne: { filter: { _id: recId, $or: [{ anamnesisNotes: null }, { anamnesisNotes: '' }] }, update: { $set: { anamnesisNotes: text, anamnesisUpdatedAt: latest, legacyData: { anamnese: raw } } } } });
       }
       if (!args.dryRun) for (let i = 0; i < ops.length; i += 500) await ClinicalRecord.bulkWrite(ops.slice(i, i + 500), { ordered: false, timestamps: false });

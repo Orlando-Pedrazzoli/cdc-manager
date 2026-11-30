@@ -22,17 +22,17 @@
 // Pagina por mês para não carregar 650 k linhas de uma vez.
 // =============================================================================
 
-import { runScript, q, str, yn, lisbonDate, log, progress, upsertByLegacyId, loadLegacyMap, loadRefs, type UpsertStats } from './lib/common';
+import { runScript, q, str, yn, lisbonDate, log, progress, upsertByLegacyId, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, type UpsertStats } from './lib/common';
 import { mergeSlots, mergeSlotsWith, joinNotes, inferSlots, type SlotItem } from './lib/slots';
 
 type AgendaRow = { Medico: number; Dia: string; Hora: string; Conf: string; Marcacao: string | null; Mecano: number; Entidade: number; Operador: number; DiaMarcacao: string; Obs: string | null; AuxSMS: string; PacOptions: string; PacComment: string | null; ObsRemote: string | null };
 type FaltaRow = { Medico: number; Mecano: number; Dia: string; Hora: string; FaltaCancela: string; Marcacao: string; Obs: string; Tipo: string };
 
 void runScript('04-appointments', async args => {
-  const { Appointment, Patient, Doctor } = await import('@/models');
+  const { Appointment } = await import('@/models');
   const refs = await loadRefs();
-  const patientMap = await loadLegacyMap(Patient);
-  const doctorMap = await loadLegacyMap(Doctor);
+  const patientMap = await loadPatientMap();
+  const doctorMap = await loadDoctorMap();
   log(`mapas: ${patientMap.size} pacientes, ${doctorMap.size} médicos`);
 
   const months = await q<{ ym: string; n: number }>(`
@@ -52,7 +52,7 @@ void runScript('04-appointments', async args => {
   const doctorFor = (code: unknown) => {
     const c = Number(code);
     if (!c) return null;
-    return doctorMap.get(`dentoral:${c}`) ?? refs.placeholderDoctorId;
+    return doctorMap.get(dk(c)) ?? refs.placeholderDoctorId;
   };
 
   for (const m of months) {
@@ -65,7 +65,7 @@ void runScript('04-appointments', async args => {
     for (const r of rows) {
       if (done >= args.limit) break;
       done++;
-      const patientId = patientMap.get(`dentoral:${Number(r.Mecano)}`);
+      const patientId = patientMap.get(dk(r.Mecano));
       if (!patientId) { noPatient++; continue; }
       const startAt = lisbonDate(r.Dia, r.Hora);
       if (!startAt) continue;
@@ -85,7 +85,7 @@ void runScript('04-appointments', async args => {
       const booked = lisbonDate(r.DiaMarcacao) ?? startAt;
       const note = joinNotes(mrg.members.flatMap(x => [str(x.ref.row.Obs, 200), str(x.ref.row.PacComment, 200), str(x.ref.row.ObsRemote, 200)]));
       docs.push({
-        legacyId: `agenda:${r.Medico}:${r.Dia}:${r.Hora}:${r.Mecano}`,
+        legacyId: lk(`agenda:${r.Medico}:${r.Dia}:${r.Hora}:${r.Mecano}`),
         clinicId: refs.clinicId,
         patientId,
         doctorId: doctorFor(r.Medico),
@@ -131,7 +131,7 @@ void runScript('04-appointments', async args => {
   for (const r of faltas) {
     if (fdone >= args.limit) break;
     fdone++;
-    const patientId = patientMap.get(`dentoral:${Number(r.Mecano)}`);
+    const patientId = patientMap.get(dk(r.Mecano));
     if (!patientId) { fNoPatient++; continue; }
     const startAt = lisbonDate(r.Dia, r.Hora);
     if (!startAt) continue;
@@ -150,7 +150,7 @@ void runScript('04-appointments', async args => {
       const endAt = new Date(mrg.members[mrg.members.length - 1].startMs + slotMin * 60000);
       const isNoShow = r.FaltaCancela === 'Falta';
       docs.push({
-        legacyId: `faltas:${r.Medico}:${r.Dia}:${r.Hora}:${r.Mecano}`,
+        legacyId: lk(`faltas:${r.Medico}:${r.Dia}:${r.Hora}:${r.Mecano}`),
         clinicId: refs.clinicId,
         patientId,
         doctorId: doctorFor(r.Medico),

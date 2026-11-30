@@ -33,10 +33,16 @@
 //
 // A cópia do Dentoral é de 03/11/2026 e a clínica continua a criar pastas:
 // voltar a correr (é idempotente) com a extração final, no dia da passagem.
+//
+// --origem buraca (30/11/2026): o Kodak e o iRYS da Buraca têm arquivos e
+// códigos PRÓPRIOS (o mesmo código pode ser outra pessoa no Colombo). Por
+// isso NÃO se toca em Patient.kodakFolder (que os botões usam no Colombo):
+// a pasta e o PRXLink da Buraca ficam em legacyData.buraca.kodakFolder /
+// legacyData.buraca.prxLink, à espera do lançador por clínica (02/12/2026).
 // =============================================================================
 
 import { readFileSync } from 'node:fs';
-import { runScript, q, log, loadLegacyMap } from './lib/common';
+import { runScript, q, log, loadLegacyMap, loadPatientMap, dk, IS_BURACA } from './lib/common';
 import { normalizeKodakFolder } from '../../src/lib/rx-launch';
 
 type Row = { pac: number; folder: string | null };
@@ -44,10 +50,13 @@ type Row = { pac: number; folder: string | null };
 void runScript('16-rx-kodak', async args => {
   const { Patient } = await import('@/models');
   const apply = args.flags['apply'] === true && !args.dryRun;
-  const clinica = Number(args.flags['clinica'] ?? 1);
+  // Buraca: base própria → todas as linhas (refclinica é o da base da Buraca)
+  const clinica = IS_BURACA && args.flags['clinica'] === undefined ? null : Number(args.flags['clinica'] ?? 1);
 
   // --- 1. Ler e limpar a rx_kodak ------------------------------------------
-  const rows = await q<Row>('SELECT pac, folder FROM rx_kodak WHERE refclinica = ? ORDER BY pac', [clinica]);
+  const rows = clinica === null
+    ? await q<Row>('SELECT pac, folder FROM rx_kodak ORDER BY pac')
+    : await q<Row>('SELECT pac, folder FROM rx_kodak WHERE refclinica = ? ORDER BY pac', [clinica]);
   const byPac = new Map<number, string>();
   const invalid: string[] = [];
   let repeatedPac = 0;
@@ -66,7 +75,7 @@ void runScript('16-rx-kodak', async args => {
   const sharedList = [...perFolder.entries()].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]);
   const sharedCodes = new Set(sharedList.map(([code]) => code));
   const includeShared = args.flags['partilhadas'] === true;
-  log(`rx_kodak (refclinica ${clinica}): ${rows.length} linhas → ${byPac.size} pacientes, ${perFolder.size} pastas distintas`, {
+  log(`rx_kodak (${clinica === null ? 'todas as linhas' : `refclinica ${clinica}`}): ${rows.length} linhas → ${byPac.size} pacientes, ${perFolder.size} pastas distintas`, {
     formatoInvalido: invalid.length,
     exemplosInvalidos: [...new Set(invalid)].slice(0, 8),
     pacientesComMaisDeUmaPasta: repeatedPac,
@@ -97,6 +106,10 @@ void runScript('16-rx-kodak', async args => {
   }
 
   // --- 3. Aplicar às fichas -------------------------------------------------
+  if (IS_BURACA) {
+    await applyBuraca(byPac, sharedCodes, includeShared, apply, args.update);
+    return;
+  }
   const legacy = await loadLegacyMap(Patient);
   const current = new Map<string, string | null>();
   const cursor = Patient.find({ legacyId: /^dentoral:/ }, { kodakFolder: 1 }).lean().cursor({ batchSize: 5000 });
@@ -143,3 +156,38 @@ void runScript('16-rx-kodak', async args => {
     diferentes: odd.map(r => `${r.PMecano}:${r.PRXLink}`),
   });
 });
+
+// -----------------------------------------------------------------------------
+// Buraca: pasta Kodak e PRXLink vão para legacyData.buraca (nunca kodakFolder)
+// -----------------------------------------------------------------------------
+async function applyBuraca(byPac: Map<number, string>, sharedCodes: Set<string>, includeShared: boolean, apply: boolean, update: boolean): Promise<void> {
+  const { Patient } = await import('@/models');
+  const map = await loadPatientMap();
+  const current = new Map<string, { kodak: string | null; prx: string | null }>();
+  for (const p of await Patient.find({ _id: { $in: [...map.values()] } }, { 'legacyData.buraca.kodakFolder': 1, 'legacyData.buraca.prxLink': 1 }).lean()) {
+    const b = (p as any).legacyData?.buraca ?? {};
+    current.set(String(p._id), { kodak: b.kodakFolder ?? null, prx: b.prxLink ?? null });
+  }
+  const prxRows = await q<{ PMecano: number; PRXLink: string }>("SELECT PMecano, PRXLink FROM paciente WHERE PRXLink IS NOT NULL AND PRXLink <> ''");
+  const prxByPac = new Map(prxRows.map(r => [Number(r.PMecano), String(r.PRXLink).trim()]));
+
+  const ops: any[] = [];
+  const st = { pastas: 0, prx: 0, jaIguais: 0, semFicha: 0, emPastaPartilhada: 0 };
+  const pacs = new Set<number>([...byPac.keys(), ...prxByPac.keys()]);
+  for (const pac of pacs) {
+    const id = map.get(dk(pac));
+    if (!id) { st.semFicha++; continue; }
+    const cur = current.get(String(id)) ?? { kodak: null, prx: null };
+    const set: Record<string, string> = {};
+    const code = byPac.get(pac);
+    if (code && sharedCodes.has(code) && !includeShared) st.emPastaPartilhada++;
+    else if (code && (cur.kodak === null || (update && cur.kodak !== code))) { set['legacyData.buraca.kodakFolder'] = code; st.pastas++; }
+    const prx = prxByPac.get(pac);
+    if (prx && (cur.prx === null || (update && cur.prx !== prx))) { set['legacyData.buraca.prxLink'] = prx; st.prx++; }
+    if (!Object.keys(set).length) { st.jaIguais++; continue; }
+    // filtro: legacyData.buraca tem de ser um objeto (fichas criadas/juntadas pelo 03 em modo Buraca)
+    ops.push({ updateOne: { filter: { _id: id, 'legacyData.buraca': { $type: 'object' } }, update: { $set: set } } });
+  }
+  log(apply ? 'Buraca — a gravar em legacyData.buraca' : 'Buraca — SIMULAÇÃO (nada foi gravado — usar --apply)', { ...st, operacoes: ops.length });
+  if (apply) for (let i = 0; i < ops.length; i += 1000) await Patient.collection.bulkWrite(ops.slice(i, i + 1000), { ordered: false });
+}

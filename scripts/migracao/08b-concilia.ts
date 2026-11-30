@@ -8,12 +8,13 @@
 // Correr depois do 08.
 // =============================================================================
 
-import { runScript, q, log, progress } from './lib/common';
+import { runScript, q, log, progress, originLegacyFilter } from './lib/common';
 
 void runScript('08b-concilia', async args => {
   const { LegacyInvoice } = await import('@/models');
   const byTypeNum = new Map<string, string>(); // `${tipo}-${num}` → legacyId
-  const cursor = LegacyInvoice.find({}, { docTypeCode: 1, number: 1, legacyId: 1 }).lean().cursor({ batchSize: 5000 });
+  // só as faturas desta origem: o Colombo e a Buraca têm numerações próprias (o mesmo tipo-n.º existe nas duas)
+  const cursor = LegacyInvoice.find(originLegacyFilter(), { docTypeCode: 1, number: 1, legacyId: 1 }).lean().cursor({ batchSize: 5000 });
   for await (const inv of cursor) byTypeNum.set(`${inv.docTypeCode}-${inv.number}`, String(inv.legacyId));
   log(`faturas indexadas: ${byTypeNum.size}`);
 

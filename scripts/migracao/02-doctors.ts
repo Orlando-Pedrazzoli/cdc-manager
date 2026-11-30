@@ -12,9 +12,17 @@
 //   ao sábado). Se afinal 1 = domingo, basta trocar WEEKDAY_BASE para 'sunday'.
 // Nenhum médico activo tem email no Dentoral → NÃO se criam Users; a clínica
 // convida cada um pelo fluxo de ativação do CDC.
+//
+// --origem buraca (30/11/2026): os médicos e funcionários da Buraca são, na
+// maioria, as mesmas pessoas do Colombo com outro código. Cada um é ligado
+// pelo NOME ao registo que já existe no CDC (legacyData.buraca.codigo) —
+// nada mais é alterado nesse registo (horários/escala ficam como estão). Só
+// quem não existe no CDC é criado (legacyId buraca:dentoral:<código>), e o
+// relatório lista quem foi ligado, criado ou ficou ambíguo.
 // =============================================================================
 
-import { runScript, q, str, yn, nif, phoneE164, email, lisbonDate, cents, log, upsertByLegacyId, type UpsertStats } from './lib/common';
+import { runScript, q, str, yn, nif, phoneE164, email, lisbonDate, cents, log, upsertByLegacyId, dk, IS_BURACA, CLINIC_SLUG, type UpsertStats } from './lib/common';
+import { normName, firstLast } from './lib/buraca';
 
 const WEEKDAY_BASE = 'sunday' as 'monday' | 'sunday'; // validado 6 nov 2026 (agdconf da Dra. Jerusa: 1 = domingo)
 
@@ -33,8 +41,8 @@ function hhmm(t: string): string | null {
 
 void runScript('02-doctors', async args => {
   const { Doctor, Employee, Clinic } = await import('@/models');
-  const clinic = await Clinic.findOne({ slug: 'colombo' }).lean();
-  if (!clinic) throw new Error("Clínica 'colombo' em falta");
+  const clinic = await Clinic.findOne({ slug: CLINIC_SLUG }).lean();
+  if (!clinic) throw new Error(`Clínica '${CLINIC_SLUG}' em falta`);
 
   const medicos = await q<Medico>(`
     SELECT m.Codigo, m.Activo, m.Nome, m.TipoAcesso, m.Espec, m.CalcPerc, m.ValPerc, m.ValTrat, m.Cedula,
@@ -105,7 +113,7 @@ void runScript('02-doctors', async args => {
         : [];
       const pct = m.CalcPerc && yn(m.CalcPerc) && m.ValPerc ? Number(m.ValPerc) : null;
       doctors.push({
-        legacyId: `dentoral:${code}`,
+        legacyId: dk(code),
         name,
         licenseNumber: str(m.Cedula, 40),
         specialties: ['dentisteria'], // o Dentoral só tem 1 especialidade ("MEDICINA DENTÁRIA")
@@ -122,7 +130,7 @@ void runScript('02-doctors', async args => {
       });
     } else {
       employees.push({
-        legacyId: `dentoral:${code}`,
+        legacyId: dk(code),
         name,
         category: str(m.NomeTipo, 80) ?? `Operador (tipo ${m.TipoAcesso})`,
         contractType: 'outro',
@@ -144,7 +152,7 @@ void runScript('02-doctors', async args => {
         raises: [],
         categoryChanges: [],
         warnings: [],
-        notes: `Importado do Dentoral (código ${code}).`,
+        notes: `Importado do Dentoral${IS_BURACA ? ' da Buraca' : ''} (código ${code}).`,
         active,
         createdByUserId: null,
         legacyData,
@@ -154,6 +162,11 @@ void runScript('02-doctors', async args => {
   }
 
   log(`medicos: ${medicos.length} → ${doctors.length} Doctor, ${employees.length} Employee`);
+  if (IS_BURACA) {
+    await linkBuraca(Doctor, doctors, 'médico', args);
+    await linkBuraca(Employee, employees, 'funcionário', args, clinic._id);
+    return;
+  }
   const sd: UpsertStats = { inserted: 0, updated: 0, skipped: 0 };
   const se: UpsertStats = { inserted: 0, updated: 0, skipped: 0 };
   await upsertByLegacyId(Doctor, doctors, args, sd);
@@ -164,3 +177,53 @@ void runScript('02-doctors', async args => {
   // a tabela 'comissao' do Dentoral tem 4 linhas; configurar à mão no CDC.
   void cents;
 });
+
+// -----------------------------------------------------------------------------
+// Buraca: liga pelo nome aos registos que já existem; cria só os que faltam
+// -----------------------------------------------------------------------------
+async function linkBuraca(model: any, list: Record<string, any>[], label: string, args: { dryRun: boolean; update: boolean }, clinicId?: unknown): Promise<void> {
+  const existing = await model.find(
+    { legacyId: { $not: /^(buraca:|dentoral:0$)/ } }, // inclui os sem legacyId (criados no CDC)
+    { name: 1, legacyId: 1, active: 1, 'legacyData.buraca': 1 },
+  ).lean();
+  const byFull = new Map<string, any[]>();
+  const byFirstLast = new Map<string, any[]>();
+  for (const e of existing) {
+    const n = normName(e.name);
+    if (!n) continue;
+    (byFull.get(n) ?? byFull.set(n, []).get(n)!).push(e);
+    const fl = firstLast(n);
+    if (fl.includes(' ')) (byFirstLast.get(fl) ?? byFirstLast.set(fl, []).get(fl)!).push(e);
+  }
+  const toCreate: Record<string, any>[] = [];
+  const ops: any[] = [];
+  let linked = 0, already = 0;
+  for (const d of list) {
+    const code = Number(d.legacyData.codigo);
+    const n = normName(d.name);
+    let hits = byFull.get(n) ?? [];
+    let how = 'nome completo';
+    if (!hits.length) { hits = byFirstLast.get(firstLast(n)) ?? []; how = '1.º + último nome'; }
+    if (hits.length === 1) {
+      const target = hits[0];
+      const cur = target.legacyData?.buraca?.codigo;
+      if (cur === code) { already++; continue; }
+      if (cur != null && !args.update) { log(`  ${label} "${d.name}" (Buraca ${code}) → "${target.name}" já ligado ao código ${cur} — mantido (usar --update para trocar)`); continue; }
+      log(`  ${label} "${d.name}" (Buraca ${code}) → "${target.name}" [${how}]`);
+      const buraca = { codigo: code, nome: d.name, ativo: d.active, legacyData: d.legacyData };
+      const set: Record<string, unknown>[] = [{ $set: { legacyData: { $mergeObjects: [{ $ifNull: ['$legacyData', {}] }, { buraca: { $literal: buraca } }] } } }];
+      ops.push({ updateOne: { filter: { _id: target._id }, update: set } });
+      if (clinicId) ops.push({ updateOne: { filter: { _id: target._id }, update: { $addToSet: { clinicIds: clinicId } } } });
+      linked++;
+      continue;
+    }
+    if (hits.length > 1) log(`  ${label} "${d.name}" (Buraca ${code}) → AMBÍGUO (${hits.map((h: any) => h.name).join(' | ')}) — criado à parte, inativo`);
+    else log(`  ${label} "${d.name}" (Buraca ${code}) → não existe no CDC — criado${d.active ? '' : ' (inativo no Dentoral)'}`);
+    toCreate.push(hits.length > 1 ? { ...d, active: false } : d);
+  }
+  // driver nativo: as atualizações por pipeline ($mergeObjects) não passam pelo cast do mongoose
+  if (!args.dryRun && ops.length) await model.collection.bulkWrite(ops, { ordered: false });
+  const st: UpsertStats = { inserted: 0, updated: 0, skipped: 0 };
+  await upsertByLegacyId(model, toCreate, args as any, st);
+  log(`${label}s da Buraca`, { ligados: linked, jaLigados: already, criados: st.inserted, criadosJaExistiam: st.skipped, dryRun: args.dryRun });
+}

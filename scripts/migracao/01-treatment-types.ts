@@ -14,7 +14,8 @@
 //     procedures/planos antigos tenham referência. A clínica activa se quiser.
 // =============================================================================
 
-import { runScript, q, cents, str, yn, log, upsertByLegacyId, type UpsertStats } from './lib/common';
+import { runScript, q, cents, str, yn, log, upsertByLegacyId, IS_BURACA, type UpsertStats } from './lib/common';
+import { normName } from './lib/buraca';
 
 /** tipot.DescTipoTT → SPECIALTIES (lib/domain) */
 const CATEGORY_TO_SPECIALTY: Record<string, string> = {
@@ -73,6 +74,8 @@ type Row = {
 
 void runScript('01-treatment-types', async args => {
   const { TreatmentType } = await import('@/models');
+  // Buraca: o catálogo do CDC é partilhado e já está afinado — só se criam os códigos em falta (inativos)
+  if (IS_BURACA && args.update) throw new Error('01-treatment-types: --update não é permitido com --origem buraca (reescreveria o catálogo do Colombo)');
 
   // 1. tabela canónica (12) + códigos de outras tabelas que foram usados
   // (MySQL 5.5 re-avalia subqueries IN(...) linha a linha → fazemos o filtro em JS)
@@ -99,7 +102,7 @@ void runScript('01-treatment-types', async args => {
   log(`tabelat: ${rows.length} linhas → ${byCode.size} códigos distintos`);
 
   // 2. catálogo CDC actual
-  const existing = await TreatmentType.find({ dentoralCode: { $type: 'string' } }, { dentoralCode: 1, category: 1, recallIntervalMonths: 1, slug: 1 }).lean();
+  const existing = await TreatmentType.find({ dentoralCode: { $type: 'string' } }, { dentoralCode: 1, name: 1, category: 1, recallIntervalMonths: 1, slug: 1 }).lean();
   const existingByCode = new Map(existing.map(e => [String(e.dentoralCode), e]));
   const existingSlugs = new Set((await TreatmentType.find({}, { slug: 1 }).lean()).map(e => e.slug));
   log(`CDC: ${existing.length} atos com dentoralCode`);
@@ -109,9 +112,14 @@ void runScript('01-treatment-types', async args => {
   const toCreate: Record<string, any>[] = [];
   const unmatchedSample: string[] = [];
 
+  const differentName: string[] = [];
   for (const [code, r] of byCode) {
     if (existingByCode.has(code)) {
       matched++;
+      // Buraca: o mesmo código com outro nome pode ser outro ato — listar para confirmar
+      const cdcName = (existingByCode.get(code) as { name?: string }).name;
+      const dentoralName = str(r.NomeT, 160) ?? str(r.Abrev, 160);
+      if (IS_BURACA && dentoralName && cdcName && normName(dentoralName) !== normName(cdcName)) differentName.push(`${code}: Buraca "${dentoralName}" × CDC "${cdcName}"`);
       continue;
     }
     const category = str(r.DescTipoTT, 60);
@@ -149,6 +157,7 @@ void runScript('01-treatment-types', async args => {
   }
 
   log(`match por dentoralCode: ${matched}; a criar (inactivos): ${toCreate.length}`);
+  if (IS_BURACA) log(`Buraca: códigos com nome diferente do catálogo CDC: ${differentName.length}`, { exemplos: differentName.slice(0, 40) });
   if (unmatchedSample.length) log('amostra dos não encontrados:', { codes: unmatchedSample });
 
   // keyField = dentoralCode (único/sparse no schema) — a função usa o nome

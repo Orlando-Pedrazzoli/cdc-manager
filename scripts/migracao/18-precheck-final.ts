@@ -16,9 +16,10 @@
 //   npx tsx --env-file=.env.local scripts/migracao/18-precheck-final.ts
 // =============================================================================
 
-import { runScript, q, log, loadLegacyMap } from './lib/common';
+import { runScript, q, log, loadLegacyMap, colomboOnly } from './lib/common';
 
 void runScript('18-precheck-final', async () => {
+  colomboOnly('18-precheck-final');
   const { Patient } = await import('@/models');
 
   const mysql = await q<{ PMecano: number; PNome: string | null }>(

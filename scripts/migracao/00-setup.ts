@@ -11,7 +11,7 @@
 // Idempotente: pode correr-se as vezes que for preciso.
 // =============================================================================
 
-import { runScript, q, log, SYSTEM_USER_EMAIL, PLACEHOLDER_DOCTOR_LEGACY, LEGACY_APPOINTMENT_TT_CODE, LEGACY_FREE_BUDGET_TT_CODE } from './lib/common';
+import { runScript, q, log, CLINIC_SLUG, SYSTEM_USER_EMAIL, PLACEHOLDER_DOCTOR_LEGACY, LEGACY_APPOINTMENT_TT_CODE, LEGACY_FREE_BUDGET_TT_CODE } from './lib/common';
 
 void runScript('00-setup', async args => {
   const { Clinic, User, Doctor, TreatmentType } = await import('@/models');
@@ -34,9 +34,9 @@ void runScript('00-setup', async args => {
   for (const c of counts) log(`  drdata.${c.t}`, { linhas: Number(c.n) });
 
   // --- Mongo ------------------------------------------------------------------
-  const clinic = await Clinic.findOne({ slug: 'colombo' });
-  if (!clinic) throw new Error("Clínica 'colombo' não existe no CDC — correr o seed da app primeiro");
-  log(`Clinic colombo: ${clinic._id}`);
+  const clinic = await Clinic.findOne({ slug: CLINIC_SLUG });
+  if (!clinic) throw new Error(`Clínica '${CLINIC_SLUG}' não existe no CDC — correr o seed da app primeiro`);
+  log(`Clinic ${CLINIC_SLUG}: ${clinic._id}`);
 
   if (args.dryRun) {
     log('dry-run: não cria referências');

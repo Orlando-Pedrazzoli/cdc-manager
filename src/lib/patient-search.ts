@@ -11,7 +11,7 @@
 // e data de nascimento.
 //
 // Caminhos do filtro (todos em $or — o termo bate em QUALQUER um):
-//   · nº de processo   — termo só dígitos, 1–6
+//   · nº de processo   — termo só dígitos, 1–6 (n e 500000+n — Buraca)
 //   · telemóvel        — ≥6 dígitos → contido no número guardado (E.164)
 //   · NIF              — exatamente 9 dígitos (igualdade)
 //   · nº de utente SNS — exatamente 9 dígitos (igualdade)
@@ -27,6 +27,7 @@
 // =============================================================================
 
 import { previewUrl } from '@/lib/storage';
+import { PROCESS_NUMBER_RESERVED_FROM } from '@/lib/domain';
 
 export interface PatientSearchHit {
   id: string;
@@ -95,7 +96,14 @@ export function patientSearchOr(rawTerm: string): Record<string, unknown>[] {
     or.push({ birthDate: birth });
   }
   if (/^\d{1,6}$/.test(term)) {
-    or.push({ processNumber: Number(term) });
+    const n = Number(term);
+    // Buraca (migração 30/11/2026): o n.º antigo 1234 é hoje o 501234 — a
+    // receção da Buraca continua a encontrá-lo pelo número que conhece
+    or.push(
+      n > 0 && n < PROCESS_NUMBER_RESERVED_FROM
+        ? { processNumber: { $in: [n, PROCESS_NUMBER_RESERVED_FROM + n] } }
+        : { processNumber: n },
+    );
   }
   if (!birth && digits.length >= 6) {
     or.push({ phone: { $regex: escapeRegex(digits) } });

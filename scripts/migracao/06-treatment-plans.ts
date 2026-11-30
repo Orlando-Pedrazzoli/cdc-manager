@@ -19,15 +19,15 @@
 
 import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
-import { runScript, q, str, cents, tooth, lisbonDate, yn, log, progress, upsertByLegacyId, loadLegacyMap, loadRefs, type UpsertStats } from './lib/common';
+import { runScript, q, str, cents, tooth, lisbonDate, yn, log, progress, upsertByLegacyId, loadLegacyMap, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, type UpsertStats } from './lib/common';
 
 type Row = { NumGeral: number; Titulo: string | null; NumOrc: number; Pac: number; Dia: string; Trat: string; Dente: string; Valor: string; Situacao: string; Aprovado: string; AuxAutoTrt: number; Fase: number; Clinico: number; Total: string; FaseDesc: string | null; SeqNum: number; prognostico: string | null; grau_dificuldade: string | null };
 
 void runScript('06-treatment-plans', async args => {
-  const { TreatmentPlan, Patient, Doctor, TreatmentType, Procedure } = await import('@/models');
+  const { TreatmentPlan, TreatmentType, Procedure } = await import('@/models');
   const refs = await loadRefs();
-  const patientMap = await loadLegacyMap(Patient);
-  const doctorMap = await loadLegacyMap(Doctor);
+  const patientMap = await loadPatientMap();
+  const doctorMap = await loadDoctorMap();
   const procMap = await loadLegacyMap(Procedure); // tratexec:<AuxAuto> → _id
   const ttById = new Map<string, { _id: any; name: string }>();
   for (const t of await TreatmentType.find({ dentoralCode: { $type: 'string' } }, { dentoralCode: 1, name: 1 }).lean()) ttById.set(String(t.dentoralCode), { _id: t._id, name: t.name });
@@ -56,13 +56,13 @@ void runScript('06-treatment-plans', async args => {
       if (plans >= args.limit) break;
       plans++;
       const [pac] = k.split(':').map(Number);
-      const patientId = patientMap.get(`dentoral:${pac}`);
+      const patientId = patientMap.get(dk(pac));
       if (!patientId) { noPatient++; continue; }
       // médico mais frequente
       const freq = new Map<number, number>();
       for (const r of items) freq.set(Number(r.Clinico), (freq.get(Number(r.Clinico)) ?? 0) + 1);
       const topClin = [...freq.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
-      const doctorId = (topClin ? doctorMap.get(`dentoral:${topClin}`) : null) ?? refs.placeholderDoctorId;
+      const doctorId = (topClin ? doctorMap.get(dk(topClin)) : null) ?? refs.placeholderDoctorId;
       const dates = items.map(r => lisbonDate(r.Dia)).filter((d): d is Date => !!d).sort((a, b) => a.getTime() - b.getTime());
       const first = dates[0] ?? new Date('2010-01-01T00:00:00Z');
       const last = dates[dates.length - 1] ?? first;
@@ -79,7 +79,7 @@ void runScript('06-treatment-plans', async args => {
       const planItems = items.map(r => {
         const code = str(r.Trat) ?? '';
         const tt = ttById.get(code) ?? { _id: refs.legacyAppointmentTypeId, name: `Ato Dentoral ${code}` };
-        const procId = Number(r.AuxAutoTrt) ? procMap.get(`tratexec:${Number(r.AuxAutoTrt)}`) ?? null : null;
+        const procId = Number(r.AuxAutoTrt) ? procMap.get(lk(`tratexec:${Number(r.AuxAutoTrt)}`)) ?? null : null;
         if (procId) procIds.push(procId);
         const v = cents(r.Valor);
         return {
@@ -99,7 +99,7 @@ void runScript('06-treatment-plans', async args => {
           procedureId: procId,
         };
       });
-      const legacyId = `planotrat:${k}`;
+      const legacyId = lk(`planotrat:${k}`);
       if (procIds.length) planLinks.push({ planLegacyId: legacyId, procedureIds: procIds });
       const title = str(items[0].Titulo, 160) ?? `Plano Dentoral nº ${Number(items[0].NumGeral)}`;
       const extra = [str(items[0].prognostico) ? `Prognóstico: ${str(items[0].prognostico)}` : null, str(items[0].grau_dificuldade) ? `Grau de dificuldade: ${str(items[0].grau_dificuldade)}` : null].filter(Boolean).join('\n');
@@ -153,14 +153,14 @@ void runScript('06-treatment-plans', async args => {
   const ostats: UpsertStats = { inserted: 0, updated: 0, skipped: 0 };
   const odocs: Record<string, any>[] = [];
   for (const r of orc) {
-    const patientId = patientMap.get(`dentoral:${Number(r.Pac)}`);
+    const patientId = patientMap.get(dk(r.Pac));
     if (!patientId) continue;
     const d = lisbonDate(r.Dia) ?? new Date('2010-01-01T00:00:00Z');
     const v = cents(r.Valor);
     const approved = yn(r.Aprovado);
     odocs.push({
       // NOrc não é único por paciente (versões do mesmo orçamento) → inclui data e hash do texto
-      legacyId: `orclivre:${Number(r.Pac)}:${Number(r.NOrc)}:${r.Dia}:${createHash('sha1').update(String(r.Texto ?? '') + '|' + String(r.Valor ?? '')).digest('hex').slice(0, 8)}`,
+      legacyId: lk(`orclivre:${Number(r.Pac)}:${Number(r.NOrc)}:${r.Dia}:${createHash('sha1').update(String(r.Texto ?? '') + '|' + String(r.Valor ?? '')).digest('hex').slice(0, 8)}`),
       clinicId: refs.clinicId,
       patientId,
       doctorId: refs.placeholderDoctorId,
