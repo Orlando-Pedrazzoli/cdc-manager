@@ -242,6 +242,19 @@ export async function createPatientAction(
       };
     }
   }
+  // Pedidos de 26/11 (03): o n.º de utente também é único por pessoa —
+  // criar uma segunda ficha com o mesmo número é travado, como no NIF.
+  if (data.snsNumber) {
+    const dupSns = await Patient.findOne({
+      snsNumber: data.snsNumber,
+      status: { $ne: 'anonymized' },
+    }).select('processNumber name');
+    if (dupSns) {
+      return {
+        error: `Já existe um paciente com este n.º de utente: ${dupSns.name} (paciente n.º ${processLabel(dupSns.processNumber)}).`,
+      };
+    }
+  }
   // Aviso fraco por telefone (famílias partilham número)
   let warning: string | undefined;
   if (data.phone) {
@@ -425,6 +438,20 @@ export async function updatePatientAction(
     if (dupNif) {
       return {
         error: `Já existe um paciente com este NIF: ${dupNif.name} (paciente n.º ${processLabel(dupNif.processNumber)}).`,
+      };
+    }
+  }
+
+  // Pedidos de 26/11 (03): n.º de utente alterado → re-verificar duplicado
+  if (data.snsNumber && data.snsNumber !== patient.snsNumber) {
+    const dupSns = await Patient.findOne({
+      snsNumber: data.snsNumber,
+      _id: { $ne: patient._id },
+      status: { $ne: 'anonymized' },
+    }).select('processNumber name');
+    if (dupSns) {
+      return {
+        error: `Já existe um paciente com este n.º de utente: ${dupSns.name} (paciente n.º ${processLabel(dupSns.processNumber)}).`,
       };
     }
   }
