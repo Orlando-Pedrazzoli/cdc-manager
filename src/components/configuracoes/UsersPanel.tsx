@@ -260,7 +260,7 @@ export function UsersPanel({
           <strong>Médicos:</strong> a conta do médico cria-se na ficha dele,
           porque fica ligada à agenda e aos pacientes desse médico. Abra{' '}
           <Link href='/admin/medicos' style={{ fontWeight: 700, color: '#2743A6' }}>
-            Médicos
+            Corpo clínico
           </Link>
           , escolha o profissional e, em “Conta de acesso do profissional”,
           use “Sem email (utilizador e senha)”.
