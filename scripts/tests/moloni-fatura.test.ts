@@ -19,6 +19,8 @@ import {
   documentSetFor,
   paymentMethodId,
   taxIdFor,
+  isMoloniEmissionReady,
+  moloniEmitsReceipts,
 } from '../../src/lib/moloni';
 
 import {
@@ -205,6 +207,40 @@ test('prazo de vencimento do cliente: o de 0 dias, senão o primeiro', () => {
   assert.equal(pickMaturityDateId([{ maturity_date_id: 4, days: 30 }, { maturity_date_id: 9, days: '0' }]), 9);
   assert.equal(pickMaturityDateId([{ maturity_date_id: 4, days: 30 }]), 4);
   assert.equal(pickMaturityDateId([]), null);
+});
+
+// --- 30/11: só fatura; pagamentos registados à mão no Moloni --------------------
+test('emissão só com MOLONI_EMISSION=on; recibos desligados por omissão', () => {
+  const keep = { ...process.env };
+  try {
+    Object.assign(process.env, {
+      MOLONI_CLIENT_ID: 'x', MOLONI_CLIENT_SECRET: 'x', MOLONI_USERNAME: 'x', MOLONI_PASSWORD: 'x',
+      MOLONI_COMPANY_ID: '5', MOLONI_DOCUMENT_SETS: '{"colombo":1}', MOLONI_CATEGORY_ID: '2', MOLONI_UNIT_ID: '3',
+    });
+    delete process.env.MOLONI_EMISSION;
+    delete process.env.MOLONI_RECEIPTS;
+    // todas as variáveis presentes, incluindo os meios de pagamento: continua desligada
+    process.env.MOLONI_PAYMENT_METHODS = '{"cash":1}';
+    assert.equal(isMoloniEmissionReady(), false);
+    assert.equal(moloniEmitsReceipts(), false);
+    // ligada: emite fatura, sem recibos — e sem precisar dos meios de pagamento
+    process.env.MOLONI_EMISSION = 'on';
+    delete process.env.MOLONI_PAYMENT_METHODS;
+    assert.equal(isMoloniEmissionReady(), true);
+    assert.equal(moloniEmitsReceipts(), false);
+    // recibos só com o interruptor próprio E os meios mapeados
+    process.env.MOLONI_RECEIPTS = 'on';
+    assert.equal(moloniEmitsReceipts(), false);
+    process.env.MOLONI_PAYMENT_METHODS = '{"cash":1}';
+    assert.equal(moloniEmitsReceipts(), true);
+    // qualquer outro valor não liga
+    process.env.MOLONI_EMISSION = '1';
+    assert.equal(isMoloniEmissionReady(), false);
+    assert.equal(moloniEmitsReceipts(), false);
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in keep)) delete process.env[k];
+    Object.assign(process.env, keep);
+  }
 });
 
 console.log(`\nmoloni-fatura: ${n} testes OK`);

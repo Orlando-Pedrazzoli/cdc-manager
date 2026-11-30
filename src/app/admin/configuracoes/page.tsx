@@ -286,6 +286,8 @@ export default async function ConfiguracoesPage({
               'MOLONI_DOCUMENT_SETS',
               'MOLONI_CATEGORY_ID',
               'MOLONI_UNIT_ID',
+              'MOLONI_EMISSION',
+              'MOLONI_RECEIPTS',
               'MOLONI_PAYMENT_METHODS',
               'MOLONI_EXEMPTION_REASON',
               'MOLONI_TAX_IDS',

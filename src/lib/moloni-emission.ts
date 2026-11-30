@@ -30,6 +30,7 @@ import Procedure from '@/models/Procedure';
 import TreatmentType from '@/models/TreatmentType';
 import {
   isMoloniEmissionReady,
+  moloniEmitsReceipts,
   ensureCustomer,
   insertInvoice,
   insertReceipt,
@@ -158,6 +159,8 @@ export async function emitInvoiceFor(
 }
 
 /**
+ * (Só com MOLONI_RECEIPTS=on — por omissão a clínica regista os pagamentos
+ * à mão no Moloni.)
  * Um RECIBO por pagamento registado que ainda não o tenha. Só depois de a
  * fatura existir no Moloni. Cada recibo é independente: um erro não impede
  * os outros (fica para a próxima tentativa). Nunca lança.
@@ -168,7 +171,9 @@ export async function emitPendingReceipts(
   const issued: string[] = [];
   const errors: string[] = [];
   try {
-    if (!isMoloniEmissionReady()) return { issued, errors };
+    // 30/11: os pagamentos são registados à mão no Moloni — sem
+    // MOLONI_RECEIPTS=on não sai recibo nenhum daqui.
+    if (!moloniEmitsReceipts()) return { issued, errors };
     await dbConnect();
     const inv = await Invoice.findById(invoiceId);
     if (!inv?.moloniDocumentId || inv.status === 'voided')
@@ -312,6 +317,6 @@ export async function tryEmitInvoice(invoiceId: string): Promise<void> {
 
 /** Depois de registar um pagamento: o recibo (se a fatura já está no Moloni) */
 export async function tryEmitReceipts(invoiceId: string): Promise<void> {
-  if (!isMoloniEmissionReady()) return;
+  if (!moloniEmitsReceipts()) return;
   await emitPendingReceipts(invoiceId);
 }

@@ -25,6 +25,7 @@ import User, { canOperateClinic } from '@/models/User';
 import {
   hasMoloniCredentials,
   isMoloniEmissionReady,
+  moloniEmitsReceipts,
   discover,
   documentPdfLink,
 } from '@/lib/moloni';
@@ -91,6 +92,11 @@ export async function emitInvoiceAction(
     if (invoice.moloniDocumentId) {
       if (!isMoloniEmissionReady())
         return { error: 'Moloni não está totalmente configurado.' };
+      if (!moloniEmitsReceipts())
+        return {
+          error:
+            'A fatura já está no Moloni. Os pagamentos são registados diretamente no Moloni, não a partir daqui.',
+        };
       const rc = await emitPendingReceipts(invoiceId);
       revalidatePath(`/admin/faturacao/${invoiceId}`);
       if (rc.errors.length) return { error: rc.errors[0] };
