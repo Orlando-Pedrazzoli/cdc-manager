@@ -23,6 +23,7 @@
 // =============================================================================
 
 import { runScript, q, str, yn, lisbonDate, log, progress, upsertByLegacyId, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, type UpsertStats } from './lib/common';
+import { safeCols } from './lib/dyn';
 import { mergeSlots, mergeSlotsWith, joinNotes, inferSlots, type SlotItem } from './lib/slots';
 
 type AgendaRow = { Medico: number; Dia: string; Hora: string; Conf: string; Marcacao: string | null; Mecano: number; Entidade: number; Operador: number; DiaMarcacao: string; Obs: string | null; AuxSMS: string; PacOptions: string; PacComment: string | null; ObsRemote: string | null };
@@ -55,10 +56,11 @@ void runScript('04-appointments', async args => {
     return doctorMap.get(dk(c)) ?? refs.placeholderDoctorId;
   };
 
+  const agendaCols = await safeCols('agenda', 'Medico, Dia, Hora, Conf, Marcacao, Mecano, Entidade, Operador, DiaMarcacao, Obs, AuxSMS, PacOptions, PacComment, ObsRemote');
   for (const m of months) {
     if (done >= args.limit) break;
     const rows = await q<AgendaRow>(`
-      SELECT Medico, Dia, Hora, Conf, Marcacao, Mecano, Entidade, Operador, DiaMarcacao, Obs, AuxSMS, PacOptions, PacComment, ObsRemote
+      SELECT ${agendaCols}
       FROM agenda WHERE Mecano > 0 AND DATE_FORMAT(Dia, '%Y-%m') = ? ORDER BY Dia, Hora`, [m.ym]);
     const docs: Record<string, any>[] = [];
     const items: SlotItem<{ row: AgendaRow; patientId: unknown }>[] = [];
@@ -123,7 +125,7 @@ void runScript('04-appointments', async args => {
   log('agenda → appointments', { ...stats, semPaciente: noPatient, linhasJuntas: mergedRows });
 
   // --- faltas / cancelamentos ----------------------------------------------
-  const faltas = await q<FaltaRow>(`SELECT Medico, Mecano, Dia, Hora, FaltaCancela, Marcacao, Obs, Tipo FROM faltas WHERE Mecano > 0 AND Dia >= ? ORDER BY Dia`, [args.since ?? '2000-01-01']);
+  const faltas = await q<FaltaRow>(`SELECT ${await safeCols('faltas', 'Medico, Mecano, Dia, Hora, FaltaCancela, Marcacao, Obs, Tipo')} FROM faltas WHERE Mecano > 0 AND Dia >= ? ORDER BY Dia`, [args.since ?? '2000-01-01']);
   log(`faltas: ${faltas.length} linhas`);
   const fstats: UpsertStats = { inserted: 0, updated: 0, skipped: 0 };
   let fdone = 0, fNoPatient = 0;

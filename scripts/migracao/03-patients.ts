@@ -25,6 +25,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { runScript, q, pageByKey, str, yn, nif, postalCode, phoneE164, email, lisbonDate, log, progress, upsertByLegacyId, loadDoctorMap, dk, IS_BURACA, BURACA_PROCESS_OFFSET, type UpsertStats } from './lib/common';
+import { safeCols } from './lib/dyn';
 import { decideMerge, normName, dayKey, csvLine, type MergeCandidate } from './lib/buraca';
 
 const REVIEW_DIR = 'C:\\cdc\\inventario';
@@ -54,12 +55,12 @@ void runScript('03-patients', async args => {
   const t0 = Date.now();
 
   const sql = `
-    SELECT PMecano, PNome, PProcesso, PDiaProces, PMorada, PLocalid, PCodPos, PNascim, PTlfEmpr, PTlfCasa,
+    SELECT ${await safeCols('paciente', `PMecano, PNome, PProcesso, PDiaProces, PMorada, PLocalid, PCodPos, PNascim, PTlfEmpr, PTlfCasa,
            PContrib, PBenefi, PTitular, PEntidade, PProfis, PMascul, PECivil, PFilhos, PPai, PMae,
            PApresent, PUltCons, PEmail, PCorresp, PMeses, PMedico, PMemoObs, PIndicadoPor, PTMovel,
            PTitulo, PNumBI, PDataBI, PPayWarning, PIsento, MotivoConsulta, PFalecido, PNacionalidade,
            PBloqueado, PAnonimo, pValidadeCC, RefClinica,
-           (PFoto IS NOT NULL AND LENGTH(PFoto) > 0) AS temFoto
+           (PFoto IS NOT NULL AND LENGTH(PFoto) > 0) AS temFoto`)}
     FROM paciente WHERE PMecano > ? ORDER BY PMecano LIMIT ?`;
 
   for await (const rows of pageByKey<Pac>(sql, r => Number(r.PMecano), args.batch)) {

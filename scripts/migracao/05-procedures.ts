@@ -17,6 +17,7 @@
 // =============================================================================
 
 import { runScript, q, pageByKey, str, cents, tooth, facesText, lisbonDate, log, progress, upsertByLegacyId, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, lkRe, type UpsertStats, ttCode } from './lib/common';
+import { safeCols } from './lib/dyn';
 
 // SitFac (validado 6 nov 2026 com contagens 2026): 0 por faturar · 1 faturado ·
 // 2 faturado parcial · 50 faturado (talão/consulta — a confirmar) · 99 anulado.
@@ -69,8 +70,8 @@ void runScript('05-procedures', async args => {
   const t0 = Date.now();
 
   const sql = `
-    SELECT AuxAuto, Pac, Dia, Trat, Time, Face, CdX, CdY, Especial, Entidade, Guia, Dente, SitFac, Clinico, CorMaterial,
-           ValuePac, ValueEnt, ValueChanged, PlanoGeral, PlanoPage, Especialidade, Posto, CodTratInt, Episodio, Quadrante
+    SELECT ${await safeCols('tratexec', `AuxAuto, Pac, Dia, Trat, Time, Face, CdX, CdY, Especial, Entidade, Guia, Dente, SitFac, Clinico, CorMaterial,
+           ValuePac, ValueEnt, ValueChanged, PlanoGeral, PlanoPage, Especialidade, Posto, CodTratInt, Episodio, Quadrante`)}
     FROM tratexec WHERE Inicial = 'Não' AND AuxAuto > ? ORDER BY AuxAuto LIMIT ?`;
 
   for await (const rows of pageByKey<Row>(sql, r => Number(r.AuxAuto), args.batch)) {

@@ -15,7 +15,7 @@
 // =============================================================================
 
 import { runScript, q, str, cents, nif, postalCode, tooth, facesText, lisbonDate, yn, log, progress, upsertByLegacyId, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, type UpsertStats, ttCode } from './lib/common';
-import { columns, tableExists, pick, selectAll, describeMapping } from './lib/dyn';
+import { columns, tableExists, pick, selectAll, describeMapping, safeCols } from './lib/dyn';
 
 type Head = Record<string, any>;
 type Line = Record<string, any>;
@@ -79,20 +79,22 @@ void runScript('08-legacy-invoices', async args => {
   let heads = 0, noPatient = 0, linesTotal = 0;
   const t0 = Date.now();
 
-  for (let i = 0; i < tercs.length; i += 300) {
-    if (heads >= args.limit) break;
-    const slice = tercs.slice(i, i + 300).map(t => Number(t.Terc));
-    const hs = await q<Head>(`
-      SELECT TipDoc, Terc, DocPri, Anulado, TipPag, TipoNovo, DocNovo, Dia, DCCaixa, MovCaixa, Valor, ValorPago, ValorRelacao, PrcDesc,
+  const headSel = await safeCols('ccorrentes', `TipDoc, Terc, DocPri, Anulado, TipPag, TipoNovo, DocNovo, Dia, DCCaixa, MovCaixa, Valor, ValorPago, ValorRelacao, PrcDesc,
              RelacionaTipo, RelacionaDoc, TipoOld, DocOld, Desconto100, EmissaoOperador, EmissaoHora, Isento, HashKey, HashKeyControl, Hora,
              CONVERT(AnulacaoMotivo USING latin1) AS AnulacaoMotivo, AnulacaoOperador, AnulacaoDia, TipoAnulaDoc,
              CONVERT(DescricaoPagamentoRecibo USING latin1) AS DescricaoPagamentoRecibo, RetencaoFonte, RetencaoImposto, CONVERT(ObsDoc USING latin1) AS ObsDoc,
              CONVERT(pac_nome USING latin1) AS pac_nome, CONVERT(pac_morada USING latin1) AS pac_morada, CONVERT(pac_localidade USING latin1) AS pac_localidade,
-             pac_codpostal, pac_nif, pac_benef, anula_tipo, anula_doc, ValorSemDesconto, IDSignDoc, DateSignDoc
+             pac_codpostal, pac_nif, pac_benef, anula_tipo, anula_doc, ValorSemDesconto, IDSignDoc, DateSignDoc`);
+  const lineSel = await safeCols('doclin', `TipDoc, Terc, NDoc, AuxAutoInc, Dente, CodTT, Faces, Dia, DiaTrt, Clinico, Entid, Guia, Anul, CONVERT(DescLin USING latin1) AS DescLin,
+             ValPac, ValEnt, Desconto, Quant, PercIva, Episodio`);
+  for (let i = 0; i < tercs.length; i += 300) {
+    if (heads >= args.limit) break;
+    const slice = tercs.slice(i, i + 300).map(t => Number(t.Terc));
+    const hs = await q<Head>(`
+      SELECT ${headSel}
       FROM ccorrentes WHERE Terc IN (?) ORDER BY Terc, Dia, TipDoc, DocPri`, [slice]);
     const ls = await q<Line>(`
-      SELECT TipDoc, Terc, NDoc, AuxAutoInc, Dente, CodTT, Faces, Dia, DiaTrt, Clinico, Entid, Guia, Anul, CONVERT(DescLin USING latin1) AS DescLin,
-             ValPac, ValEnt, Desconto, Quant, PercIva, Episodio
+      SELECT ${lineSel}
       FROM doclin WHERE Terc IN (?) ORDER BY Terc, TipDoc, NDoc, AuxAutoInc`, [slice]);
     const linesByHead = new Map<string, Line[]>();
     for (const l of ls) {

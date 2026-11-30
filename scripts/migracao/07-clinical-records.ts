@@ -17,7 +17,7 @@
 import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
 import { runScript, q, str, tooth, lisbonDate, yn, log, progress, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, IS_BURACA } from './lib/common';
-import { columns, tableExists, pick, selectAll, describeMapping } from './lib/dyn';
+import { columns, tableExists, pick, selectAll, describeMapping, safeCols } from './lib/dyn';
 
 type ObsGer = { Pac: number; Tipo: number; Dia: string; Dente: string; AuxAutoTrt: number; Vista: string; Obs: string | null; Operador: number; Aux: number };
 
@@ -87,12 +87,13 @@ void runScript('07-clinical-records', async args => {
   // Limpeza da 1.ª tentativa (chave antiga 'obsger:<Aux>'), idempotente:
   if (!args.dryRun) await ClinicalRecord.updateMany({ 'notes.legacyId': /^(obsger|obsdent):\d+$/ }, { $pull: { notes: { legacyId: /^(obsger|obsdent):\d+$/ } } }, { timestamps: false });
   const h8 = (t: string) => createHash('sha1').update(t).digest('hex').slice(0, 8);
+  const obsCols = await safeCols('obsger', 'Pac, Tipo, Dia, Dente, AuxAutoTrt, Vista, CONVERT(Obs USING latin1) AS Obs, Operador, Aux');
   const obsPacs = await q<{ Pac: number }>('SELECT Pac FROM obsger GROUP BY Pac ORDER BY Pac');
   let n = 0;
   for (let i = 0; i < obsPacs.length; i += 500) {
     if (n >= args.limit) break;
     const slice = obsPacs.slice(i, i + 500).map(p => Number(p.Pac));
-    const rows = await q<ObsGer>('SELECT Pac, Tipo, Dia, Dente, AuxAutoTrt, Vista, CONVERT(Obs USING latin1) AS Obs, Operador, Aux FROM obsger WHERE Pac IN (?) ORDER BY Pac, Dia, Aux', [slice]);
+    const rows = await q<ObsGer>(`SELECT ${obsCols} FROM obsger WHERE Pac IN (?) ORDER BY Pac, Dia, Aux`, [slice]);
     for (const r of rows) {
       n++;
       const d = tooth(r.Dente);

@@ -20,6 +20,7 @@
 import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
 import { runScript, q, str, cents, tooth, lisbonDate, yn, log, progress, upsertByLegacyId, loadLegacyMap, loadPatientMap, loadDoctorMap, loadRefs, dk, lk, type UpsertStats, ttCode } from './lib/common';
+import { safeCols } from './lib/dyn';
 
 type Row = { NumGeral: number; Titulo: string | null; NumOrc: number; Pac: number; Dia: string; Trat: string; Dente: string; Valor: string; Situacao: string; Aprovado: string; AuxAutoTrt: number; Fase: number; Clinico: number; Total: string; FaseDesc: string | null; SeqNum: number; prognostico: string | null; grau_dificuldade: string | null };
 
@@ -40,11 +41,12 @@ void runScript('06-treatment-plans', async args => {
   const t0 = Date.now();
   const planLinks: { planLegacyId: string; procedureIds: Types.ObjectId[] }[] = [];
 
+  const planCols = await safeCols('planotrat', 'NumGeral, Titulo, NumOrc, Pac, Dia, Trat, Dente, Valor, Situacao, Aprovado, AuxAutoTrt, Fase, Clinico, Total, FaseDesc, SeqNum, prognostico, grau_dificuldade');
   for (let i = 0; i < pacs.length; i += 500) {
     if (plans >= args.limit) break;
     const slice = pacs.slice(i, i + 500).map(p => Number(p.Pac));
     const rows = await q<Row>(`
-      SELECT NumGeral, Titulo, NumOrc, Pac, Dia, Trat, Dente, Valor, Situacao, Aprovado, AuxAutoTrt, Fase, Clinico, Total, FaseDesc, SeqNum, prognostico, grau_dificuldade
+      SELECT ${planCols}
       FROM planotrat WHERE Pac IN (?) ORDER BY Pac, NumGeral, SeqNum, Dia`, [slice]);
     const groups = new Map<string, Row[]>();
     for (const r of rows) {
@@ -149,7 +151,7 @@ void runScript('06-treatment-plans', async args => {
   // --- orclivre ---------------------------------------------------------------
   // limpeza da 1.ª tentativa (chave antiga orclivre:<Pac>:<NOrc>, que perdia versões)
   if (!args.dryRun) { const del = await TreatmentPlan.deleteMany({ legacyId: /^orclivre:\d+:\d+$/ }); if (del.deletedCount) log(`orclivre: removidos ${del.deletedCount} planos com chave antiga`); }
-  const orc = await q<any>('SELECT Pac, NOrc, Dia, Valor, Aprovado, CONVERT(Texto USING latin1) AS Texto, CONVERT(Obs USING latin1) AS Obs FROM orclivre ORDER BY Pac, NOrc');
+  const orc = await q<any>(`SELECT ${await safeCols('orclivre', 'Pac, NOrc, Dia, Valor, Aprovado, CONVERT(Texto USING latin1) AS Texto, CONVERT(Obs USING latin1) AS Obs')} FROM orclivre ORDER BY Pac, NOrc`);
   const ostats: UpsertStats = { inserted: 0, updated: 0, skipped: 0 };
   const odocs: Record<string, any>[] = [];
   for (const r of orc) {

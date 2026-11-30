@@ -47,3 +47,46 @@ export function selectAll(table: string, cols: ColInfo[]): string {
 export function describeMapping(table: string, mapping: Record<string, string | null | string[]>): void {
   log(`${table}: mapeamento de colunas`, mapping);
 }
+
+/**
+ * Lista de colunas tolerante (migração da Buraca, 30/11/2026): o Dentoral da
+ * Buraca é de outra versão e não tem algumas colunas do do Colombo (ex.:
+ * paciente.pValidadeCC). Recebe a lista do SELECT tal como no script e troca
+ * cada coluna que NÃO existe na tabela por `NULL AS <coluna>` (avisa uma vez).
+ * Itens aceites: `Col` · `CONVERT(Col USING latin1) AS Alias` · `(Col …) AS Alias`.
+ */
+const warned = new Set<string>();
+export async function safeCols(table: string, list: string): Promise<string> {
+  const have = new Set((await columns(table)).map(c => c.name.toLowerCase()));
+  const items: string[] = [];
+  let depth = 0, cur = '';
+  for (const ch of list) {
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (ch === ',' && depth === 0) { items.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) items.push(cur.trim());
+  const missing: string[] = [];
+  const out = items.map(item => {
+    const bare = item.match(/^`?([A-Za-z_][A-Za-z0-9_]*)`?$/);
+    if (bare) {
+      if (have.has(bare[1].toLowerCase())) return item;
+      missing.push(bare[1]);
+      return `NULL AS \`${bare[1]}\``;
+    }
+    const alias = item.match(/\sAS\s+`?([A-Za-z_][A-Za-z0-9_]*)`?\s*$/i)?.[1];
+    const col = item.match(/^\(?\s*(?:CONVERT\(\s*)?`?([A-Za-z_][A-Za-z0-9_]*)`?/i)?.[1];
+    if (alias && col && !/^CONVERT$/i.test(col) && !have.has(col.toLowerCase())) {
+      missing.push(col);
+      return `NULL AS \`${alias}\``;
+    }
+    return item;
+  });
+  const key = `${table}:${missing.join(',')}`;
+  if (missing.length && !warned.has(key)) {
+    warned.add(key);
+    log(`${table}: colunas que esta base não tem (ficam vazias): ${missing.join(', ')}`);
+  }
+  return out.join(', ');
+}
