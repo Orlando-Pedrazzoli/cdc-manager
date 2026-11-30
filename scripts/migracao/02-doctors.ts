@@ -206,6 +206,19 @@ async function linkBuraca(model: any, list: Record<string, any>[], label: string
     let hits = byFull.get(n) ?? [];
     let how = 'nome completo';
     if (!hits.length) { hits = byFirstLast.get(firstLast(n)) ?? []; how = '1.º + último nome'; }
+    if (!hits.length) {
+      // nome curto na Buraca ("DRª ANA PAULA"): todas as palavras aparecem no nome do CDC
+      const words = n.split(' ').filter(Boolean);
+      if (words.length >= 2) {
+        hits = existing.filter((e: any) => { const set = new Set(personName(e.name).split(' ')); return words.every(w => set.has(w)); });
+        how = 'todas as palavras do nome';
+      }
+    }
+    if (hits.length > 1) {
+      // o mesmo nome repetido no CDC: fica o único ATIVO, se houver só um
+      const active = hits.filter((h: any) => h.active);
+      if (active.length === 1) { hits = active; how += ' (o único ativo com este nome)'; }
+    }
     if (hits.length === 1) {
       const target = hits[0];
       const cur = target.legacyData?.buraca?.codigo;
@@ -221,7 +234,7 @@ async function linkBuraca(model: any, list: Record<string, any>[], label: string
     }
     if (hits.length > 1 && !clinicId) {
       // médico: precisa de registo para o histórico (consultas, atos) → criado à parte, inativo
-      log(`  ${label} "${d.name}" (Buraca ${code}) → AMBÍGUO (${hits.map((h: any) => h.name).join(' | ')}) — criado à parte, inativo`);
+      log(`  ${label} "${d.name}" (Buraca ${code}) → AMBÍGUO (${hits.map((h: any) => `${h.name}${h.active ? ' [ativo]' : ' [inativo]'}`).join(' | ')}) — criado à parte, inativo`);
       toCreate.push({ ...d, active: false });
       continue;
     }
