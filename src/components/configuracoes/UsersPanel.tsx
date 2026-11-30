@@ -13,6 +13,7 @@
 'use client';
 
 import toast from 'react-hot-toast';
+import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import {
   adminSetPasswordAction,
@@ -258,9 +259,9 @@ export function UsersPanel({
         >
           <strong>Médicos:</strong> a conta do médico cria-se na ficha dele,
           porque fica ligada à agenda e aos pacientes desse médico. Abra{' '}
-          <a href='/admin/medicos' style={{ fontWeight: 700, color: '#2743A6' }}>
+          <Link href='/admin/medicos' style={{ fontWeight: 700, color: '#2743A6' }}>
             Médicos
-          </a>
+          </Link>
           , escolha o profissional e, em “Conta de acesso do profissional”,
           use “Sem email (utilizador e senha)”.
         </p>
