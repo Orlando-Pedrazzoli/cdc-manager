@@ -243,6 +243,27 @@ export function UsersPanel({
           ativa; entregue a senha em mão. Se a esquecer, repõe-se aqui na
           lista, em “Repor senha”.
         </p>
+        {/* 30/11 (Victor): procurava aqui a conta sem email dos médicos */}
+        <p
+          style={{
+            margin: '0 0 14px',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            backgroundColor: '#F4F7FF',
+            border: '1px solid #C9D6F5',
+            fontSize: '13px',
+            color: '#1B2A6B',
+            lineHeight: 1.5,
+          }}
+        >
+          <strong>Médicos:</strong> a conta do médico cria-se na ficha dele,
+          porque fica ligada à agenda e aos pacientes desse médico. Abra{' '}
+          <a href='/admin/medicos' style={{ fontWeight: 700, color: '#2743A6' }}>
+            Médicos
+          </a>
+          , escolha o profissional e, em “Conta de acesso do profissional”,
+          use “Sem email (utilizador e senha)”.
+        </p>
         <form
           action={createAction}
           autoComplete='off'
