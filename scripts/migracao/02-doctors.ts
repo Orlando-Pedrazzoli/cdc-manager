@@ -22,7 +22,7 @@
 // =============================================================================
 
 import { runScript, q, str, yn, nif, phoneE164, email, lisbonDate, cents, log, upsertByLegacyId, dk, IS_BURACA, CLINIC_SLUG, type UpsertStats } from './lib/common';
-import { normName, firstLast } from './lib/buraca';
+import { personName, firstLast, hasDoctorTitle } from './lib/buraca';
 
 const WEEKDAY_BASE = 'sunday' as 'monday' | 'sunday'; // validado 6 nov 2026 (agdconf da Dra. Jerusa: 1 = domingo)
 
@@ -75,7 +75,9 @@ void runScript('02-doctors', async args => {
 
   for (const m of medicos) {
     const code = Number(m.Codigo);
-    const isDoctor = [5, 6].includes(Number(m.TipoAcesso)) || !!str(m.Cedula);
+    // Buraca: o Dentoral de lá tem médicas registadas sem perfil de médico nem
+    // cédula (ex.: "DRª LAYS …") — o título no nome também conta
+    const isDoctor = [5, 6].includes(Number(m.TipoAcesso)) || !!str(m.Cedula) || (IS_BURACA && hasDoctorTitle(m.Nome));
     const active = yn(m.Activo);
     const entrada = lisbonDate(m.DiaEntrada);
     const saida = lisbonDate(m.DiaSaida);
@@ -189,7 +191,7 @@ async function linkBuraca(model: any, list: Record<string, any>[], label: string
   const byFull = new Map<string, any[]>();
   const byFirstLast = new Map<string, any[]>();
   for (const e of existing) {
-    const n = normName(e.name);
+    const n = personName(e.name);
     if (!n) continue;
     (byFull.get(n) ?? byFull.set(n, []).get(n)!).push(e);
     const fl = firstLast(n);
@@ -200,7 +202,7 @@ async function linkBuraca(model: any, list: Record<string, any>[], label: string
   let linked = 0, already = 0;
   for (const d of list) {
     const code = Number(d.legacyData.codigo);
-    const n = normName(d.name);
+    const n = personName(d.name);
     let hits = byFull.get(n) ?? [];
     let how = 'nome completo';
     if (!hits.length) { hits = byFirstLast.get(firstLast(n)) ?? []; how = '1.º + último nome'; }
@@ -217,9 +219,19 @@ async function linkBuraca(model: any, list: Record<string, any>[], label: string
       linked++;
       continue;
     }
-    if (hits.length > 1) log(`  ${label} "${d.name}" (Buraca ${code}) → AMBÍGUO (${hits.map((h: any) => h.name).join(' | ')}) — criado à parte, inativo`);
-    else log(`  ${label} "${d.name}" (Buraca ${code}) → não existe no CDC — criado${d.active ? '' : ' (inativo no Dentoral)'}`);
-    toCreate.push(hits.length > 1 ? { ...d, active: false } : d);
+    if (hits.length > 1 && !clinicId) {
+      // médico: precisa de registo para o histórico (consultas, atos) → criado à parte, inativo
+      log(`  ${label} "${d.name}" (Buraca ${code}) → AMBÍGUO (${hits.map((h: any) => h.name).join(' | ')}) — criado à parte, inativo`);
+      toCreate.push({ ...d, active: false });
+      continue;
+    }
+    if (hits.length > 1) {
+      // funcionário: nada no histórico depende dele → não se cria um terceiro registo
+      log(`  ${label} "${d.name}" (Buraca ${code}) → AMBÍGUO (${hits.map((h: any) => h.name).join(' | ')}) — NÃO criado (já existe no CDC)`);
+      continue;
+    }
+    log(`  ${label} "${d.name}" (Buraca ${code}) → não existe no CDC — criado${d.active ? '' : ' (inativo no Dentoral)'}`);
+    toCreate.push(d);
   }
   // driver nativo: as atualizações por pipeline ($mergeObjects) não passam pelo cast do mongoose
   if (!args.dryRun && ops.length) await model.collection.bulkWrite(ops, { ordered: false });

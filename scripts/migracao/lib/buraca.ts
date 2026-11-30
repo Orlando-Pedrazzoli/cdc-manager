@@ -23,6 +23,22 @@ export function normName(name: unknown): string {
     .trim();
 }
 
+const TITLES = new Set(['DR', 'DRA', 'DRO', 'DOUTOR', 'DOUTORA', 'PROF', 'PROFA']);
+
+/** Nome de profissional sem o título, no início ou no fim ("DRª JERUSA X" / "VANESSA Y DRª" / "Dra. Ana") */
+export function personName(name: unknown): string {
+  const parts = normName(name).split(' ').filter(Boolean);
+  while (parts.length > 1 && TITLES.has(parts[0])) parts.shift();
+  while (parts.length > 1 && TITLES.has(parts[parts.length - 1])) parts.pop();
+  return parts.join(' ');
+}
+
+/** Tem título de médico (DR/DRA/DOUTOR…) no início ou no fim do nome */
+export function hasDoctorTitle(name: unknown): boolean {
+  const parts = normName(name).split(' ').filter(Boolean);
+  return parts.length > 1 && (TITLES.has(parts[0]) || TITLES.has(parts[parts.length - 1]));
+}
+
 /** Primeiro + último nome (ex.: "MARIA DA SILVA SANTOS" → "MARIA SANTOS") */
 export function firstLast(name: unknown): string {
   const parts = normName(name).split(' ').filter(Boolean);

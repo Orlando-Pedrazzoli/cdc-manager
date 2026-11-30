@@ -5,7 +5,7 @@
 // normalização de nomes (scripts/migracao/lib/buraca.ts).
 // -----------------------------------------------------------------------------
 import assert from 'node:assert/strict';
-import { normName, firstLast, namesMatch, sameDay, decideMerge, csvLine, type MergeCandidate } from '../migracao/lib/buraca';
+import { normName, firstLast, namesMatch, sameDay, decideMerge, csvLine, personName, hasDoctorTitle, type MergeCandidate } from '../migracao/lib/buraca';
 import { PROCESS_NUMBER_RESERVED_FROM } from '../../src/lib/domain';
 
 let n = 0;
@@ -48,6 +48,21 @@ test('sameDay: meia-noite de Lisboa (verão e inverno) = 00:00Z do mesmo dia', (
   assert.ok(sameDay(lisbonMidnight(1980, 1, 15), utcMidnight(1980, 1, 15)));
   assert.ok(!sameDay(utcMidnight(1980, 7, 15), utcMidnight(1980, 7, 16)));
   assert.ok(!sameDay(null, null));
+});
+
+test('personName: tira o título no início ou no fim (DRª, DRº, Dra., DR)', () => {
+  assert.equal(personName('DRª JERUSA LEVANDOSKI'), 'JERUSA LEVANDOSKI');
+  assert.equal(personName('Dra. Jerusa Levandoski'), 'JERUSA LEVANDOSKI');
+  assert.equal(personName('VANESSA GRANDINI DRª'), 'VANESSA GRANDINI');
+  assert.equal(personName('DRº JULIO SOUZA'), personName('Dr. JÚLIO SOUZA'));
+  assert.equal(personName('DR'), 'DR');
+});
+
+test('hasDoctorTitle', () => {
+  assert.ok(hasDoctorTitle('DRª LAYS NEGRISSOLI'));
+  assert.ok(hasDoctorTitle('HERON EBER STRADIOTO DRº'));
+  assert.ok(!hasDoctorTitle('CAROL PROBST'));
+  assert.ok(!hasDoctorTitle('ADRIANA'));
 });
 
 test('junta: NIF igual + nome igual', () => {
