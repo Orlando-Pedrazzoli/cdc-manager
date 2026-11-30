@@ -19,6 +19,10 @@
 'use client';
 
 import {
+  NewPatientPhoto,
+  uploadNewPatientPhoto,
+} from '@/components/pacientes/NewPatientPhoto';
+import {
   startTransition,
   useActionState,
   useEffect,
@@ -415,6 +419,9 @@ export function PatientForm({
   }, [postalCode]);
 
   // Modal do código manual (email do convite falhou)
+  // 30/11: fotografia escolhida na ficha nova — enviada depois de a ficha
+  // existir (precisa do id do paciente). Opcional.
+  const newPhotoRef = useRef<File | null>(null);
   const [manualCode, setManualCode] = useState<string | null>(null);
   const [pendingNavId, setPendingNavId] = useState<string | null>(null);
   // Efeitos do resultado (aviso, código manual, navegação) no próprio
@@ -427,6 +434,24 @@ export function PatientForm({
     if (!result || 'error' in result) return result; // erro mostrado inline
 
     if (result.warning) toast(result.warning, { icon: '⚠️', duration: 6000 });
+
+    // Ficha criada (ou pré-marcação completada): enviar agora a fotografia
+    // tirada no formulário. Se falhar, a ficha fica gravada na mesma e a
+    // receção é avisada.
+    const photoPatientId = result.patientId ?? patientId;
+    if (newPhotoRef.current && photoPatientId) {
+      const sent = await uploadNewPatientPhoto(
+        photoPatientId,
+        newPhotoRef.current,
+      );
+      newPhotoRef.current = null;
+      if (!sent) {
+        toast(
+          'A ficha foi gravada, mas a fotografia não ficou guardada. Abra a ficha e tire-a de novo.',
+          { icon: '⚠️', duration: 8000 },
+        );
+      }
+    }
 
     if (result.manualCode) {
       // Segurar a navegação até a receção copiar o código
@@ -490,6 +515,15 @@ export function PatientForm({
           style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
         >
           <h3 style={sectionTitle}>Identificação</h3>
+          {(mode === 'create' || completing) && (
+            <NewPatientPhoto
+              patientName={name}
+              disabled={pending}
+              onChange={file => {
+                newPhotoRef.current = file;
+              }}
+            />
+          )}
           <div style={grid2}>
             <RequiredBox done={name.trim().length >= 3}>
               <Input
