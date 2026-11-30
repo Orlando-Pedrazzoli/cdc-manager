@@ -97,7 +97,7 @@ const value = (p: { totalCents?: number | null; discountCents?: number | null })
 export default async function OrcamentosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ m?: string; dias?: string; semvalor?: string }>;
+  searchParams: Promise<{ m?: string; dias?: string; semvalor?: string; med?: string }>;
 }) {
   const session = await requireActiveSession(['admin', 'receptionist'] as const);
   if (!session?.user?.id) return null;
@@ -122,10 +122,14 @@ export default async function OrcamentosPage({
   // esconde-os por omissão (Victor, 25/11, G3: "Esconder"). ?semvalor=1 volta
   // a mostrá-los.
   const hideZero = sp.semvalor !== '1';
+  // Pedidos de 30/11 (10): filtrar as listas por médico (ajuda no recall e
+  // a ver quem entrega orçamentos). Vazio = todos.
+  const med = /^[a-f0-9]{24}$/i.test(sp.med ?? '') ? (sp.med as string) : '';
+  const byDoctor = med ? { doctorId: med } : {};
   const href = (o: { m?: string; dias?: number; hideZero?: boolean }) =>
     `/admin/orcamentos?m=${o.m ?? month}&dias=${o.dias ?? pendingDays}${
       (o.hideZero ?? hideZero) ? '' : '&semvalor=1'
-    }`;
+    }${med ? `&med=${med}` : ''}`;
 
   // Só orçamentos entregues nos últimos 12 meses entram nas listas de chamadas
   const recentFrom = new Date(nowMs - RECENT_DAYS * 86_400_000);
@@ -142,6 +146,7 @@ export default async function OrcamentosPage({
           .lean()
       : Promise.resolve([]),
     TreatmentPlan.find({
+      ...byDoctor,
       status: 'proposed',
       proposedAt: {
         $gte: recentFrom,
@@ -169,6 +174,7 @@ export default async function OrcamentosPage({
       .limit(LIST_LIMIT)
       .lean(),
     TreatmentPlan.find({
+      ...byDoctor,
       status: { $in: ['approved', 'in-progress'] },
       proposedAt: { $gte: recentFrom },
     })
@@ -314,6 +320,60 @@ export default async function OrcamentosPage({
           Um orçamento é um plano de tratamento apresentado ao paciente. Aqui vê-se
           quem está por responder e quem começou o tratamento e não voltou.
         </p>
+        <form
+          method='get'
+          action='/admin/orcamentos'
+          style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
+        >
+          <input type='hidden' name='m' value={month} />
+          <input type='hidden' name='dias' value={pendingDays} />
+          {!hideZero && <input type='hidden' name='semvalor' value='1' />}
+          <label htmlFor='orc-med' style={{ fontSize: '13px', fontWeight: 600, color: '#1C2233' }}>
+            Médico
+          </label>
+          <select
+            id='orc-med'
+            name='med'
+            defaultValue={med}
+            style={{
+              border: '1px solid #D8DEEF',
+              borderRadius: '8px',
+              padding: '7px 10px',
+              fontSize: '13px',
+              color: '#1C2233',
+              backgroundColor: '#FFFFFF',
+              minWidth: 220,
+            }}
+          >
+            <option value=''>Todos os médicos</option>
+            {doctors.map(d => (
+              <option key={String(d._id)} value={String(d._id)}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type='submit'
+            style={{
+              borderRadius: '8px',
+              border: 'none',
+              padding: '8px 14px',
+              fontSize: '13px',
+              fontWeight: 600,
+              color: '#FFFFFF',
+              backgroundColor: '#2743A6',
+              cursor: 'pointer',
+            }}
+          >
+            Filtrar
+          </button>
+          {med && (
+            <span style={{ fontSize: '12px', color: '#6A7186' }}>
+              As listas de pendentes e de tratamentos em curso mostram só{' '}
+              {doctorName.get(med) ?? 'este médico'}.
+            </span>
+          )}
+        </form>
       </div>
 
       <section style={card}>

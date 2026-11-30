@@ -33,6 +33,7 @@ import {
   normalizeUsername,
   passwordProblem,
   placeholderEmail,
+  isPlaceholderEmail,
 } from '@/lib/username';
 
 export type UsersActionState =
@@ -345,6 +346,13 @@ export async function createUsernameAccountAction(
   const name = String(formData.get('name') ?? '').trim();
   const username = normalizeUsername(String(formData.get('username') ?? ''));
   const password = String(formData.get('password') ?? '');
+  // Pedidos de 30/11 (01): o perfil escolhe-se também aqui, como no convite
+  // por e-mail. Sem escolha, fica Receção (o comportamento anterior).
+  const roleRaw = String(formData.get('role') ?? 'receptionist');
+  if (roleRaw !== 'receptionist' && roleRaw !== 'admin') {
+    return { error: 'Perfil inválido.' };
+  }
+  const role: 'receptionist' | 'admin' = roleRaw;
   if (name.length < 2 || name.length > 120) return { error: 'Indique o nome.' };
   if (!isValidUsername(username)) {
     return {
@@ -367,7 +375,7 @@ export async function createUsernameAccountAction(
     name,
     username,
     email: placeholderEmail(username),
-    role: 'receptionist',
+    role,
     status: 'active',
     passwordHash: await bcrypt.hash(password, 12),
   });
@@ -376,7 +384,7 @@ export async function createUsernameAccountAction(
     action: 'create',
     entityType: 'User',
     entityId: String(created._id),
-    summary: `Conta da receção criada com nome de utilizador: ${name} (${username})`,
+    summary: `Conta ${role === 'admin' ? 'da administração' : 'da receção'} criada com nome de utilizador: ${name} (${username})`,
   });
   revalidatePath('/admin/configuracoes');
   return {
@@ -407,10 +415,21 @@ export async function adminSetPasswordAction(
 
   await dbConnect();
   const user = await User.findById(parsed.data.userId).select(
-    'name role status username',
+    'name role status username email',
   );
-  if (!user || user.role !== 'receptionist') {
-    return { error: 'Só é possível repor a senha de contas da receção.' };
+  // Receção: sempre. Administração: só as contas SEM e-mail (pedidos de
+  // 30/11, ponto 01) — não têm como recuperar a senha sozinhas — e nunca a
+  // do próprio (muda-a em Configurações → Conta, com a senha atual).
+  const adminNoEmail =
+    !!user && user.role === 'admin' && isPlaceholderEmail(user.email);
+  if (!user || (user.role !== 'receptionist' && !adminNoEmail)) {
+    return {
+      error:
+        'Só é possível repor a senha de contas da receção e de contas da administração sem e-mail.',
+    };
+  }
+  if (String(user._id) === guard.adminId) {
+    return { error: 'A sua própria senha muda-se em Configurações → Conta.' };
   }
   if (user.status === 'disabled') {
     return { error: 'Conta desativada — reative-a primeiro.' };

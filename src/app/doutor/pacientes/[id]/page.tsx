@@ -106,6 +106,10 @@ const TABS = [
   { key: 'documentos', label: 'Documentos' },
   { key: 'laboratorios', label: 'Laboratórios' }, // E3 — pedidos a terceiros
   { key: 'odontograma', label: 'Odontograma' },
+  // Pedidos de 30/11 (04): "no acesso do médico não conseguimos encontrar um
+  // orçamento já feito ao paciente". A página dos planos já existia (data,
+  // estado, imprimir) mas só se chegava lá pelo odontograma.
+  { key: 'orcamentos', label: 'Orçamentos' },
 ] as const;
 
 export default async function DoctorPatientPage({
@@ -394,7 +398,9 @@ export default async function DoctorPatientPage({
           const href =
             t.key === 'odontograma'
               ? `/doutor/pacientes/${id}/odontograma`
-              : `/doutor/pacientes/${id}?tab=${t.key}`;
+              : t.key === 'orcamentos'
+                ? `/doutor/pacientes/${id}/plano`
+                : `/doutor/pacientes/${id}?tab=${t.key}`;
           return (
             <Link
               key={t.key}
