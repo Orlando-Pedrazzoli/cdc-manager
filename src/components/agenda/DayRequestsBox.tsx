@@ -270,18 +270,17 @@ export function DayRequestsBox({
                 )}
                 {patientResults.length > 0 && !patient && (
                   <div
+                    // Pedidos de 26/11 (01): a lista ficava cortada no fim do
+                    // painel (a caixa e a barra lateral cortam o que sai
+                    // delas). Passa a ocupar espaço na própria caixa, que
+                    // cresce com ela; com muitos resultados, rola por dentro.
                     style={{
-                      position: 'absolute',
-                      top: '100%',
-                      left: 0,
-                      right: 0,
-                      zIndex: 10,
                       marginTop: 4,
                       backgroundColor: '#FFFFFF',
                       border: '1px solid #D8DEEF',
                       borderRadius: '10px',
-                      boxShadow: '0 8px 24px rgba(27,42,107,0.12)',
-                      overflow: 'hidden',
+                      maxHeight: 360,
+                      overflowY: 'auto',
                     }}
                   >
                     {patientResults.map((r, i) => (
