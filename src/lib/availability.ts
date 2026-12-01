@@ -19,9 +19,11 @@
 //      inteiro dentro de um intervalo de trabalho
 //   5. − marcações bloqueantes DO MÉDICO em QUALQUER clínica (uma pessoa não
 //      está em Sete Rios e na Buraca ao mesmo tempo)
-//   6. − slots onde a CAPACIDADE da clínica está cheia (nº de marcações
-//      bloqueantes sobrepostas ≥ maxConcurrentAppointments; conta marcações
-//      de todos os médicos E as sem médico atribuído — também ocupam gabinete)
+//   6. − slots onde a CAPACIDADE da clínica está cheia (maior nº de marcações
+//      bloqueantes EM SIMULTÂNEO na janela ≥ maxConcurrentAppointments; conta
+//      marcações de todos os médicos E as sem médico atribuído — também ocupam
+//      gabinete). Consultas seguidas não se somam: ver peakConcurrent em
+//      lib/appointment-overlap.ts.
 //
 // Duas superfícies:
 //   computeFreeSlots(...)  → leitura em lote (UI de marcação, N dias)
@@ -38,6 +40,7 @@ import Doctor, {
   type DoctorDoc,
 } from '@/models/Doctor';
 import TreatmentType from '@/models/TreatmentType';
+import { peakConcurrent } from '@/lib/appointment-overlap';
 
 export const SLOT_GRID_MIN = 15;
 const TZ = 'Europe/Lisbon';
@@ -339,6 +342,10 @@ export async function computeFreeSlots(
   ]);
 
   const cap = clinic.maxConcurrentAppointments;
+  const clinicIntervals = clinicAppts.map(a => ({
+    startMs: a.startAt.getTime(),
+    endMs: a.endAt.getTime(),
+  }));
   const now = Date.now();
   const minNoticeMs = params.onlineRules
     ? clinic.onlineMinNoticeHours * 3600_000
@@ -369,15 +376,9 @@ export async function computeFreeSlots(
       )
         continue;
 
-      // 6. Capacidade da clínica cheia neste intervalo?
-      let overlapping = 0;
-      for (const a of clinicAppts) {
-        if (a.startAt.getTime() < e && a.endAt.getTime() > s) {
-          overlapping++;
-          if (overlapping >= cap) break;
-        }
-      }
-      if (overlapping >= cap) continue;
+      // 6. Capacidade da clínica cheia neste intervalo? (marcações em
+      //    simultâneo, não o total das que tocam a janela)
+      if (peakConcurrent(clinicIntervals, s, e) >= cap) continue;
 
       out.push({ date: dateStr, start: minToHhmm(startMin), startAt, endAt });
     }
@@ -427,9 +428,21 @@ export async function isSlotAvailable(params: {
     .session(params.session ?? null);
   if (!clinic) return { ok: false, reason: 'clinic-full' };
 
-  const concurrent = await Appointment.countDocuments(
-    { ...overlap, clinicId: new mongoose.Types.ObjectId(params.clinicId) },
-    { session: params.session },
+  // Marcações em SIMULTÂNEO na janela (consultas seguidas não se somam)
+  const overlapping = await Appointment.find({
+    ...overlap,
+    clinicId: new mongoose.Types.ObjectId(params.clinicId),
+  })
+    .select('startAt endAt')
+    .session(params.session ?? null)
+    .lean();
+  const concurrent = peakConcurrent(
+    overlapping.map(a => ({
+      startMs: a.startAt.getTime(),
+      endMs: a.endAt.getTime(),
+    })),
+    params.startAt.getTime(),
+    params.endAt.getTime(),
   );
   if (concurrent >= clinic.maxConcurrentAppointments) {
     return { ok: false, reason: 'clinic-full' };

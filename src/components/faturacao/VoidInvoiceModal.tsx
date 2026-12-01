@@ -54,6 +54,14 @@ export function VoidInvoiceModal({
             ? `${isVoid ? 'Documento anulado' : 'Nota de crédito emitida'} — ${result.voidedProcedures} ato(s) anulado(s)${result.adjustments > 0 ? `, ${result.adjustments} estorno(s) de comissão` : ''}`
             : `${isVoid ? 'Documento anulado' : 'Nota de crédito emitida'} — atos devolvidos à cobrança`,
         );
+        // Revisão de 01/12/2026: a falha da nota de crédito no Moloni deixou
+        // de ser muda — o documento fica anulado aqui e por enviar lá
+        if (result.moloniError) {
+          toast.error(
+            `A nota de crédito NÃO saiu no Moloni: ${result.moloniError} — repita o envio nesta página ("Enviar ao Moloni").`,
+            { duration: 15000 },
+          );
+        }
         setOpen(false);
         router.refresh();
       }
