@@ -70,7 +70,7 @@ export function splitCheckoutPayments(input: {
   if (secondCents >= paidNowCents)
     return {
       error:
-        'O valor no segundo meio tem de ser menor do que o valor pago agora (o resto fica no primeiro meio).',
+        'O valor no segundo meio tem de ser menor do que o valor pago hoje (o resto fica no primeiro meio).',
     };
   return {
     parts: [

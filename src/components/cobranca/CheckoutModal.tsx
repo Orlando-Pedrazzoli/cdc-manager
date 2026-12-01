@@ -296,12 +296,12 @@ function CheckoutModalInner({
               )}
               <SummaryRow label='Total do documento' value={formatCents(totalCents)} strong />
               <SummaryRow
-                label='Pago agora'
+                label='Pago hoje'
                 value={paidLabel}
                 strong
               />
               {partialInfo && (
-                <SummaryRow label='Fica em dívida' value={formatCents(partialInfo.due)} warn />
+                <SummaryRow label='Fica em dívida (segunda vez)' value={formatCents(partialInfo.due)} warn />
               )}
             </div>
           )}
@@ -431,18 +431,20 @@ function CheckoutModalInner({
                   : 'Aplica-se ao conjunto dos atos selecionados'
               }
             />
-            {/* Fase 5C (P16): pagamento em 2x — vazio = paga tudo agora */}
+            {/* Fase 5C (P16): pagamento em 2x — vazio = paga tudo agora.
+                01/12 (Victor): nomes mais claros — a entrada escreve-se aqui;
+                o campo dos dois meios não é a "segunda vez" */}
             <Input
               name='paidNowEuros'
-              label='Pago agora (€)'
+              label='Valor pago hoje (€)'
               inputMode='decimal'
               value={paidNow}
               onChange={e => setPaidNow(e.target.value)}
               placeholder={(totalCents / 100).toFixed(2).replace('.', ',')}
               help={
                 partialInfo
-                  ? `Fica em dívida ${formatCents(partialInfo.due)} — regista-se depois na fatura`
-                  : 'Vazio = valor total. Menos que o total = pagamento parcial'
+                  ? `Entrada de hoje. Ficam ${formatCents(partialInfo.due)} em dívida — a segunda vez regista-se depois, na fatura`
+                  : 'Vazio = paga tudo hoje. Em duas vezes: escreva aqui a entrada'
               }
             />
             <span />
@@ -450,15 +452,15 @@ function CheckoutModalInner({
                 numerário e 30 € em multibanco */}
             <Select
               name='secondMethod'
-              label='Segundo meio de pagamento'
+              label='Hoje paga com dois meios?'
               value={secondMethod}
               onChange={e => {
                 setSecondMethod(e.target.value as PaymentMethod | '');
                 if (e.target.value === '') setSecondEuros('');
               }}
-              help='Só quando o paciente paga em dois meios'
+              help='Não é a segunda vez: só quando o valor de hoje se divide por dois meios (ex.: parte em numerário, parte em cartão)'
             >
-              <option value=''>— Não, paga tudo num meio —</option>
+              <option value=''>— Não, um só meio —</option>
               {PAYMENT_METHODS.filter(m => m !== method).map(m => (
                 <option key={m} value={m}>
                   {PAYMENT_METHOD_LABEL[m]}
