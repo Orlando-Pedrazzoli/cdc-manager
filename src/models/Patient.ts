@@ -222,6 +222,10 @@ const PatientSchema = new Schema(
       maxlength: 2000,
       default: null,
     },
+    // Pedido do Victor (30/11/2026): resultado "Não ligar mais" num recall —
+    // o paciente não quer ser contactado para recalls. Não se criam ciclos
+    // novos enquanto estiver true; reabrir esse recall volta a pôr false.
+    noRecallContact: { type: Boolean, default: false },
     // --- RGPD: consentimentos com data (null = não consentiu) ---------------
     consents: {
       dataProcessingAt: { type: Date, default: null }, // tratamento de dados

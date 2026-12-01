@@ -42,6 +42,7 @@ const OUTCOME_VARIANT: Record<RecallOutcome, Variant> = {
   'message-left': 'outline',
   'not-interested': 'ghost',
   'wrong-number': 'ghost',
+  'do-not-call': 'ghost',
 };
 
 function ActionBtn({

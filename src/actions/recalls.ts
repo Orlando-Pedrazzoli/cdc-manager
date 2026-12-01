@@ -30,6 +30,7 @@ import {
   type RecallUserAction,
 } from '@/lib/validations/recalls';
 import Recall from '@/models/Recall';
+import Patient from '@/models/Patient';
 import User, { canOperateClinic } from '@/models/User';
 
 export type RecallsActionState =
@@ -82,6 +83,13 @@ async function applyRecallAction(
       return { error: 'Ação não permitida no estado atual do recall.' };
     }
 
+    // Reabrir um recall fechado com "Não ligar mais" desfaz o pedido
+    if (action === 'reopen' && recall.lastOutcome === 'do-not-call') {
+      await Patient.updateOne(
+        { _id: recall.patientId },
+        { $set: { noRecallContact: false } },
+      );
+    }
     recall.set('status', RECALL_ACTION_TARGET[action]);
     if (action === 'contact') {
       recall.set('contactAttempts', (recall.contactAttempts ?? 0) + 1);
@@ -167,6 +175,23 @@ export async function registerRecallContactAction(
     recall.set('contactAttempts', (recall.contactAttempts ?? 0) + 1);
     recall.set('lastContactedAt', now);
     await recall.save();
+
+    // "Não ligar mais": vale para o paciente, não só para este ciclo —
+    // fecha os outros recalls em aberto e trava a criação de novos
+    if (outcome === 'do-not-call') {
+      await Patient.updateOne(
+        { _id: recall.patientId },
+        { $set: { noRecallContact: true } },
+      );
+      await Recall.updateMany(
+        {
+          patientId: recall.patientId,
+          _id: { $ne: recall._id },
+          status: { $in: ['scheduled', 'due', 'contacted'] },
+        },
+        { $set: { status: 'dismissed', lastOutcome: 'do-not-call' } },
+      );
+    }
 
     await logAudit({
       userId: session.user.id,

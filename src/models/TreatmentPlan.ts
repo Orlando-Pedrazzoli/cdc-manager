@@ -128,6 +128,17 @@ const TreatmentPlanSchema = new Schema(
       default: null,
     },
     declinedAt: { type: Date, default: null },
+    // Pedido do Victor (30/11/2026): a gestão deixa um orçamento INATIVO
+    // ("o paciente optou por outra opção, ou não quer realmente"). O plano
+    // passa a 'declined' e estes campos dizem que foi a gestão, quando e
+    // porquê — é o que distingue "Inativo" de "Recusado" e permite reativar.
+    inactivatedAt: { type: Date, default: null },
+    inactivatedByUserId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    inactiveReason: { type: String, trim: true, maxlength: 300, default: null },
     completedAt: { type: Date, default: null },
     notes: {
       type: String,

@@ -39,6 +39,8 @@ import {
   type BillableAct,
 } from '@/components/cobranca/CheckoutModal';
 import { patientNameWithProcess, processLabel } from '@/lib/domain';
+import { VoidEntryButton } from '@/components/clinico/VoidEntryButton';
+import { splitTodayCharges } from '@/lib/cobranca-filters';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Cobranças' };
@@ -209,25 +211,43 @@ export default async function CobrancaPage({
   }
   if (patientIdFilter) procFilter.patientId = { $in: patientIdFilter };
 
-  const [pendingProcs, todayInvoices, filterDoctors, filterLabs] =
+  const dayStart = lisbonToUtc(today, 0);
+  const dayEnd = lisbonToUtc(today, 24 * 60);
+  const [pendingProcs, paidTodayInvoices, voidedTodayInvoices, filterDoctors, filterLabs] =
     await Promise.all([
     Procedure.find(procFilter)
       .sort({ executedAt: 1 })
       .lean(),
     Invoice.find({
       clinicId: clinic._id,
-      paidAt: { $gte: lisbonToUtc(today, 0), $lt: lisbonToUtc(today, 24 * 60) },
+      paidAt: { $gte: dayStart, $lt: dayEnd },
     })
       .sort({ paidAt: -1 })
+      .lean(),
+    // Pedido do Victor (30/11): a fatura anulada sai das cobranças do dia e
+    // passa a aparecer à parte, como anulada hoje (seja de que dia for)
+    Invoice.find({
+      clinicId: clinic._id,
+      status: 'voided',
+      voidedAt: { $gte: dayStart, $lt: dayEnd },
+    })
+      .sort({ voidedAt: -1 })
       .lean(),
     Doctor.find({ active: true }).select('name').sort({ name: 1 }).lean(),
     Supplier.find({ isLab: true }).select('name').sort({ name: 1 }).lean(),
   ]);
 
+  const { charged: todayInvoices, voided: voidedToday } = splitTodayCharges(
+    paidTodayInvoices,
+    voidedTodayInvoices,
+  );
+  // Só a gestão anula lançamentos (a receção não corrige lançamentos clínicos)
+  const isAdmin = session.user.role === 'admin';
   const patientIds = [
     ...new Set([
       ...pendingProcs.map(p => String(p.patientId)),
       ...todayInvoices.map(i => String(i.patientId)),
+      ...voidedToday.map(i => String(i.patientId)),
     ]),
   ];
   const doctorIds = [...new Set(pendingProcs.map(p => String(p.doctorId)))];
@@ -635,15 +655,22 @@ export default async function CobrancaPage({
                         {a.executedAtLabel} · {a.doctorName}
                       </span>
                     </div>
-                    <span
-                      style={{
-                        fontWeight: 700,
-                        color: '#1B2A6B',
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {formatCents(a.priceCents)}
-                    </span>
+                    <div className='cdc-line-meta'>
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          color: '#1B2A6B',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {formatCents(a.priceCents)}
+                      </span>
+                      {/* Pedido do Victor (30/11): tirar o que foi lançado por
+                          engano e ainda não foi faturado — só a gestão */}
+                      {isAdmin && (
+                        <VoidEntryButton procedureId={a.id} label={a.name} />
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -776,6 +803,88 @@ export default async function CobrancaPage({
           })
         )}
       </div>
+
+      {/* Faturas anuladas hoje (pedido do Victor, 30/11) */}
+      {voidedToday.length > 0 && (
+        <div
+          style={{
+            backgroundColor: '#FFFFFF',
+            border: '1px solid #F1D5D2',
+            borderRadius: '14px',
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '13px 20px',
+              borderBottom: '1px solid #F1D5D2',
+            }}
+          >
+            <span style={{ fontSize: '14px', fontWeight: 700, color: '#B3261E' }}>
+              Cobranças anuladas hoje
+            </span>
+            <span style={{ fontSize: '14px', fontWeight: 700, color: '#B3261E' }}>
+              {formatCents(voidedToday.reduce((s, i) => s + i.totalCents, 0))}
+            </span>
+          </div>
+          {voidedToday.map(inv => {
+            const p = patientById.get(String(inv.patientId));
+            return (
+              <div
+                key={String(inv._id)}
+                className='cdc-line'
+                style={{
+                  padding: '10px 20px',
+                  borderBottom: '1px solid #F4F6FB',
+                  fontSize: '13px',
+                }}
+              >
+                <div className='cdc-line-main'>
+                  <span
+                    style={{ display: 'block', fontWeight: 600, color: '#1B2A6B' }}
+                  >
+                    {p?.name ?? '—'}
+                  </span>
+                  <span
+                    style={{ display: 'block', color: '#6A7186', fontSize: '12px' }}
+                  >
+                    Anulada {inv.voidedAt ? lisbonDateTime(inv.voidedAt) : '—'}
+                    {inv.paidAt ? ` · cobrada ${lisbonDateTime(inv.paidAt)}` : ''}
+                    {inv.voidReason ? ` · ${inv.voidReason}` : ''}
+                  </span>
+                </div>
+                <div className='cdc-line-meta'>
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      color: '#B3261E',
+                      textDecoration: 'line-through',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    {formatCents(inv.totalCents)}
+                  </span>
+                  <Link
+                    href={`/admin/faturacao/${String(inv._id)}`}
+                    style={{
+                      fontSize: '13px',
+                      fontWeight: 600,
+                      color: '#2743A6',
+                      textDecoration: 'none',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    Ver fatura
+                  </Link>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

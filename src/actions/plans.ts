@@ -35,6 +35,8 @@ import {
   executePlanItemSchema,
 } from '@/lib/validations/procedure';
 import { requireDoctorWithPatient } from '@/lib/rbac';
+import { getVerifiedSession } from '@/lib/get-verified-session';
+import { canInactivatePlan, canReactivatePlan } from '@/lib/budgets';
 import TreatmentPlan from '@/models/TreatmentPlan';
 import TreatmentType from '@/models/TreatmentType';
 import Procedure from '@/models/Procedure';
@@ -352,6 +354,96 @@ export async function declinePlanAction(
       summary: `Plano recusado: ${plan.title}`,
     });
 
+    revalidatePath(`/doutor/pacientes/${String(plan.patientId)}/plano`);
+    return { success: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// INATIVAR / REATIVAR (só a gestão) — pedido do Victor, 30/11/2026:
+// "Ter como deixar um orçamento inativo (às vezes o paciente optou por outra
+// opção, ou não quer realmente). Opção apenas para gestão."
+// O orçamento passa a 'declined' com a marca de que foi a gestão; os atos
+// 'planned' que a aprovação tinha criado são anulados (nunca apagados).
+// Reativar devolve-o a "Apresentado" — volta às listas de pendentes e, se
+// for para avançar, o médico aprova de novo.
+// -----------------------------------------------------------------------------
+export async function setPlanInactiveAction(
+  formData: FormData,
+): Promise<PlanActionState> {
+  try {
+    const parsed = planIdSchema.safeParse({ planId: formData.get('planId') });
+    if (!parsed.success) return { error: 'Orçamento inválido.' };
+    const reactivate = formData.get('reactivate') === '1';
+    const reason = String(formData.get('reason') ?? '').trim().slice(0, 300);
+    if (!reactivate && reason.length < 3) {
+      return { error: 'Indique o motivo.' };
+    }
+
+    const session = await getVerifiedSession(['admin']);
+    if (!session?.user?.id) return { error: 'Sem permissões.' };
+    await dbConnect();
+
+    const plan = await TreatmentPlan.findById(parsed.data.planId);
+    if (!plan) return { error: 'Orçamento não encontrado.' };
+
+    if (reactivate) {
+      if (!canReactivatePlan(plan)) {
+        return { error: 'Só se reativa um orçamento que a gestão inativou.' };
+      }
+      plan.set('status', 'proposed');
+      plan.set('declinedAt', null);
+      plan.set('inactivatedAt', null);
+      plan.set('inactivatedByUserId', null);
+      plan.set('inactiveReason', null);
+      plan.set('approvedAt', null);
+      plan.set('approvedVia', null);
+      await plan.save();
+    } else {
+      if (!canInactivatePlan(plan.status)) {
+        return {
+          error:
+            plan.status === 'in-progress' || plan.status === 'completed'
+              ? 'Este orçamento já tem tratamentos feitos — não pode ficar inativo.'
+              : 'Este orçamento não pode ficar inativo.',
+        };
+      }
+      const now = new Date();
+      // Aprovado: os atos planeados deixam de contar (ficam anulados)
+      await Procedure.updateMany(
+        { treatmentPlanId: plan._id, status: 'planned' },
+        {
+          $set: {
+            status: 'void',
+            voidedAt: now,
+            voidedByUserId: session.user.id,
+            voidReason: `Orçamento inativado pela gestão: ${reason}`,
+          },
+        },
+      );
+      plan.set('status', 'declined');
+      plan.set('declinedAt', now);
+      plan.set('inactivatedAt', now);
+      plan.set('inactivatedByUserId', session.user.id);
+      plan.set('inactiveReason', reason);
+      await plan.save();
+    }
+
+    await logAudit({
+      userId: session.user.id,
+      action: 'update',
+      entityType: 'TreatmentPlan',
+      entityId: String(plan._id),
+      patientId: String(plan.patientId),
+      clinicId: String(plan.clinicId),
+      summary: reactivate
+        ? `Orçamento reativado pela gestão: ${plan.title}`
+        : `Orçamento inativado pela gestão: ${plan.title} — ${reason}`,
+    });
+
+    revalidatePath('/admin/orcamentos');
     revalidatePath(`/doutor/pacientes/${String(plan.patientId)}/plano`);
     return { success: true };
   } catch (e) {

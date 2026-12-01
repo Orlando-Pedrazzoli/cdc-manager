@@ -69,11 +69,13 @@ export async function spawnRecallForProcedure(params: {
 
     // Nunca convidar falecidos nem fichas não-ativas (anonimizadas/inativas)
     const patient = await Patient.findById(params.patientId)
-      .select('deceasedAt status')
+      .select('deceasedAt status noRecallContact')
       .lean();
     if (!patient || patient.deceasedAt || patient.status !== 'active') {
       return { created: false };
     }
+    // Pediu para não ser contactado (resultado "Não ligar mais")
+    if (patient.noRecallContact) return { created: false };
 
     // O ato mais recente substitui ciclos abertos do mesmo paciente×ato
     await Recall.updateMany(
