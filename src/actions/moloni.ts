@@ -8,6 +8,9 @@
 //   ainda por emitir e os recibos dos pagamentos; se a fatura já lá estiver,
 //   emite só os recibos em falta (25/11: fatura + recibo, nunca FR)
 // · moloniPdfLinkAction — staff: link do PDF certificado
+// · retryCreditNoteAction — admin: volta a enviar ao Moloni uma nota de
+//   crédito (anulação, total ou parcial) que ficou registada aqui mas não
+//   saiu lá (revisão de 01/12/2026: o erro ficava gravado sem forma de repetir)
 //
 // SÓ actions com sessão validada vivem aqui. A lógica de emissão (fatura,
 // nota de crédito, emissão automática) está em src/lib/moloni-emission.ts —
@@ -29,7 +32,11 @@ import {
   discover,
   documentPdfLink,
 } from '@/lib/moloni';
-import { emitInvoiceFor, emitPendingReceipts } from '@/lib/moloni-emission';
+import {
+  emitCreditNoteFor,
+  emitInvoiceFor,
+  emitPendingReceipts,
+} from '@/lib/moloni-emission';
 
 const OID = /^[0-9a-fA-F]{24}$/;
 
@@ -151,6 +158,47 @@ export async function moloniPdfLinkAction(
     if (!inv.moloniDocumentId) return { error: 'Sem documento Moloni.' };
     const url = await documentPdfLink(inv.moloniDocumentId);
     return url ? { url } : { error: 'Moloni não devolveu o PDF.' };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'Erro Moloni.' };
+  }
+}
+
+export async function retryCreditNoteAction(
+  invoiceId: string,
+  creditNoteId: string,
+): Promise<{ error?: string; number?: string }> {
+  try {
+    const session = await auth();
+    if (!session?.user?.id || session.user.role !== 'admin')
+      return { error: 'Apenas a administração pode emitir notas de crédito.' };
+    if (!OID.test(invoiceId) || !OID.test(creditNoteId))
+      return { error: 'Documento inválido.' };
+    await dbConnect();
+    const admin = await User.findById(session.user.id)
+      .select('role status')
+      .lean();
+    if (!admin || admin.status !== 'active' || admin.role !== 'admin')
+      return { error: 'Conta inativa ou permissões alteradas.' };
+    if (!isMoloniEmissionReady())
+      return { error: 'Moloni não está totalmente configurado.' };
+
+    const before = await Invoice.findById(invoiceId)
+      .select('moloniDocumentId creditNotes._id creditNotes.moloniDocumentNumber')
+      .lean();
+    if (!before) return { error: 'Documento não encontrado.' };
+    if (!before.moloniDocumentId)
+      return { error: 'A fatura não está no Moloni — não há nota de crédito a enviar.' };
+    const entry = (before.creditNotes ?? []).find(
+      c => String(c._id) === creditNoteId,
+    );
+    if (!entry) return { error: 'Nota de crédito não encontrada.' };
+    // já lá está (outro posto repetiu entretanto) → nada a enviar
+    if (entry.moloniDocumentNumber) return { number: entry.moloniDocumentNumber };
+
+    const r = await emitCreditNoteFor(invoiceId, creditNoteId);
+    revalidatePath(`/admin/faturacao/${invoiceId}`);
+    if (r.error) return { error: r.error };
+    return { number: r.number ?? '' };
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Erro Moloni.' };
   }

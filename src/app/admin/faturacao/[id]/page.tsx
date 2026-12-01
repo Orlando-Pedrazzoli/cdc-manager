@@ -36,7 +36,10 @@ import {
   type CreditNoteKind,
 } from '@/lib/credit-notes';
 import { PaymentsPanel } from '@/components/faturacao/PaymentsPanel';
-import { MoloniButtons } from '@/components/faturacao/MoloniButtons';
+import {
+  MoloniButtons,
+  RetryCreditNoteButton,
+} from '@/components/faturacao/MoloniButtons';
 import { isMoloniEmissionReady, moloniEmitsReceipts } from '@/lib/moloni';
 import { processLabel } from '@/lib/domain';
 
@@ -474,8 +477,11 @@ export default async function InvoiceDetailPage({
             Notas de crédito ({formatCents(credited)})
           </h2>
           {creditNotes.map(c => (
-            <InfoRow
+            <div
               key={String(c._id)}
+              style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+            >
+            <InfoRow
               label={lisbonDateTime(c.createdAt as Date)}
               value={`${CREDIT_NOTE_KIND_LABEL[c.kind as CreditNoteKind]} · ${formatCents(c.totalCents)}${
                 c.kind === 'lines' && c.lineIndexes?.length
@@ -491,6 +497,20 @@ export default async function InvoiceDetailPage({
                     : ''
               }`}
             />
+            {/* Revisão de 01/12/2026: nota de crédito que não saiu no Moloni
+                — a gestão repete o envio aqui */}
+            {session.user.role === 'admin' &&
+              inv.moloniDocumentId != null &&
+              !c.moloniDocumentNumber &&
+              isMoloniEmissionReady() && (
+                <div>
+                  <RetryCreditNoteButton
+                    invoiceId={String(inv._id)}
+                    creditNoteId={String(c._id)}
+                  />
+                </div>
+              )}
+            </div>
           ))}
         </div>
       )}

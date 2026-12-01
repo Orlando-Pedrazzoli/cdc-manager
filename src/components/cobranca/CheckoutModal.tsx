@@ -42,14 +42,7 @@ export interface BillableAct {
   doctorName: string;
 }
 
-export function CheckoutModal({
-  clinicId,
-  patientId,
-  patientName,
-  patientNif,
-  acts,
-  buttonLabel = 'Cobrar',
-}: {
+interface CheckoutModalProps {
   clinicId: string;
   patientId: string;
   patientName: string;
@@ -57,7 +50,30 @@ export function CheckoutModal({
   acts: BillableAct[];
   /** Texto do botão que abre o checkout (ex.: "Faturar" na conta-corrente) */
   buttonLabel?: string;
-}) {
+}
+
+/**
+ * Revisão de 01/12/2026: o estado do modal (atos escolhidos, "Pago agora",
+ * desconto) nascia uma vez e ficava preso enquanto o paciente continuasse na
+ * fila. Depois de cobrar só alguns atos, a cobrança seguinte enviava os atos
+ * já cobrados e falhava com "Alguns atos já foram cobrados" até recarregar a
+ * página; um ato lançado entretanto pelo médico aparecia desmarcado. O modal
+ * recomeça sempre que a lista de atos por cobrar muda.
+ */
+export function CheckoutModal(props: CheckoutModalProps) {
+  return (
+    <CheckoutModalInner key={props.acts.map(a => a.id).join(',')} {...props} />
+  );
+}
+
+function CheckoutModalInner({
+  clinicId,
+  patientId,
+  patientName,
+  patientNif,
+  acts,
+  buttonLabel = 'Cobrar',
+}: CheckoutModalProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(
@@ -80,9 +96,26 @@ export function CheckoutModal({
       if (result && 'error' in result)
         toast.error(result.error, { duration: 7000 });
       if (result && 'success' in result) {
-        toast.success('Cobrança registada — documento fiscal aguarda Moloni', {
-          duration: 6000,
-        });
+        // Revisão de 01/12/2026: dizer o que aconteceu à fatura no Moloni
+        const moloni = result.moloni;
+        if (moloni?.status === 'emitted') {
+          toast.success(
+            moloni.number
+              ? `Cobrança registada — fatura ${moloni.number} emitida no Moloni`
+              : 'Cobrança registada — fatura emitida no Moloni',
+            { duration: 6000 },
+          );
+        } else if (moloni?.status === 'failed') {
+          toast.success('Cobrança registada.', { duration: 6000 });
+          toast.error(
+            `A fatura NÃO saiu no Moloni: ${moloni.error} — emita-a em Faturação ("Emitir no Moloni").`,
+            { duration: 15000 },
+          );
+        } else {
+          toast.success('Cobrança registada — documento fiscal aguarda Moloni', {
+            duration: 6000,
+          });
+        }
         setOpen(false);
         setReview(false);
         // 28/11: se o paciente ficar na fila (cobrança de só alguns atos), a

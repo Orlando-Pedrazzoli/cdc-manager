@@ -17,6 +17,7 @@
 // · emitCreditNoteFor   — nota de crédito (total ou parcial) já registada em
 //   invoice.creditNotes, associada à fatura Moloni
 // · tryEmitInvoice / tryEmitReceipts — emissão automática, best-effort
+//   (tryEmitInvoice devolve o que aconteceu, para a cobrança o dizer à receção)
 // Erros do Moloni voltam como mensagem; o registo interno nunca fica
 // inconsistente (a fatura mantém-se 'awaiting-emission').
 // =============================================================================
@@ -292,26 +293,36 @@ export async function emitCreditNoteFor(
 /**
  * Emissão automática pós-cobrança (best-effort). O utilizador já foi
  * validado pela cobrança; o trilho de auditoria fica em nome de quem emitiu
- * a fatura interna. Silenciosa: se o Moloni não estiver pronto, a fatura
- * fica por emitir e emite-se depois pelo botão.
+ * a fatura interna. Nunca lança: se o Moloni não estiver pronto ou recusar,
+ * a fatura fica por emitir e emite-se depois pelo botão — o resultado volta
+ * a quem chamou.
  */
-export async function tryEmitInvoice(invoiceId: string): Promise<void> {
-  if (!isMoloniEmissionReady()) return;
+export type EmitOutcome =
+  | { status: 'off' }
+  | { status: 'emitted'; number: string }
+  | { status: 'failed'; error: string };
+
+export async function tryEmitInvoice(invoiceId: string): Promise<EmitOutcome> {
+  if (!isMoloniEmissionReady()) return { status: 'off' };
   try {
     await dbConnect();
     const inv = await Invoice.findById(invoiceId)
-      .select('status moloniDocumentId issuedByUserId')
+      .select('status moloniDocumentId moloniDocumentNumber issuedByUserId')
       .lean();
-    if (!inv || inv.moloniDocumentId || inv.status === 'voided') return;
-    await emitInvoiceFor(invoiceId, {
+    if (!inv || inv.status === 'voided') return { status: 'off' };
+    if (inv.moloniDocumentId)
+      return { status: 'emitted', number: inv.moloniDocumentNumber ?? '' };
+    const r = await emitInvoiceFor(invoiceId, {
       auditUserId: String(inv.issuedByUserId),
       automatic: true,
     });
+    return { status: 'emitted', number: r.number };
   } catch (e) {
-    console.error(
-      '[moloni] emissão automática:',
-      e instanceof Error ? e.message : e,
-    );
+    const error = e instanceof Error ? e.message : 'Erro Moloni.';
+    console.error('[moloni] emissão automática:', error);
+    // Revisão de 01/12/2026: a falha deixa de ser muda — volta à receção,
+    // que emite depois pelo botão "Emitir no Moloni" da fatura.
+    return { status: 'failed', error };
   }
 }
 

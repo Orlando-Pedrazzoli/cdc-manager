@@ -8,7 +8,11 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { FileBadge2, ExternalLink } from 'lucide-react';
-import { emitInvoiceAction, moloniPdfLinkAction } from '@/actions/moloni';
+import {
+  emitInvoiceAction,
+  moloniPdfLinkAction,
+  retryCreditNoteAction,
+} from '@/actions/moloni';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 
@@ -135,5 +139,43 @@ export function MoloniButtons({
         </div>
       </Modal>
     </>
+  );
+}
+
+/**
+ * Revisão de 01/12/2026: nota de crédito registada aqui que não saiu no
+ * Moloni (erro de ligação ou recusa) — a gestão volta a enviá-la.
+ */
+export function RetryCreditNoteButton({
+  invoiceId,
+  creditNoteId,
+}: {
+  invoiceId: string;
+  creditNoteId: string;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      size='sm'
+      variant='outline'
+      loading={busy}
+      onClick={async () => {
+        setBusy(true);
+        const r = await retryCreditNoteAction(invoiceId, creditNoteId);
+        setBusy(false);
+        if (r.error) toast.error(`Moloni: ${r.error}`, { duration: 12000 });
+        else {
+          toast.success(
+            r.number
+              ? `Nota de crédito emitida no Moloni: ${r.number}`
+              : 'Nota de crédito emitida no Moloni',
+          );
+          router.refresh();
+        }
+      }}
+    >
+      <FileBadge2 size={14} style={{ marginRight: 6 }} /> Enviar ao Moloni
+    </Button>
   );
 }

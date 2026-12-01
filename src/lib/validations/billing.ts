@@ -133,6 +133,21 @@ export const voidInvoiceSchema = z.object({
 });
 export type VoidInvoiceInput = z.infer<typeof voidInvoiceSchema>;
 
+/**
+ * Campos do formulário de anulação, lidos num só sítio (com teste). Revisão
+ * de 01/12/2026: a action não lia o `mode` — ficava sempre 'void' e a nota de
+ * crédito total, depois do dia da emissão, era recusada com "use a nota de
+ * crédito".
+ */
+export function voidInvoiceFields(get: (name: string) => unknown) {
+  return {
+    invoiceId: get('invoiceId'),
+    reason: get('reason'),
+    voidProcedures: get('voidProcedures'),
+    mode: get('mode'),
+  };
+}
+
 // --- Nota de crédito parcial (25/11, Isabel) ---------------------------------
 //   kind 'lines' → lineIndexes "0,2" (linhas da fatura) + voidProcedures
 //   kind 'value' → valueEuros + description (ex.: desconto esquecido)

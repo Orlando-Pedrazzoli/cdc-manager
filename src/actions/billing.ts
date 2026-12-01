@@ -38,6 +38,7 @@ import { logAudit } from '@/lib/audit';
 import {
   checkoutSchema,
   voidInvoiceSchema,
+  voidInvoiceFields,
   registerPaymentSchema,
   partialCreditNoteSchema,
 } from '@/lib/validations/billing';
@@ -61,6 +62,7 @@ import {
   emitCreditNoteFor,
   tryEmitInvoice,
   tryEmitReceipts,
+  type EmitOutcome,
 } from '@/lib/moloni-emission';
 import { FINAL_CONSUMER_ADDRESS_THRESHOLD_CENTS } from '@/lib/validations/patient';
 import { splitCheckoutPayments } from '@/lib/checkout-payments';
@@ -71,7 +73,12 @@ import User, { canOperateClinic } from '@/models/User';
 
 export type BillingActionState =
   | { error: string }
-  | { success: true }
+  | {
+      success: true;
+      /** Revisão de 01/12/2026: o que aconteceu à fatura no Moloni, para a
+       *  receção saber se o documento saiu (antes dizia sempre "aguarda") */
+      moloni?: EmitOutcome;
+    }
   | undefined;
 
 export async function checkoutAction(
@@ -337,9 +344,11 @@ export async function checkoutAction(
     // (25/11). Também quando o pagamento é parcial ou nada foi pago — a
     // dívida fica na fatura e cada pagamento posterior gera o seu recibo.
     // Falha não afeta a cobrança registada.
-    if (invoiceId) await tryEmitInvoice(String(invoiceId));
+    const moloni: EmitOutcome = invoiceId
+      ? await tryEmitInvoice(String(invoiceId))
+      : { status: 'off' };
     revalidatePath('/admin/dashboard');
-    return { success: true };
+    return { success: true, moloni };
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Erro inesperado.' };
   }
@@ -350,7 +359,14 @@ export async function checkoutAction(
 // -----------------------------------------------------------------------------
 export type VoidInvoiceState =
   | { error: string }
-  | { success: true; voidedProcedures: number; adjustments: number }
+  | {
+      success: true;
+      voidedProcedures: number;
+      adjustments: number;
+      /** Nota de crédito no Moloni: número, ou o erro (fica por enviar) */
+      moloniNumber?: string | null;
+      moloniError?: string | null;
+    }
   | undefined;
 
 export async function voidInvoiceAction(
@@ -358,11 +374,9 @@ export async function voidInvoiceAction(
   formData: FormData,
 ): Promise<VoidInvoiceState> {
   try {
-    const parsed = voidInvoiceSchema.safeParse({
-      invoiceId: formData.get('invoiceId'),
-      reason: formData.get('reason'),
-      voidProcedures: formData.get('voidProcedures'),
-    });
+    const parsed = voidInvoiceSchema.safeParse(
+      voidInvoiceFields(name => formData.get(name)),
+    );
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' };
     }
@@ -481,6 +495,7 @@ export async function voidInvoiceAction(
     // (best-effort — o registo interno já está anulado; o erro fica gravado
     // na própria nota de crédito para se repetir depois)
     let creditNote: string | null = null;
+    let creditNoteError: string | null = null;
     if (invoice.moloniDocumentId) {
       const cn = await emitCreditNoteFor(
         String(invoice._id),
@@ -488,6 +503,7 @@ export async function voidInvoiceAction(
       );
       if (cn.error) console.error('[moloni] nota de crédito:', cn.error);
       creditNote = cn.number ?? null;
+      creditNoteError = cn.error ?? null;
     }
     const label = data.mode === 'void' ? 'Fatura anulada' : 'Nota de crédito total';
 
@@ -513,6 +529,8 @@ export async function voidInvoiceAction(
       success: true,
       voidedProcedures: data.voidProcedures ? procedures.length : 0,
       adjustments,
+      moloniNumber: creditNote,
+      moloniError: creditNoteError,
     };
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Erro inesperado.' };
