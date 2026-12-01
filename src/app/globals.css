@@ -47,6 +47,22 @@ body {
 .cdc-auth-brand {
   display: none;
 }
+/* Logótipo do login (01/12/2026): um só tamanho-regra para todos os ecrãs.
+   A altura acompanha a largura do ecrã entre um mínimo e um máximo, e o
+   cartão branco fica justo à imagem (que já traz a sua própria margem). */
+.cdc-auth-logo-img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: clamp(38px, 3.4vw, 54px);
+}
+.cdc-auth-logo-card {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: #ffffff;
+}
 /* Rodapé do formulário: produto + versão + autoria (todas as larguras) */
 .cdc-auth-foot {
   display: flex;
@@ -144,10 +160,14 @@ body {
     align-items: center;
     justify-content: center;
     margin-bottom: 4px;
-    padding: 12px 18px;
-    border-radius: 16px;
+    padding: 6px 10px;
+    border-radius: 12px;
     background: #ffffff;
     box-shadow: 0 10px 28px rgba(8, 15, 52, 0.35);
+  }
+  /* telemóvel e tablet: a mesma regra, medida pela largura do ecrã */
+  .cdc-auth-logo-img {
+    height: clamp(36px, 11vw, 48px);
   }
   .cdc-auth-brand-sub {
     font-size: 13px;
