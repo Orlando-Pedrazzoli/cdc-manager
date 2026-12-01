@@ -37,6 +37,9 @@ import {
 import { requireDoctorWithPatient } from '@/lib/rbac';
 import { getVerifiedSession } from '@/lib/get-verified-session';
 import { canInactivatePlan, canReactivatePlan } from '@/lib/budgets';
+import { executionClinicId } from '@/lib/plan-execution';
+import { lisbonToUtc, todayLisbon } from '@/lib/availability';
+import Appointment from '@/models/Appointment';
 import TreatmentPlan from '@/models/TreatmentPlan';
 import TreatmentType from '@/models/TreatmentType';
 import Procedure from '@/models/Procedure';
@@ -499,6 +502,29 @@ export async function executePlanItemAction(
       return { error: 'O plano não está em execução.' };
     }
 
+    // Victor, 01/12/2026: o ato sai pela clínica onde é efetivamente feito —
+    // a da consulta do médico com o paciente hoje — e não pela do orçamento
+    // (fila de cobrança, série da fatura e comissão por omissão). Sem
+    // consulta hoje, fica a clínica do orçamento.
+    const today = todayLisbon();
+    const todayAppts = await Appointment.find({
+      doctorId,
+      patientId: proc.patientId,
+      startAt: { $gte: lisbonToUtc(today, 0), $lt: lisbonToUtc(today, 24 * 60) },
+    })
+      .select('clinicId status startAt endAt')
+      .lean();
+    const executedClinicId =
+      executionClinicId(
+        todayAppts.map(a => ({
+          clinicId: String(a.clinicId),
+          status: a.status,
+          startMs: a.startAt.getTime(),
+          endMs: a.endAt.getTime(),
+        })),
+        Date.now(),
+      ) ?? String(proc.clinicId);
+
     // Financeiro DEFINITIVO resolvido e congelado na execução. O PVP e o
     // desconto do item (se existir) mantêm-se; o custo direto é o do
     // catálogo NESTE momento (o material é comprado quando se executa).
@@ -508,7 +534,7 @@ export async function executePlanItemAction(
           'commissionRate commissionOverrides commissionCategoryOverrides',
         )
         .lean(),
-      getClinicById(String(proc.clinicId)),
+      getClinicById(executedClinicId),
       TreatmentType.findById(proc.treatmentTypeId)
         .select('commissionRate category costCents')
         .lean(),
@@ -537,6 +563,8 @@ export async function executePlanItemAction(
       commission,
     });
 
+    const movedClinic = executedClinicId !== String(proc.clinicId);
+    if (movedClinic) proc.set('clinicId', executedClinicId);
     proc.set('status', 'completed');
     proc.set('executedAt', new Date());
     proc.set(
@@ -566,7 +594,7 @@ export async function executePlanItemAction(
       entityId: String(proc._id),
       patientId: String(proc.patientId),
       clinicId: String(proc.clinicId),
-      summary: `Ato do plano executado: ${proc.nameSnapshot} (${(proc.priceCents / 100).toFixed(2)} €)`,
+      summary: `Ato do plano executado: ${proc.nameSnapshot} (${(proc.priceCents / 100).toFixed(2)} €)${movedClinic ? ` — na ${clinic.name}, clínica da consulta de hoje (orçamento de outra clínica)` : ''}`,
     });
 
     // Recall automático — mesmo contrato do registo direto na consulta:
