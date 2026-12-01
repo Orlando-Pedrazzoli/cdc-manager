@@ -42,6 +42,7 @@ import { dbConnect } from '@/lib/mongodb';
 import Appointment, { type AppointmentStatus } from '@/models/Appointment';
 import Patient from '@/models/Patient';
 import Procedure from '@/models/Procedure';
+import Invoice from '@/models/Invoice';
 import CommissionAdjustment from '@/models/CommissionAdjustment';
 import ClinicalRecord from '@/models/ClinicalRecord';
 import Doctor from '@/models/Doctor';
@@ -63,6 +64,7 @@ import { formatCents } from '@/lib/commissions';
 import { buildGreeting } from '@/lib/greeting';
 
 import { HojeStrip } from '@/components/dashboard/HojeStrip';
+import { PrivateValues } from '@/components/dashboard/PrivateValues';
 
 export const dynamic = 'force-dynamic';
 
@@ -472,6 +474,48 @@ export default async function DoctorDashboardPage() {
     text: `${a.text} Fale com a gestão para atualizar.`,
   }));
 
+  // Pedido do Victor (30/11): a fatura anulada hoje aparece ao médico dos
+  // atos, "para ele acompanhar". Só as linhas dos atos do próprio médico.
+  const voidedInvoices = await Invoice.find({
+    status: 'voided',
+    voidedAt: { $gte: dayStartUtc, $lt: dayEndUtc },
+  })
+    .select('patientId lines voidedAt voidReason')
+    .sort({ voidedAt: -1 })
+    .lean();
+  const voidedProcIds = voidedInvoices.flatMap(i =>
+    i.lines.map(l => l.procedureId),
+  );
+  const ownVoidedProcs = voidedProcIds.length
+    ? new Set(
+        (
+          await Procedure.find({ _id: { $in: voidedProcIds }, doctorId })
+            .select('_id')
+            .lean()
+        ).map(p => String(p._id)),
+      )
+    : new Set<string>();
+  const voidedForDoctor = voidedInvoices
+    .map(i => ({
+      id: String(i._id),
+      patientId: String(i.patientId),
+      voidedAt: i.voidedAt,
+      reason: i.voidReason ?? null,
+      lines: i.lines.filter(l => ownVoidedProcs.has(String(l.procedureId))),
+    }))
+    .filter(i => i.lines.length > 0);
+  const voidedPatientName = new Map(
+    voidedForDoctor.length
+      ? (
+          await Patient.find({
+            _id: { $in: voidedForDoctor.map(i => i.patientId) },
+          })
+            .select('name')
+            .lean()
+        ).map(p => [String(p._id), p.name] as const)
+      : [],
+  );
+
   return (
     <div className='cdc-dash'>
       {/* A página vive aberta entre consultas — dados frescos sem F5 */}
@@ -484,6 +528,49 @@ export default async function DoctorDashboardPage() {
         emptyText={null}
         footerHref={null}
       />
+      {voidedForDoctor.length > 0 && (
+        <div
+          style={{
+            backgroundColor: '#FFFFFF',
+            border: '1px solid #F1D5D2',
+            borderRadius: '14px',
+            overflow: 'hidden',
+          }}
+        >
+          <p
+            style={{
+              margin: 0,
+              padding: '12px 18px',
+              borderBottom: '1px solid #F1D5D2',
+              fontSize: '14px',
+              fontWeight: 700,
+              color: '#B3261E',
+            }}
+          >
+            Faturas anuladas hoje ({voidedForDoctor.length})
+          </p>
+          {voidedForDoctor.map(inv => (
+            <div
+              key={inv.id}
+              style={{
+                padding: '10px 18px',
+                borderBottom: '1px solid #F4F6FB',
+                fontSize: '13px',
+                color: '#1B2A6B',
+              }}
+            >
+              <strong>{voidedPatientName.get(inv.patientId) ?? '—'}</strong>
+              {' · '}
+              {inv.lines.map(l => l.description).join(', ')}
+              {inv.reason && (
+                <span style={{ display: 'block', color: '#6A7186', fontSize: '12px' }}>
+                  Motivo: {inv.reason}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       {/* Cabeçalho */}
       <div>
         <h1
@@ -795,6 +882,8 @@ export default async function DoctorDashboardPage() {
       />
 
       {/* O meu mês — produção e comissão do PRÓPRIO médico (snapshots) */}
+      {/* 01/12: valores ocultos por omissão — o paciente não os vê no ecrã */}
+      <PrivateValues label='Os meus valores do mês'>
       <div
         style={{
           display: 'grid',
@@ -979,6 +1068,7 @@ export default async function DoctorDashboardPage() {
           </p>
         </div>
       </div>
+      </PrivateValues>
 
       {/* Lista cronológica do dia */}
       <div

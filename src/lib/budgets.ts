@@ -239,3 +239,30 @@ export function budgetIndicatorsByDoctor(
 export function budgetNumberLabel(n: number | null | undefined): string {
   return typeof n === 'number' && n > 0 ? `n.º ${n}` : 's/ n.º';
 }
+
+// -----------------------------------------------------------------------------
+// Pedido do Victor (30/11/2026): orçamento inativo, só para a gestão.
+// Regras puras (testadas em scripts/tests/pedidos-whatsapp-30-11.test.ts):
+//   · inativa-se um orçamento apresentado, aprovado ou expirado — ainda sem
+//     tratamentos feitos; em curso ou concluído já tem atos executados;
+//   · só se reativa o que a gestão inativou (um "Recusado" pelo médico não).
+// -----------------------------------------------------------------------------
+export function canInactivatePlan(status: string | null | undefined): boolean {
+  return status === 'proposed' || status === 'approved' || status === 'expired';
+}
+
+export function canReactivatePlan(plan: {
+  status?: string | null;
+  inactivatedAt?: Date | null;
+}): boolean {
+  return plan.status === 'declined' && plan.inactivatedAt != null;
+}
+
+/** "Inativo" quando foi a gestão a tirar o orçamento; senão o estado normal */
+export function planStatusLabel(
+  plan: { status?: string | null; inactivatedAt?: Date | null },
+  labels: Record<string, string>,
+): string {
+  if (canReactivatePlan(plan)) return 'Inativo';
+  return labels[plan.status ?? ''] ?? plan.status ?? '—';
+}

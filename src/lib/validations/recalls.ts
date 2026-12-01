@@ -63,6 +63,7 @@ export const RECALL_OUTCOME_LABEL: Record<RecallOutcome, string> = {
   'message-left': 'Deixou mensagem',
   'not-interested': 'Não tem interesse',
   'wrong-number': 'Número errado',
+  'do-not-call': 'Não ligar mais',
 };
 
 /** Estado em que o ciclo fica depois de cada resultado */
@@ -74,6 +75,7 @@ export const RECALL_OUTCOME_TARGET: Record<RecallOutcome, RecallStatus> = {
   'message-left': 'contacted',
   'not-interested': 'dismissed',
   'wrong-number': 'unreachable',
+  'do-not-call': 'dismissed',
 };
 
 /** Um contacto só se regista num ciclo ainda aberto */

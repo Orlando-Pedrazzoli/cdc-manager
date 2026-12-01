@@ -16,6 +16,7 @@
 'use client';
 
 import { stripTitleLine } from '@/lib/document-merge';
+import { filterTemplatesByText } from '@/lib/template-search';
 import { isTimeLockedKind } from '@/lib/data/document-templates';
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -71,6 +72,8 @@ export function IssueDocumentButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [templateId, setTemplateId] = useState(templates[0]?.id ?? '');
+  // Pedido do Victor (30/11): escrever o nome do documento para o encontrar
+  const [search, setSearch] = useState('');
   const [appointmentId, setAppointmentId] = useState(appointments[0]?.id ?? '');
   const [dias, setDias] = useState('1');
   const [acompanhante, setAcompanhante] = useState('');
@@ -184,7 +187,14 @@ export function IssueDocumentButton({
 
   // Modelos agrupados por pasta, pela ordem em que chegam
   const folderGroups: { folder: TemplateFolder; items: IssueTemplateOption[] }[] = [];
-  for (const t of templates) {
+  const shownTemplates = filterTemplatesByText(
+    templates,
+    search,
+    t => TEMPLATE_FOLDER_LABEL[t.folder ?? 'geral'],
+  );
+  // sem correspondência a lista fica completa (o modelo escolhido nunca
+  // fica escondido atrás de uma pesquisa vazia)
+  for (const t of shownTemplates.length ? shownTemplates : templates) {
     const f = t.folder ?? 'geral';
     const g = folderGroups.find(x => x.folder === f);
     if (g) g.items.push(t);
@@ -242,6 +252,31 @@ export function IssueDocumentButton({
       >
         {!prepared ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {templates.length > 8 && (
+              <Input
+                label='Procurar documento'
+                type='search'
+                value={search}
+                placeholder='Escreva parte do nome (ex.: consentimento implante)'
+                autoComplete='off'
+                onChange={e => {
+                  const text = e.target.value;
+                  setSearch(text);
+                  // o modelo escolhido passa a ser o primeiro que corresponde
+                  const first = filterTemplatesByText(templates, text, t =>
+                    TEMPLATE_FOLDER_LABEL[t.folder ?? 'geral'],
+                  )[0];
+                  if (first) setTemplateId(first.id);
+                }}
+                help={
+                  search.trim()
+                    ? shownTemplates.length === 0
+                      ? 'Nenhum documento com esse nome.'
+                      : `${shownTemplates.length} documento${shownTemplates.length === 1 ? '' : 's'} encontrado${shownTemplates.length === 1 ? '' : 's'}.`
+                    : undefined
+                }
+              />
+            )}
             <Select
               label='Modelo'
               value={templateId}

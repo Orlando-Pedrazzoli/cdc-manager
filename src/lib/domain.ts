@@ -683,6 +683,10 @@ export const RECALL_OUTCOMES = [
   'message-left', // Deixou mensagem (WhatsApp / voicemail)
   'not-interested', // Não tem interesse
   'wrong-number', // Número errado
+  // Pedido do Victor (30/11/2026): o paciente pediu para não voltar a ser
+  // contactado — fecha os recalls em aberto e não se criam mais (ver
+  // Patient.noRecallContact)
+  'do-not-call', // Não ligar mais
 ] as const;
 export type RecallOutcome = (typeof RECALL_OUTCOMES)[number];
 

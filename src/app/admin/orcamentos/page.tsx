@@ -27,6 +27,9 @@ import {
   budgetNumberLabel,
   budgetTicketStats,
   budgetIndicatorsByDoctor,
+  canInactivatePlan,
+  canReactivatePlan,
+  planStatusLabel,
 } from '@/lib/budgets';
 import { formatCents } from '@/lib/commissions';
 import { patientNameWithProcess } from '@/lib/domain';
@@ -36,6 +39,7 @@ import Patient from '@/models/Patient';
 import { patientSearchOr } from '@/lib/patient-search';
 import TreatmentPlan from '@/models/TreatmentPlan';
 import { PrintBudgetLink } from '@/components/orcamentos/PrintBudgetLink';
+import { PlanInactiveButton } from '@/components/orcamentos/PlanInactiveButton';
 import Procedure from '@/models/Procedure';
 
 export const dynamic = 'force-dynamic';
@@ -154,7 +158,7 @@ export default async function OrcamentosPage({
     isAdmin
       ? TreatmentPlan.find({ proposedAt: { $gte: from, $lt: to } })
           .select(
-            'number patientId doctorId title status totalCents discountCents proposedAt approvedAt items.procedureId',
+            'number patientId doctorId title status totalCents discountCents proposedAt approvedAt inactivatedAt items.procedureId',
           )
           .sort({ proposedAt: -1 })
           .lean()
@@ -498,7 +502,13 @@ export default async function OrcamentosPage({
                     </td>
                     <td style={num}>{formatCents(value(p))}</td>
                     <td style={{ ...td, textAlign: 'right' }}>
-                      <PrintBudgetLink planId={String(p._id)} area='admin' />
+                      <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        <PrintBudgetLink planId={String(p._id)} area='admin' />
+                        {/* Pedido do Victor (30/11): orçamento inativo, só a gestão */}
+                        {isAdmin && (
+                          <PlanInactiveButton planId={String(p._id)} mode='inactivate' />
+                        )}
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -754,7 +764,7 @@ export default async function OrcamentosPage({
                         {patientCell(r.plan.patientId)}
                         <td style={td}>{doctorName.get(String(r.plan.doctorId)) ?? '—'}</td>
                         <td style={td}>
-                          {PLAN_STATUS_LABEL[r.plan.status ?? ''] ?? r.plan.status}
+                          {planStatusLabel(r.plan, PLAN_STATUS_LABEL)}
                         </td>
                         <td style={num}>{formatCents(r.valueCents)}</td>
                         <td style={num}>{formatCents(r.doneCents)}</td>
@@ -762,7 +772,15 @@ export default async function OrcamentosPage({
                           {conv == null ? '—' : `${conv}%`}
                         </td>
                         <td style={{ ...td, textAlign: 'right' }}>
-                          <PrintBudgetLink planId={String(r.plan._id)} area='admin' />
+                          <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                            <PrintBudgetLink planId={String(r.plan._id)} area='admin' />
+                            {canInactivatePlan(r.plan.status) && (
+                              <PlanInactiveButton planId={String(r.plan._id)} mode='inactivate' />
+                            )}
+                            {canReactivatePlan(r.plan) && (
+                              <PlanInactiveButton planId={String(r.plan._id)} mode='reactivate' />
+                            )}
+                          </span>
                         </td>
                       </tr>
                     );
