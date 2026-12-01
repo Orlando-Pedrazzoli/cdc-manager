@@ -33,13 +33,17 @@ const FEATURES = [
 ] as const;
 
 // Logótipo do software (símbolo + "CDC Clínicas"), fundo branco
-function AppLogo({ height }: { height: number }) {
+// 01/12: o tamanho vem do CSS (.cdc-auth-logo-img, globals.css) e acompanha
+// a largura do ecrã — num ecrã antigo o logótipo ficava enorme.
+function AppLogo() {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src='/logo-cdc-clinicas.png'
       alt={APP_NAME}
-      style={{ height: `${height}px`, width: 'auto', display: 'block' }}
+      width={900}
+      height={280}
+      className='cdc-auth-logo-img'
     />
   );
 }
@@ -69,11 +73,8 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
 
         {/* Logo da clínica em cartão branco */}
         <div className='relative z-10'>
-          <div
-            className='inline-flex items-center rounded-xl px-5 py-3'
-            style={{ backgroundColor: '#FFFFFF' }}
-          >
-            <AppLogo height={76} />
+          <div className='cdc-auth-logo-card'>
+            <AppLogo />
           </div>
         </div>
 
@@ -171,7 +172,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <div className='cdc-auth-pane'>
         <div className='cdc-auth-brand'>
           <span className='cdc-auth-logo-wide'>
-            <AppLogo height={56} />
+            <AppLogo />
           </span>
           <span className='cdc-auth-version'>{APP_VERSION_LABEL}</span>
           <span className='cdc-auth-brand-sub'>
