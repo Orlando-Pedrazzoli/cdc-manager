@@ -64,6 +64,7 @@ import { formatCents } from '@/lib/commissions';
 import { buildGreeting } from '@/lib/greeting';
 
 import { HojeStrip } from '@/components/dashboard/HojeStrip';
+import { PrivateValues } from '@/components/dashboard/PrivateValues';
 
 export const dynamic = 'force-dynamic';
 
@@ -561,10 +562,6 @@ export default async function DoctorDashboardPage() {
               <strong>{voidedPatientName.get(inv.patientId) ?? '—'}</strong>
               {' · '}
               {inv.lines.map(l => l.description).join(', ')}
-              {' · '}
-              <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-                {formatCents(inv.lines.reduce((t, l) => t + l.priceCents, 0))}
-              </span>
               {inv.reason && (
                 <span style={{ display: 'block', color: '#6A7186', fontSize: '12px' }}>
                   Motivo: {inv.reason}
@@ -885,6 +882,8 @@ export default async function DoctorDashboardPage() {
       />
 
       {/* O meu mês — produção e comissão do PRÓPRIO médico (snapshots) */}
+      {/* 01/12: valores ocultos por omissão — o paciente não os vê no ecrã */}
+      <PrivateValues label='Os meus valores do mês'>
       <div
         style={{
           display: 'grid',
@@ -1069,6 +1068,7 @@ export default async function DoctorDashboardPage() {
           </p>
         </div>
       </div>
+      </PrivateValues>
 
       {/* Lista cronológica do dia */}
       <div
