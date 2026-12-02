@@ -326,7 +326,11 @@ export type UpdatePatientInput = z.infer<typeof updatePatientSchema>;
 export const searchPatientsSchema = z.object({
   // Texto livre: nome, telefone (qualquer formato) ou nº de processo
   q: z.string().trim().max(80).optional().default(''),
-  status: z.enum(['active', 'inactive', 'all']).optional().default('active'),
+  // 02/12/2026 (Victor): 'first' = primeira vez — pré-marcações sem ficha
+  status: z
+    .enum(['active', 'inactive', 'all', 'first'])
+    .optional()
+    .default('active'),
   page: z.coerce.number().int().min(1).optional().default(1),
   perPage: z.coerce.number().int().min(5).max(100).optional().default(25),
 });

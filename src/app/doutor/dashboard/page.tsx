@@ -32,6 +32,7 @@
 //      o médico consulta isto no telemóvel entre consultas.
 // =============================================================================
 
+import { MarkNoShowButton } from '@/components/clinico/CloseConsultationModal';
 import { getDoctorDocumentAlerts } from '@/lib/management-alerts-data';
 import { ManagementAlertsBox } from '@/components/prazos/ManagementAlertsBox';
 import Link from 'next/link';
@@ -384,6 +385,13 @@ export default async function DoctorDashboardPage() {
         (b.checkedInAtMs ?? Number.MAX_SAFE_INTEGER),
     );
   const nowMs = new Date().getTime();
+  // 02/12/2026 (Victor): "Marcar falta" — consulta por iniciar, já depois
+  // da hora marcada (a ação no servidor volta a verificar)
+  const canMarkNoShow = (a: DayAppointment) =>
+    (a.status === 'pending' ||
+      a.status === 'confirmed' ||
+      a.status === 'checked-in') &&
+    a.startMin <= nowMin;
 
   const active = day.filter(a => !['cancelled', 'no-show'].includes(a.status));
   const completedCount = day.filter(a => a.status === 'completed').length;
@@ -1206,6 +1214,28 @@ export default async function DoctorDashboardPage() {
               return muted ? (
                 <div key={a.id} className='cdc-line' style={rowStyle}>
                   {rowContent}
+                </div>
+              ) : canMarkNoShow(a) ? (
+                // 02/12/2026 (Victor): o médico marca a falta aqui mesmo
+                <div
+                  key={a.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    borderBottom: '1px solid #F4F6FB',
+                  }}
+                >
+                  <Link
+                    href={`/doutor/consulta/${a.id}`}
+                    className='cdc-line'
+                    style={{ ...rowStyle, borderBottom: 'none', flex: '1 1 420px', minWidth: 0 }}
+                  >
+                    {rowContent}
+                  </Link>
+                  <div style={{ padding: '6px 20px 10px' }}>
+                    <MarkNoShowButton appointmentId={a.id} size='sm' />
+                  </div>
                 </div>
               ) : (
                 <Link

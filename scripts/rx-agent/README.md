@@ -30,7 +30,7 @@ Opções, definidas antes de colar a linha:
 | Variável | Efeito |
 |---|---|
 | `$env:CDC_RX_SIMULAR = '1'` | o lançador mostra o comando em vez de abrir o programa |
-| `$env:CDC_RX_CRIAR = '1'` | permite abrir o Kodak numa pasta que ainda não existe (só para o teste de paciente novo) |
+| `$env:CDC_RX_CRIAR = '0'` | NÃO deixa abrir o Kodak numa pasta que ainda não existe (por omissão é permitido desde 02/12/2026: fichas novas do CDC têm pasta nova, criada pelo Kodak na 1.ª vez) |
 
 Remover:
 

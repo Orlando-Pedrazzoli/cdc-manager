@@ -23,6 +23,8 @@ export interface DayOccupancy {
   date: string; // YYYY-MM-DD
   ratio: number | null; // null = fechado
   booked: number; // nº de marcações
+  /** 02/12/2026: o médico escolhido faz os dois turnos neste dia */
+  fullDay?: boolean;
 }
 
 const MONTHS = [
@@ -183,9 +185,10 @@ export function OccupancyCalendar({
               title={
                 occ?.ratio == null
                   ? 'Fechado / sem médicos'
-                  : `${Math.round(occ.ratio * 100)}% ocupado · ${occ.booked} marcação(ões)`
+                  : `${Math.round(occ.ratio * 100)}% ocupado · ${occ.booked} marcação(ões)${occ.fullDay ? ' · DIA TODO (dois turnos)' : ''}`
               }
               style={{
+                position: 'relative',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -205,6 +208,21 @@ export function OccupancyCalendar({
               }}
             >
               {Number(date.slice(8, 10))}
+              {occ?.fullDay && (
+                <span
+                  aria-label='dia todo'
+                  style={{
+                    position: 'absolute',
+                    top: 2,
+                    right: 2,
+                    width: 7,
+                    height: 7,
+                    borderRadius: '999px',
+                    backgroundColor: '#1F7A4C',
+                    border: '1px solid #FFFFFF',
+                  }}
+                />
+              )}
             </Link>
           );
         })}
@@ -236,6 +254,20 @@ export function OccupancyCalendar({
             {l}
           </span>
         ))}
+        {days.some(d => d.fullDay) && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '999px',
+                backgroundColor: '#1F7A4C',
+                display: 'inline-block',
+              }}
+            />
+            Dia todo
+          </span>
+        )}
       </div>
     </div>
   );
