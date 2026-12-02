@@ -78,6 +78,8 @@ export type BillingActionState =
       /** Revisão de 01/12/2026: o que aconteceu à fatura no Moloni, para a
        *  receção saber se o documento saiu (antes dizia sempre "aguarda") */
       moloni?: EmitOutcome;
+      /** 02/12/2026: para imprimir a fatura logo a seguir (A5) */
+      invoiceId?: string;
     }
   | undefined;
 
@@ -348,7 +350,7 @@ export async function checkoutAction(
       ? await tryEmitInvoice(String(invoiceId))
       : { status: 'off' };
     revalidatePath('/admin/dashboard');
-    return { success: true, moloni };
+    return { success: true, moloni, invoiceId: invoiceId ? String(invoiceId) : undefined };
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Erro inesperado.' };
   }

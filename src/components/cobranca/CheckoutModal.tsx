@@ -12,6 +12,7 @@
 'use client';
 
 import { useActionState, useMemo, useState } from 'react';
+import { invoicePdfUrl, printPdf } from '@/lib/print-pdf';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { ReceiptEuro } from 'lucide-react';
@@ -60,6 +61,16 @@ interface CheckoutModalProps {
  * página; um ato lançado entretanto pelo médico aparecia desmarcado. O modal
  * recomeça sempre que a lista de atos por cobrar muda.
  */
+type InvoiceDelivery = 'print' | 'digital';
+const DELIVERY_KEY = 'cdc.faturaEntrega';
+function readDelivery(): InvoiceDelivery {
+  try {
+    return typeof window !== 'undefined' && localStorage.getItem(DELIVERY_KEY) === 'digital' ? 'digital' : 'print';
+  } catch {
+    return 'print';
+  }
+}
+
 export function CheckoutModal(props: CheckoutModalProps) {
   return (
     <CheckoutModalInner key={props.acts.map(a => a.id).join(',')} {...props} />
@@ -88,6 +99,16 @@ function CheckoutModalInner({
   // 1.º passo = preencher; 2.º passo = rever o resumo e confirmar.
   const [review, setReview] = useState(false);
   const [nif, setNif] = useState(patientNif ?? '');
+  // 02/12/2026: imprimir na hora ou só digital — fica a última escolha do posto
+  const [delivery, setDelivery] = useState<InvoiceDelivery>(() => readDelivery());
+  const chooseDelivery = (v: InvoiceDelivery) => {
+    setDelivery(v);
+    try {
+      localStorage.setItem(DELIVERY_KEY, v);
+    } catch {
+      /* sem armazenamento: fica só nesta cobrança */
+    }
+  };
 
   // Efeitos do resultado no próprio callback da action (sem useEffect)
   const [, action, pending] = useActionState<BillingActionState, FormData>(
@@ -105,6 +126,18 @@ function CheckoutModalInner({
               : 'Cobrança registada — fatura emitida no Moloni',
             { duration: 6000 },
           );
+          if (delivery === 'print' && result.invoiceId) {
+            const id = toast.loading('A preparar a fatura para imprimir (A5)…');
+            void printPdf(invoicePdfUrl(result.invoiceId, 'a5')).then(r => {
+              toast.dismiss(id);
+              if (r.error)
+                toast.error(`Não foi possível imprimir: ${r.error} — use "Imprimir A5" na fatura, em Faturação.`, {
+                  duration: 12000,
+                });
+            });
+          } else if (delivery === 'digital') {
+            toast.success('Fatura disponível no portal do paciente.', { duration: 5000 });
+          }
         } else if (moloni?.status === 'failed') {
           toast.success('Cobrança registada.', { duration: 6000 });
           toast.error(
@@ -520,10 +553,44 @@ function CheckoutModalInner({
             </span>
           </div>
 
-          <p style={{ margin: 0, fontSize: '12px', color: '#9AA1B4' }}>
-            O documento fiscal certificado é emitido automaticamente quando a
-            conta Moloni for ativada — o pagamento fica registado desde já.
-          </p>
+          {/* 02/12/2026 (Victor): imprimir a fatura na hora, em A5, ou só
+              digital (fica no portal do paciente, em "As minhas faturas") */}
+          <fieldset
+            style={{
+              margin: 0,
+              border: '1px solid #EEF1F8',
+              borderRadius: '10px',
+              padding: '10px 12px',
+              display: 'flex',
+              gap: 16,
+              flexWrap: 'wrap',
+              alignItems: 'center',
+            }}
+          >
+            <legend style={{ fontSize: '12px', fontWeight: 700, color: '#3D4257', padding: '0 4px' }}>
+              Fatura
+            </legend>
+            {(
+              [
+                ['print', 'Imprimir agora (A5)'],
+                ['digital', 'Só digital (portal do paciente)'],
+              ] as const
+            ).map(([value, label]) => (
+              <label
+                key={value}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '13px', color: '#1B2A6B', cursor: 'pointer' }}
+              >
+                <input
+                  type='radio'
+                  name='invoiceDelivery'
+                  value={value}
+                  checked={delivery === value}
+                  onChange={() => chooseDelivery(value)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
 
           </div>
 
