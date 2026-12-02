@@ -1,8 +1,7 @@
 // 📄 src/components/faturacao/LegacyDebtPanel.tsx
 // =============================================================================
 // CDC Clínicas — Conta-corrente: "Dívida do Dentoral" (02/12/2026).
-// Mostra o que o paciente devia no Dentoral antes do arranque: atos feitos e
-// por faturar (ou faturados em parte) e faturas por pagar. Só consulta — não
+// Faturas (FT) do sistema antigo que ficaram por pagar. Só consulta — não
 // entra no "Em dívida" do CDC nem nas comissões. Regras em lib/legacy-debt.ts.
 // =============================================================================
 
@@ -55,10 +54,10 @@ export async function LegacyDebtPanel({ patientId }: { patientId: string }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#8A5A00' }}>
-            Dívida do Dentoral (antes de 02/12/2026)
+            Dívida do Dentoral
           </h3>
           <p style={{ margin: '3px 0 0', fontSize: '12px', color: '#6A7186' }}>
-            O que estava por pagar no sistema antigo. Só consulta: não entra no &quot;Em dívida&quot; acima nem nas comissões.
+            Faturas do sistema antigo que ficaram por pagar. Só consulta: não entra no &quot;Em dívida&quot; abaixo nem nas comissões.
           </p>
         </div>
         <p style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#B3261E', fontVariantNumeric: 'tabular-nums' }}>
@@ -66,58 +65,20 @@ export async function LegacyDebtPanel({ patientId }: { patientId: string }) {
         </p>
       </div>
 
-      {debt.acts.length > 0 && (
-        <div style={{ overflowX: 'auto' }}>
-          <p style={{ margin: '0 0 4px', fontSize: '12px', fontWeight: 700, color: '#1B2A6B' }}>
-            Atos feitos e não faturados · {formatCents(debt.actsCents)}
-          </p>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr>
-                <th style={th}>Data</th>
-                <th style={th}>Ato</th>
-                <th style={th}>Dente</th>
-                <th style={th}>Médico</th>
-                <th style={th}>Clínica</th>
-                <th style={{ ...th, textAlign: 'right' }}>Valor</th>
-              </tr>
-            </thead>
-            <tbody>
-              {debt.acts.map(a => (
-                <tr key={a.id}>
-                  <td style={td}>{ptDate(a.date)}</td>
-                  <td style={td}>
-                    {a.name}
-                    {a.partial && (
-                      <span style={{ marginLeft: 6, fontSize: '11px', color: '#8A5A00', fontWeight: 600 }}>
-                        faturado em parte — confirmar o que falta
-                      </span>
-                    )}
-                  </td>
-                  <td style={td}>{a.teeth.join(', ') || '—'}</td>
-                  <td style={td}>{a.doctorName}</td>
-                  <td style={td}>{a.origin}</td>
-                  <td style={money}>{formatCents(a.cents)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
       {debt.invoices.length > 0 && (
         <div style={{ overflowX: 'auto' }}>
           <p style={{ margin: '0 0 4px', fontSize: '12px', fontWeight: 700, color: '#1B2A6B' }}>
-            Faturas por pagar · {formatCents(debt.invoicesCents)}
+            Faturas por pagar · {debt.invoices.length}
           </p>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
                 <th style={th}>Data</th>
                 <th style={th}>Documento</th>
+                <th style={th}>Atos</th>
                 <th style={th}>Clínica</th>
                 <th style={{ ...th, textAlign: 'right' }}>Total</th>
-                <th style={{ ...th, textAlign: 'right' }}>Pago</th>
+                <th style={{ ...th, textAlign: 'right' }}>Pago / creditado</th>
                 <th style={{ ...th, textAlign: 'right' }}>Por pagar</th>
               </tr>
             </thead>
@@ -126,9 +87,10 @@ export async function LegacyDebtPanel({ patientId }: { patientId: string }) {
                 <tr key={i.id}>
                   <td style={td}>{ptDate(i.date)}</td>
                   <td style={td}>{i.number}</td>
+                  <td style={{ ...td, fontSize: '12px', color: '#3D4257' }}>{i.description || '—'}</td>
                   <td style={td}>{i.origin}</td>
                   <td style={money}>{formatCents(i.totalCents)}</td>
-                  <td style={{ ...money, color: '#0F7B4D' }}>{formatCents(i.paidCents)}</td>
+                  <td style={{ ...money, color: '#0F7B4D' }}>{formatCents(i.paidCents + i.creditedCents)}</td>
                   <td style={{ ...money, color: '#B3261E', fontWeight: 700 }}>{formatCents(i.dueCents)}</td>
                 </tr>
               ))}
