@@ -572,6 +572,7 @@ export default async function AgendaPage({
       status: a.status,
       removedFromGrid: !!a.removedFromGridAt,
       rescheduled: !!a.rescheduledToId,
+      cancelledAtMs: a.cancelledAt ? (a.cancelledAt as Date).getTime() : null,
     })),
   );
 
