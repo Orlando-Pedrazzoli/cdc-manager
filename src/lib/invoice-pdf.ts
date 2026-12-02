@@ -17,13 +17,23 @@ export function parsePaper(v: string | null | undefined): InvoicePaper {
   return v === 'a4' ? 'a4' : 'a5';
 }
 
-/** Reduz todas as páginas para A5 ao alto, centradas, mantendo a proporção */
-export async function pdfToA5(bytes: Uint8Array | ArrayBuffer): Promise<Uint8Array> {
+/** Vias a imprimir: 1 = só o original (1.ª página); 2 = original e duplicado */
+export function parseCopies(v: string | null | undefined): 1 | 2 | null {
+  return v === '1' ? 1 : v === '2' ? 2 : null;
+}
+
+/**
+ * Reduz as páginas para A5 ao alto, centradas, mantendo a proporção.
+ * `maxPages` (Victor, 02/12/2026: "a receção escolhe na hora" 1 ou 2 vias):
+ * o PDF do Moloni traz o original e o duplicado, uma via por página.
+ */
+export async function pdfToA5(bytes: Uint8Array | ArrayBuffer, maxPages?: number | null): Promise<Uint8Array> {
   const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
   const out = await PDFDocument.create();
   out.setTitle(src.getTitle() ?? 'Fatura');
   const [w, h] = PageSizes.A5;
-  const embedded = await out.embedPages(src.getPages());
+  const pages = src.getPages();
+  const embedded = await out.embedPages(maxPages ? pages.slice(0, Math.max(1, maxPages)) : pages);
   for (const p of embedded) {
     const scale = Math.min(w / p.width, h / p.height);
     const page = out.addPage([w, h]);

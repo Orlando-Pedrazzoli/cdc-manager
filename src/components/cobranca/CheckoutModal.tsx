@@ -61,13 +61,15 @@ interface CheckoutModalProps {
  * página; um ato lançado entretanto pelo médico aparecia desmarcado. O modal
  * recomeça sempre que a lista de atos por cobrar muda.
  */
-type InvoiceDelivery = 'print' | 'digital';
+// Victor (02/12/2026): a receção escolhe na hora 1 via ou 2 vias, sempre A5
+type InvoiceDelivery = 'print1' | 'print2' | 'digital';
 const DELIVERY_KEY = 'cdc.faturaEntrega';
 function readDelivery(): InvoiceDelivery {
   try {
-    return typeof window !== 'undefined' && localStorage.getItem(DELIVERY_KEY) === 'digital' ? 'digital' : 'print';
+    const v = typeof window !== 'undefined' ? localStorage.getItem(DELIVERY_KEY) : null;
+    return v === 'digital' || v === 'print2' ? v : 'print1';
   } catch {
-    return 'print';
+    return 'print1';
   }
 }
 
@@ -126,9 +128,10 @@ function CheckoutModalInner({
               : 'Cobrança registada — fatura emitida no Moloni',
             { duration: 6000 },
           );
-          if (delivery === 'print' && result.invoiceId) {
-            const id = toast.loading('A preparar a fatura para imprimir (A5)…');
-            void printPdf(invoicePdfUrl(result.invoiceId, 'a5')).then(r => {
+          if (delivery !== 'digital' && result.invoiceId) {
+            const copies = delivery === 'print2' ? 2 : 1;
+            const id = toast.loading(`A preparar a fatura para imprimir (A5, ${copies} via${copies > 1 ? 's' : ''})…`);
+            void printPdf(invoicePdfUrl(result.invoiceId, 'a5', false, copies)).then(r => {
               toast.dismiss(id);
               if (r.error)
                 toast.error(`Não foi possível imprimir: ${r.error} — use "Imprimir A5" na fatura, em Faturação.`, {
@@ -574,7 +577,8 @@ function CheckoutModalInner({
             </legend>
             {(
               [
-                ['print', 'Imprimir agora (A5)'],
+                ['print1', 'Imprimir 1 via (A5)'],
+                ['print2', 'Imprimir 2 vias (A5)'],
                 ['digital', 'Só digital (portal do paciente)'],
               ] as const
             ).map(([value, label]) => (
