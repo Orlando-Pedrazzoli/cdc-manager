@@ -282,26 +282,27 @@ export function NewAppointmentModal({
   }, [slotsKey, clinicId, doctorId, treatmentId, date]);
 
   const allSlots = slotsResult?.key === slotsKey ? slotsResult.slots : [];
-  // 02/12/2026 (Victor): encaixes — os horários livres ficam como sempre;
-  // os horários com o médico ocupado vêm À PARTE, no fim da lista, e só são
-  // usados se a receção os escolher de propósito
-  const slots = allSlots.filter(sl => !sl.encaixe);
-  const encaixeSlots = allSlots.filter(sl => sl.encaixe);
   const slotsLoading = !!slotsKey && slotsResult?.key !== slotsKey;
-  // Hora clicada na grelha → horário livre mais próximo (até 30 min de
-  // diferença), enquanto a receção não escolher outro
-  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-  const suggested =
-    preferredStart && doctorId === initialDoctorId && date === initialDate && slots.length > 0
-      ? slots.reduce((best, sl) =>
-          Math.abs(toMin(sl.start) - toMin(preferredStart)) < Math.abs(toMin(best.start) - toMin(preferredStart)) ? sl : best,
-        )
-      : null;
-  const suggestedStart =
-    suggested && Math.abs(toMin(suggested.start) - toMin(preferredStart)) <= 30 ? suggested.start : '';
-  const start = startSel.key === slotsKey ? startSel.start : suggestedStart;
+  // A hora escrita pela receção fica enquanto o médico e o dia não mudarem
+  // (mudar de ato não a apaga). Clicar na grelha → a hora clicada.
+  const startKey = doctorId && date ? `${doctorId}|${date}` : '';
+  const clickedStart =
+    preferredStart && doctorId === initialDoctorId && date === initialDate
+      ? preferredStart
+      : '';
+  const start = startSel.key === startKey ? startSel.start : clickedStart;
   const setStart = (value: string) =>
-    setStartSel({ key: slotsKey, start: value });
+    setStartSel({ key: startKey, start: value });
+  const startSlot = start ? allSlots.find(sl => sl.start === start) : undefined;
+  const startHelp: string | undefined = !treatmentId
+    ? 'Escolha o ato para confirmar o horário.'
+    : slotsLoading || !start
+      ? undefined
+      : startSlot && !startSlot.encaixe
+        ? 'Livre.'
+        : startSlot?.encaixe
+          ? 'ENCAIXE: o médico já tem marcação neste horário. Fica lado a lado na agenda.'
+          : 'Fora do horário do médico para este ato, ou clínica cheia — o sistema confirma ao gravar.';
 
   // --- Submit ----------------------------------------------------------------
   // Efeitos do resultado (toast, fechar, refresh, reset) corridos no
@@ -832,50 +833,21 @@ export function NewAppointmentModal({
           </Select>
 
           {doctorId ? (
-            <Select
+            // Victor (02/12/2026, 15:56): "só dá para marcar de 30 em 30 […]
+            // tirar a limitação de marcação". A receção escreve a hora que
+            // quiser (de 5 em 5 min); por baixo diz se está livre ou se é
+            // encaixe. O servidor confirma o horário do médico ao gravar.
+            <Input
               id='ap-start'
               name='start'
-              label={`Horário livre * ${slotsLoading ? '(a carregar…)' : ''}`}
+              type='time'
+              step={300}
+              label={`Hora * ${slotsLoading ? '(a verificar…)' : ''}`}
               value={start}
               onChange={e => setStart(e.target.value)}
               required
-              disabled={!treatmentId || slotsLoading}
-              help={
-                treatmentId && !slotsLoading && allSlots.length === 0
-                  ? 'Sem horários neste dia — escolha outra data.'
-                  : encaixeSlots.some(sl => sl.start === start)
-                    ? 'ENCAIXE: o médico já tem marcação neste horário. Fica lado a lado na agenda.'
-                  : treatmentId && !slotsLoading && slots.length === 0
-                    ? 'Sem horários livres — pode marcar um encaixe (fim da lista).'
-                  : preferredStart && doctorId === initialDoctorId && date === initialDate
-                    ? !treatmentId
-                      ? `Clicou nas ${preferredStart} — escolha o ato para ver os horários livres.`
-                      : !slotsLoading && startSel.key !== slotsKey
-                        ? suggestedStart === preferredStart
-                          ? `Horário das ${preferredStart}, escolhido na agenda.`
-                          : suggestedStart
-                            ? `As ${preferredStart} não estão livres para este ato — sugerido o mais próximo.`
-                            : `As ${preferredStart} não estão livres para este ato — escolha outro horário (ou um encaixe, no fim da lista).`
-                        : undefined
-                    : undefined
-              }
-            >
-              <option value=''>— Selecionar —</option>
-              {slots.map(s => (
-                <option key={s.start} value={s.start}>
-                  {s.start}
-                </option>
-              ))}
-              {encaixeSlots.length > 0 && (
-                <optgroup label='Encaixe — o médico já tem marcação'>
-                  {encaixeSlots.map(s => (
-                    <option key={`e${s.start}`} value={s.start}>
-                      {s.start} · encaixe
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </Select>
+              help={startHelp}
+            />
           ) : (
             <Input
               id='ap-start-free'
