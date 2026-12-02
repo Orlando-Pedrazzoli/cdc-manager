@@ -92,6 +92,11 @@ export function attendanceWarning(s: AttendanceSummary): string | null {
 //   · não foi remarcada (o paciente já está noutro horário), e
 //   · nenhuma marcação ativa do mesmo médico ocupa esse tempo (assim as
 //     canceladas antigas, cujo horário já foi reaproveitado, não reaparecem).
+//   · 02/12/2026 (Orlando: "ao cancelar, está ficando duplicado ainda"): se
+//     várias canceladas do mesmo médico se sobrepõem (ex.: a cancelada no
+//     Dentoral e a mesma marcação cancelada de novo no CDC), fica à vista só
+//     UMA — a cancelada mais recente. As outras continuam na caixa das
+//     canceladas e no histórico.
 // -----------------------------------------------------------------------------
 export interface GridCancelInput {
   id: string;
@@ -101,13 +106,15 @@ export interface GridCancelInput {
   status: string;
   removedFromGrid: boolean;
   rescheduled: boolean;
+  /** quando foi cancelada (ms); decide qual fica à vista quando se sobrepõem */
+  cancelledAtMs?: number | null;
 }
 
 export function cancelledVisibleIds(appts: GridCancelInput[]): Set<string> {
   const live = appts.filter(
     a => a.status !== 'cancelled' && a.status !== 'no-show',
   );
-  const out = new Set<string>();
+  const candidates: GridCancelInput[] = [];
   for (const a of appts) {
     if (a.status !== 'cancelled' || a.removedFromGrid || a.rescheduled) continue;
     const taken = live.some(
@@ -116,7 +123,20 @@ export function cancelledVisibleIds(appts: GridCancelInput[]): Set<string> {
         l.startMs < a.endMs &&
         l.endMs > a.startMs,
     );
-    if (!taken) out.add(a.id);
+    if (!taken) candidates.push(a);
   }
-  return out;
+  // a mais recente primeiro; sem data de cancelamento vai para o fim
+  candidates.sort(
+    (x, y) =>
+      (y.cancelledAtMs ?? -Infinity) - (x.cancelledAtMs ?? -Infinity) ||
+      y.id.localeCompare(x.id),
+  );
+  const shown: GridCancelInput[] = [];
+  for (const a of candidates) {
+    const overlaps = shown.some(
+      s => s.doctorId === a.doctorId && s.startMs < a.endMs && s.endMs > a.startMs,
+    );
+    if (!overlaps) shown.push(a);
+  }
+  return new Set(shown.map(a => a.id));
 }
