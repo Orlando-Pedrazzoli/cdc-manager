@@ -25,7 +25,7 @@ import { legacyInvoiceDueCents, legacyPaymentError } from '@/lib/legacy-debt';
 
 const OID = /^[0-9a-fA-F]{24}$/;
 
-type Result = { error: string } | { success: true; dueCents: number };
+type Result = { error: string } | { success: true; dueCents: number; paymentId?: string };
 
 function eurosToCents(v: string): number {
   const n = Number(String(v ?? '').trim().replace(/\s/g, '').replace(',', '.'));
@@ -74,6 +74,7 @@ export async function registerLegacyDebtPaymentAction(
       note,
     });
     await doc.save();
+    const paymentId = String(doc.cdcPayments[doc.cdcPayments.length - 1]._id);
     const newDue = legacyInvoiceDueCents(doc.toObject(), creditNotes);
 
     await logAudit({
@@ -86,7 +87,7 @@ export async function registerLegacyDebtPaymentAction(
       summary: `Dívida do Dentoral: pagamento de ${(amountCents / 100).toFixed(2)} € (${PAYMENT_METHOD_LABEL[input.method as PaymentMethod]}) da fatura ${doc.displayNumber}${receiptRef ? ` · recibo ${receiptRef}` : ''}${note ? ` · ${note}` : ''} — sem comissão · falta ${(newDue / 100).toFixed(2)} €`,
     });
     revalidatePath(`/admin/pacientes/${String(doc.patientId)}`);
-    return { success: true, dueCents: newDue };
+    return { success: true, dueCents: newDue, paymentId };
   } catch (e) {
     console.error('[dívida Dentoral] pagamento', e);
     return { error: 'Não foi possível registar o pagamento.' };

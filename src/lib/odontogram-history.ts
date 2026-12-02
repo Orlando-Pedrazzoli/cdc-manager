@@ -35,6 +35,9 @@ export type OdontogramHistoryEntry = {
   name: string;
   status: ToothProcedure['status'] | null;
   doctorName: string | null;
+  /** 02/12/2026: valor do ato (os médicos baseiam-se nele para continuar o
+   *  tratamento); null nas notas clínicas */
+  priceCents: number | null;
   /** observações do ato / texto da nota clínica */
   notes: string | null;
   /** 02/12/2026: quem está a ver pode corrigir as observações deste ato
@@ -86,6 +89,7 @@ export async function loadOdontogramHistory(
       name: p.nameSnapshot,
       status,
       doctorName: doctor,
+      priceCents: typeof p.priceCents === 'number' ? p.priceCents : null,
       notes: note,
       canEditNote:
         procedureNoteEditBlock(
@@ -123,6 +127,7 @@ export async function loadOdontogramHistory(
       name: 'Nota clínica',
       status: null,
       doctorName: doctorName.get(String(n.doctorId)) ?? null,
+      priceCents: null,
       notes: n.text,
       canEditNote: false,
       noteEdited: false,

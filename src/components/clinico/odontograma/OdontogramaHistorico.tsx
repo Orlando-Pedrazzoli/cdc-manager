@@ -27,6 +27,8 @@ import type { OdontogramHistoryEntry } from '@/lib/odontogram-history';
 import { updateProcedureNoteAction } from '@/actions/procedure-notes';
 import { PROCEDURE_NOTE_MAX, cleanProcedureNote } from '@/lib/procedure-note';
 
+const money = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
+
 const STATUS: Record<string, { label: string; color: string }> = {
   planned: { label: 'Planeado', color: '#B26A00' },
   completed: { label: 'Executado', color: '#2743A6' },
@@ -194,6 +196,15 @@ export function OdontogramaHistorico({
                     <span style={{ fontWeight: h.kind === 'note' ? 500 : 600, fontStyle: h.kind === 'note' ? 'italic' : 'normal' }}>{h.name}</span>
                     {st && h.status !== 'completed' && h.status !== 'invoiced' && (
                       <span style={{ marginLeft: 8, fontSize: '11px', fontWeight: 700, color: st.color }}>{st.label}</span>
+                    )}
+                    {/* 02/12/2026: valor do ato — base para continuar o tratamento */}
+                    {h.kind === 'act' && h.priceCents != null && (
+                      <span
+                        style={{ float: 'right', marginLeft: 8, fontWeight: 700, color: '#1B2A6B', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}
+                        title={h.status === 'planned' ? 'Valor previsto' : 'Valor do ato'}
+                      >
+                        {money.format(h.priceCents / 100)}
+                      </span>
                     )}
                   </div>
                   {isEditing && editing ? (

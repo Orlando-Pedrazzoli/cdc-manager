@@ -12,6 +12,30 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABEL } from '@/lib/domain';
 import { registerLegacyDebtPaymentAction, resolveLegacyDebtAction } from '@/actions/legacy-debt';
+import { printPdf } from '@/lib/print-pdf';
+
+export const legacyReceiptUrl = (legacyInvoiceId: string, paymentId: string) =>
+  `/api/dividas-dentoral/${legacyInvoiceId}/comprovativo/${paymentId}`;
+
+/** Imprime o comprovativo A5 de um pagamento (Victor, 02/12: "não sai na impressora") */
+export function PrintLegacyReceiptButton({ legacyInvoiceId, paymentId }: { legacyInvoiceId: string; paymentId: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      size='sm'
+      variant='outline'
+      loading={busy}
+      onClick={async () => {
+        setBusy(true);
+        const r = await printPdf(legacyReceiptUrl(legacyInvoiceId, paymentId));
+        setBusy(false);
+        if (r.error) toast.error(r.error);
+      }}
+    >
+      Imprimir comprovativo
+    </Button>
+  );
+}
 
 const field: React.CSSProperties = {
   width: '100%',
@@ -47,6 +71,7 @@ export function LegacyDebtActions({
   const [receiptRef, setReceiptRef] = useState('');
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
+  const [printProof, setPrintProof] = useState(true);
 
   const open = (m: 'pay' | 'resolve') => {
     setAmount(euros(dueCents));
@@ -65,6 +90,10 @@ export function LegacyDebtActions({
     toast.success(r.dueCents > 0 ? `Pagamento registado — falta ${euros(r.dueCents)} €.` : 'Pagamento registado — fatura liquidada.');
     setMode(null);
     router.refresh();
+    if (printProof && r.paymentId) {
+      const pr = await printPdf(legacyReceiptUrl(legacyInvoiceId, r.paymentId));
+      if (pr.error) toast.error(`Não foi possível imprimir o comprovativo: ${pr.error}`);
+    }
   };
 
   const submitResolve = async () => {
@@ -116,6 +145,10 @@ export function LegacyDebtActions({
           <label style={label}>
             Nota (opcional)
             <input style={field} value={note} maxLength={300} onChange={e => setNote(e.target.value)} />
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '13px', color: '#1B2A6B' }}>
+            <input type='checkbox' checked={printProof} onChange={e => setPrintProof(e.target.checked)} />
+            Imprimir comprovativo para o paciente (A5)
           </label>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button size='sm' variant='outline' disabled={busy} onClick={() => setMode(null)}>
