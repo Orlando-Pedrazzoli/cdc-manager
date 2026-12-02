@@ -293,6 +293,11 @@ export function PatientHeader({ patient }: { patient: PatientHeaderData }) {
   // --- Convite do portal -----------------------------------------------------
   const [inviteModal, setInviteModal] = useState(false);
   const [manualCode, setManualCode] = useState<string | null>(null);
+  // Primeiro dia/16: motivo da falha e email, para a mensagem do WhatsApp
+  const [manualInfo, setManualInfo] = useState<{
+    reason: string | null;
+    email: string | null;
+  }>({ reason: null, email: null });
   const inviteAction = sendPatientInviteAction.bind(null, patient.id);
   // Efeitos do resultado no próprio callback da action (sem useEffect)
   const [inviteState, inviteFormAction, invitePending] = useActionState<
@@ -303,7 +308,10 @@ export function PatientHeader({ patient }: { patient: PatientHeaderData }) {
     if (!result || 'error' in result) return result; // mostrado inline no modal
     if (result.manualCode) {
       setManualCode(result.manualCode);
-      if (result.warning) toast(result.warning, { icon: '⚠️' });
+      setManualInfo({
+        reason: result.warning ?? null,
+        email: result.inviteEmail ?? null,
+      });
     } else {
       toast.success('Convite enviado por email.');
       setInviteModal(false);
@@ -588,9 +596,26 @@ export function PatientHeader({ patient }: { patient: PatientHeaderData }) {
         title='Enviar código manualmente'
         footer={<Button onClick={closeManualCode}>Continuar</Button>}
       >
+        {manualInfo.reason && (
+          <p
+            style={{
+              margin: '0 0 10px',
+              padding: '8px 10px',
+              borderRadius: 8,
+              backgroundColor: '#FFF8E6',
+              border: '1px solid #F2D48A',
+              fontSize: '13px',
+              color: '#7A5A00',
+            }}
+          >
+            {manualInfo.reason} Não é um erro do convite: a conta do paciente
+            já está criada e o código abaixo funciona.
+          </p>
+        )}
         <p style={{ margin: '0 0 14px', fontSize: '14px', color: '#3A3F4A' }}>
-          O email não foi entregue. Envie este código ao paciente (WhatsApp, por
-          exemplo) — uso único, válido 7 dias:
+          Envie este código ao paciente (WhatsApp, por exemplo) — uso único,
+          válido 7 dias. Não volte a carregar em &quot;Convidar&quot;: um
+          convite novo anula este código.
         </p>
         <div
           style={{
@@ -628,7 +653,39 @@ export function PatientHeader({ patient }: { patient: PatientHeaderData }) {
             Copiar
           </Button>
         </div>
+        <p style={{ margin: '14px 0 8px', fontSize: '13px', color: '#3A3F4A' }}>
+          <strong>Onde o paciente usa o código:</strong> abre{' '}
+          <strong>{portalActivateUrl()}</strong>, escreve o email
+          {manualInfo.email ? (
+            <>
+              {' '}
+              <strong>{manualInfo.email}</strong>
+            </>
+          ) : (
+            ' da ficha'
+          )}
+          , este código e escolhe uma senha.
+        </p>
+        <Button
+          variant='secondary'
+          size='sm'
+          onClick={() => {
+            if (!manualCode) return;
+            const msg = `Olá ${patient.name.split(' ')[0]}! Para ativar o seu acesso ao portal do paciente, abra ${portalActivateUrl()} e indique o email ${manualInfo.email ?? 'que nos deu'}, o código ${manualCode} e uma senha à sua escolha. O código é válido durante 7 dias.`;
+            navigator.clipboard.writeText(msg);
+            toast.success('Mensagem copiada — cole no WhatsApp.');
+          }}
+        >
+          <Copy size={14} style={{ marginRight: 4 }} />
+          Copiar mensagem para o WhatsApp
+        </Button>
       </Modal>
     </div>
   );
+}
+
+/** Endereço da página de ativação (o mesmo domínio onde a receção está) */
+function portalActivateUrl(): string {
+  if (typeof window === 'undefined') return '/ativar';
+  return `${window.location.origin.replace(/^https?:\/\//, '')}/ativar`;
 }

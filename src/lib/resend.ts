@@ -56,6 +56,31 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
 
 export type SendResult = { ok: true } | { ok: false; error: string };
 
+/**
+ * Primeiro dia (Victor, 02/12/2026, ponto 16): "deu um erro e apareceu um
+ * código". O código era o de ativação para envio manual; o erro era do
+ * Resend — a partir das ~19:58 de 02/12 todos os envios falharam com
+ * "You have reached your daily email sending quota" (plano gratuito: 100
+ * emails por dia, e cada marcação manda um ao paciente e outro ao médico).
+ * A receção passa a ver o motivo em português.
+ */
+export function emailFailureReason(error: string): string {
+  const e = error.toLowerCase();
+  if (e.includes('quota') || e.includes('limit')) {
+    return 'o limite diário de emails da clínica foi atingido (volta amanhã ou com o plano pago do Resend)';
+  }
+  if (e.includes('domain') || e.includes('not verified')) {
+    return 'o domínio do remetente não está verificado no Resend';
+  }
+  if (e.includes('api key') || e.includes('unauthorized') || e.includes('missing')) {
+    return 'a chave do serviço de email não está configurada';
+  }
+  if (e.includes('invalid') && e.includes('to')) {
+    return 'o email do paciente parece inválido';
+  }
+  return `erro do serviço de email: ${error}`;
+}
+
 // -----------------------------------------------------------------------------
 // Envio genérico com tratamento de erro uniforme
 // -----------------------------------------------------------------------------

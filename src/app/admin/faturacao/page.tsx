@@ -123,14 +123,45 @@ export default async function FaturacaoPage({
 
   // Documentos do mês na clínica (índice {clinicId, status, paidAt} cobre
   // parcialmente; volume mensal por clínica é pequeno — createdAt chega)
-  const invoices = await Invoice.find({
-    clinicId: clinic._id,
-    createdAt: { $gte: start, $lt: end },
-    ...(statusFilter ? { status: statusFilter } : {}),
-  })
-    .sort({ createdAt: -1 })
-    .limit(500)
-    .lean();
+  // Primeiro dia (Victor, 02/12/2026, ponto 17): "anulei faturas e não
+  // aparecem em Anuladas". Em "Anulada" passa a contar o mês da ANULAÇÃO
+  // (voidedAt) além do da emissão, e entram também as faturas com nota de
+  // crédito parcial nesse mês (continuam emitidas, mas foram anuladas em
+  // parte). Por baixo, avisa quando há documentos do filtro na outra clínica.
+  const monthRange = { $gte: start, $lt: end };
+  type InvoiceFilter = Parameters<typeof Invoice.countDocuments>[0];
+  const invoiceFilter: Record<string, unknown> =
+    statusFilter === 'voided'
+      ? {
+          $or: [
+            { status: 'voided' as const, createdAt: monthRange },
+            { status: 'voided' as const, voidedAt: monthRange },
+            { 'creditNotes.createdAt': monthRange },
+          ],
+        }
+      : {
+          createdAt: monthRange,
+          ...(statusFilter ? { status: statusFilter } : {}),
+        };
+  const [invoices, otherClinicCounts] = await Promise.all([
+    Invoice.find({ clinicId: clinic._id, ...invoiceFilter } as unknown as InvoiceFilter)
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .lean(),
+    Promise.all(
+      clinics
+        .filter(c => String(c._id) !== String(clinic._id))
+        .map(async c => ({
+          slug: c.slug,
+          name: c.name,
+          count: await Invoice.countDocuments({
+            clinicId: c._id,
+            ...invoiceFilter,
+          } as unknown as InvoiceFilter),
+        })),
+    ),
+  ]);
+  const otherClinicsWithDocs = otherClinicCounts.filter(c => c.count > 0);
 
   const patientIds = [...new Set(invoices.map(i => String(i.patientId)))];
   const patients = patientIds.length
@@ -288,6 +319,33 @@ export default async function FaturacaoPage({
           ))}
         </div>
       </div>
+
+      {otherClinicsWithDocs.length > 0 && (
+        <p
+          style={{
+            margin: 0,
+            padding: '8px 12px',
+            borderRadius: 10,
+            backgroundColor: '#FFF8E6',
+            border: '1px solid #F2D48A',
+            fontSize: '13px',
+            color: '#7A5A00',
+          }}
+        >
+          Também há documentos deste filtro neste mês noutra clínica:{' '}
+          {otherClinicsWithDocs.map((c, i) => (
+            <span key={c.slug}>
+              {i > 0 ? ' · ' : ''}
+              <Link
+                href={`/admin/faturacao?clinic=${c.slug}&mes=${mes}${statusFilter ? `&estado=${statusFilter}` : ''}`}
+                style={{ color: '#2743A6', fontWeight: 700 }}
+              >
+                {c.name} ({c.count})
+              </Link>
+            </span>
+          ))}
+        </p>
+      )}
 
       {/* Resumo do conjunto filtrado */}
       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
@@ -457,8 +515,24 @@ export default async function FaturacaoPage({
                           }}
                         >
                           Anulou: {userName.get(voiderOf(inv) ?? '') ?? '—'}
+                          {inv.voidedAt
+                            ? ` · ${lisbonDateTime(inv.voidedAt as Date)}`
+                            : ''}
                         </span>
                       )}
+                      {inv.status !== 'voided' &&
+                        (inv.creditNotes ?? []).length > 0 && (
+                          <span
+                            style={{
+                              display: 'block',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              color: '#B54708',
+                            }}
+                          >
+                            Nota de crédito parcial
+                          </span>
+                        )}
                     </td>
                     <td
                       style={{

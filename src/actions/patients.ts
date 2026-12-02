@@ -44,7 +44,7 @@ import {
 } from '@/lib/storage';
 import User from '@/models/User';
 import { createActivationCode } from '@/lib/activation';
-import { sendActivationEmail } from '@/lib/resend';
+import { emailFailureReason, sendActivationEmail } from '@/lib/resend';
 import { logAudit } from '@/lib/audit';
 import { finalizeGdprConsent } from '@/lib/signing';
 import { createGdprSignatureRequestAction } from '@/actions/signature-requests';
@@ -83,7 +83,13 @@ export type PatientFormState =
 
 export type InviteFormState =
   | { error: string }
-  | { success: true; warning?: string; manualCode?: string }
+  | {
+      success: true;
+      warning?: string;
+      manualCode?: string;
+      /** Primeiro dia/16: para a mensagem pronta a enviar por WhatsApp */
+      inviteEmail?: string;
+    }
   | undefined;
 
 // -----------------------------------------------------------------------------
@@ -136,7 +142,9 @@ async function issueActivationInvite(params: {
   email: string;
   staffUserId: string;
 }): Promise<
-  { ok: true } | { ok: true; manualCode: string } | { error: string }
+  | { ok: true }
+  | { ok: true; manualCode: string; reason: string }
+  | { error: string }
 > {
   const email = params.email.toLowerCase().trim();
 
@@ -195,7 +203,9 @@ async function issueActivationInvite(params: {
       : `Convite criado; FALHA no envio de email (${sent.error}) — código entregue ao staff`,
   });
 
-  return sent.ok ? { ok: true } : { ok: true, manualCode: plainCode };
+  return sent.ok
+    ? { ok: true }
+    : { ok: true, manualCode: plainCode, reason: emailFailureReason(sent.error) };
 }
 
 // -----------------------------------------------------------------------------
@@ -352,8 +362,7 @@ export async function createPatientAction(
       warning = warning ? `${warning} ${invite.error}` : invite.error;
     } else if ('manualCode' in invite) {
       manualCode = invite.manualCode;
-      const msg =
-        'O email do convite falhou — envie o código manualmente (WhatsApp).';
+      const msg = `O email do convite não saiu (${invite.reason}) — envie o código ao paciente por WhatsApp; ele ativa em /ativar.`;
       warning = warning ? `${warning} ${msg}` : msg;
     }
   }
@@ -715,9 +724,9 @@ export async function sendPatientInviteAction(
   if ('manualCode' in invite) {
     return {
       success: true,
-      warning:
-        'O email falhou — envie o código manualmente ao paciente (WhatsApp).',
+      warning: `O email não saiu: ${invite.reason}.`,
       manualCode: invite.manualCode,
+      inviteEmail: email,
     };
   }
   return { success: true };
