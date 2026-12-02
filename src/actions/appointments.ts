@@ -118,6 +118,16 @@ async function requireStaffForClinic(clinicId: string) {
 
 const isObjectId = (v: string) => /^[0-9a-fA-F]{24}$/.test(v);
 
+/** O médico tem a clínica na ficha (Doctor.clinicSchedules)? */
+function doctorWorksAt(
+  doctor: { clinicSchedules?: { clinicId: unknown }[] | null },
+  clinicId: string,
+): boolean {
+  return (doctor.clinicSchedules ?? []).some(
+    cs => String(cs.clinicId) === clinicId,
+  );
+}
+
 // -----------------------------------------------------------------------------
 // Transições válidas (única fonte)
 // -----------------------------------------------------------------------------
@@ -409,6 +419,11 @@ export async function createAppointmentAction(
   if (!treatment) return { error: 'Ato inválido.' };
   if (data.doctorId && (!doctor || !doctor.active)) {
     return { error: 'Médico inválido ou inativo.' };
+  }
+  // Auditoria 2 (02/12/2026): o médico tem de trabalhar na clínica da
+  // marcação — também com "Encaixar fora do horário" e nas urgências
+  if (doctor && !doctorWorksAt(doctor, data.clinicId)) {
+    return { error: `${doctor.name} não trabalha nesta clínica.` };
   }
   if (isPreBooking && !preNoPhone && !data.samePhoneOk) {
     const dup = await findPatientByPhone(data.newPhone as string);
@@ -962,6 +977,11 @@ export async function rescheduleAppointmentAction(
   if (data.doctorId && (!doctor || !doctor.active)) {
     return { error: 'Médico inválido ou inativo.' };
   }
+  // Auditoria 2 (02/12/2026): o médico tem de trabalhar na clínica da
+  // marcação — também com "Encaixar fora do horário" e nas urgências
+  if (doctor && !doctorWorksAt(doctor, data.clinicId)) {
+    return { error: `${doctor.name} não trabalha nesta clínica.` };
+  }
 
   // Primeiro dia (ponto 01): a remarcação leva a duração REAL da marcação
   // (a receção pode tê-la estendido), não a do ato no catálogo.
@@ -1364,6 +1384,11 @@ export async function createWalkInAction(
   if (!treatment) return { error: 'Ato inválido.' };
   if (data.doctorId && (!doctor || !doctor.active)) {
     return { error: 'Médico inválido ou inativo.' };
+  }
+  // Auditoria 2 (02/12/2026): o médico tem de trabalhar na clínica da
+  // marcação — também com "Encaixar fora do horário" e nas urgências
+  if (doctor && !doctorWorksAt(doctor, data.clinicId)) {
+    return { error: `${doctor.name} não trabalha nesta clínica.` };
   }
 
   // Início = agora (arredondado ao minuto); duração do ato (sem buffer — é
