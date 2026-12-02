@@ -33,7 +33,6 @@ import { daysFrom, mondayOf, rangesLabel } from '@/lib/doctor-work-days';
 
 export const dynamic = 'force-dynamic';
 
-
 function utcToLisbonMin(d: Date): number {
   const dtf = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Lisbon',
@@ -182,6 +181,166 @@ export default async function DoctorAgendaPage({
     textDecoration: 'none',
   };
 
+  const inactive = appointments.filter(
+    a => a.status === 'cancelled' || a.status === 'no-show',
+  );
+  const active = appointments.filter(
+    a => a.status !== 'cancelled' && a.status !== 'no-show',
+  );
+  const renderRow = (a: (typeof appointments)[number]) => {
+    // Canceladas (Victor, 12/11/2026): em destaque e com o motivo, para
+    // o médico ver de relance quem cancelou e porquê
+    const isCancelled = a.status === 'cancelled';
+    const muted = a.status === 'no-show';
+    // 7.ª ronda/A2: mesmas cores por estado da agenda da receção
+    const sc = agendaColor(a.status, !!a.closedAt);
+    const st = { bg: sc.bg, fg: sc.fg };
+    const clinic = clinicById.get(String(a.clinicId));
+    const cl = badgeBySlug[clinic?.slug ?? ''] ?? {
+      bg: '#EAECF3',
+      fg: '#3D4257',
+      label: clinic?.name ?? '—',
+    };
+    const p = patientById.get(String(a.patientId));
+    const rowStyle: React.CSSProperties = {
+      padding: '12px 20px',
+      borderBottom: '1px solid #F4F6FB',
+      opacity: muted ? 0.55 : 1,
+      backgroundColor: isCancelled ? '#FDECEA' : undefined,
+      borderLeft: `4px solid ${sc.border}`,
+      textDecoration: 'none',
+    };
+    const content = (
+      <>
+        <span
+          style={{
+            fontVariantNumeric: 'tabular-nums',
+            fontSize: '14px',
+            fontWeight: 700,
+            color: '#1B2A6B',
+            width: 92,
+            flexShrink: 0,
+          }}
+        >
+          {minToHhmm(utcToLisbonMin(a.startAt))}–
+          {minToHhmm(utcToLisbonMin(a.endAt))}
+        </span>
+        <div className='cdc-line-main'>
+          <p
+            style={{
+              margin: 0,
+              fontSize: '14px',
+              fontWeight: 600,
+              color: '#1B2A6B',
+              textDecoration: muted || isCancelled ? 'line-through' : 'none',
+            }}
+          >
+            {p?.name ?? '(paciente removido)'}
+            {p?.processNumber != null && (
+              <span
+                style={{
+                  marginLeft: 8,
+                  fontSize: '12px',
+                  fontWeight: 500,
+                  color: '#6A7186',
+                }}
+              >
+                Proc. {String(p.processNumber)}
+              </span>
+            )}
+          </p>
+          {a.status === 'in-progress' && (
+            <ConsultProgress
+              {...consultWindow(
+                a.startAt.getTime(),
+                a.endAt.getTime(),
+                a.startedAt ? new Date(a.startedAt).getTime() : null,
+              )}
+              lateStartMin={lateStartMinutes(
+                a.startAt.getTime(),
+                a.startedAt ? new Date(a.startedAt).getTime() : null,
+              )}
+              variant='row'
+            />
+          )}
+          <p
+            style={{
+              margin: '2px 0 0',
+              fontSize: '13px',
+              color: '#6A7186',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {treatmentById.get(String(a.treatmentTypeId)) ?? '—'}
+            {a.note ? ` · ${a.note}` : ''}
+          </p>
+          {isCancelled && (
+            <p
+              style={{
+                margin: '2px 0 0',
+                fontSize: '13px',
+                fontWeight: 600,
+                color: '#8A4B00',
+              }}
+            >
+              {a.rescheduledToId
+                ? 'Remarcada'
+                : a.cancelledBy === 'patient'
+                  ? 'Paciente cancelou'
+                  : 'Cancelada pela clínica'}
+              {a.cancelReason ? ` — ${a.cancelReason}` : ''}
+            </p>
+          )}
+        </div>
+        <div className='cdc-line-meta'>
+          <span
+            style={{
+              borderRadius: '999px',
+              padding: '2px 10px',
+              fontSize: '12px',
+              fontWeight: 700,
+              backgroundColor: cl.bg,
+              color: cl.fg,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {cl.label}
+          </span>
+          <span
+            style={{
+              borderRadius: '999px',
+              padding: '2px 10px',
+              fontSize: '12px',
+              fontWeight: 700,
+              backgroundColor: st.bg,
+              color: st.fg,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {/* "Por fechar" é assunto da receção; para o médico está concluída */}
+            {a.status === 'completed' ? 'Concluída' : sc.label}
+          </span>
+        </div>
+      </>
+    );
+    return muted || isCancelled ? (
+      <div key={String(a._id)} className='cdc-line' style={rowStyle}>
+        {content}
+      </div>
+    ) : (
+      <Link
+        key={String(a._id)}
+        href={`/doutor/consulta/${String(a._id)}`}
+        className='cdc-line'
+        style={rowStyle}
+      >
+        {content}
+      </Link>
+    );
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* 9.ª ronda/10: o estado ("Chegou") atualiza sozinho, como em "O meu dia" */}
@@ -226,7 +385,10 @@ export default async function DoctorAgendaPage({
         </div>
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           {/* Ponto 26 (Giulia, 27/11): vista mensal */}
-          <Link href={`/doutor/agenda/mes?mes=${date.slice(0, 7)}`} style={navBtn}>
+          <Link
+            href={`/doutor/agenda/mes?mes=${date.slice(0, 7)}`}
+            style={navBtn}
+          >
             Vista mensal
           </Link>
           <Link
@@ -257,10 +419,7 @@ export default async function DoctorAgendaPage({
       </div>
 
       {/* 9.ª ronda/05: os meus dias de trabalho nas próximas duas semanas */}
-      <nav
-        aria-label='Os meus dias de trabalho'
-        className='cdc-workdays'
-      >
+      <nav aria-label='Os meus dias de trabalho' className='cdc-workdays'>
         {strip.map(d => {
           const selected = d.date === date;
           const working = d.work.length > 0;
@@ -345,7 +504,7 @@ export default async function DoctorAgendaPage({
           overflow: 'hidden',
         }}
       >
-        {appointments.length === 0 ? (
+        {active.length === 0 ? (
           <p
             style={{
               margin: 0,
@@ -359,154 +518,34 @@ export default async function DoctorAgendaPage({
               : 'Sem consultas neste dia.'}
           </p>
         ) : (
-          appointments.map(a => {
-            // Canceladas (Victor, 12/11/2026): em destaque e com o motivo, para
-            // o médico ver de relance quem cancelou e porquê
-            const isCancelled = a.status === 'cancelled';
-            const muted = a.status === 'no-show';
-            // 7.ª ronda/A2: mesmas cores por estado da agenda da receção
-            const sc = agendaColor(a.status, !!a.closedAt);
-            const st = { bg: sc.bg, fg: sc.fg };
-            const clinic = clinicById.get(String(a.clinicId));
-            const cl = badgeBySlug[clinic?.slug ?? ''] ?? {
-              bg: '#EAECF3',
-              fg: '#3D4257',
-              label: clinic?.name ?? '—',
-            };
-            const p = patientById.get(String(a.patientId));
-            const rowStyle: React.CSSProperties = {
-              padding: '12px 20px',
-              borderBottom: '1px solid #F4F6FB',
-              opacity: muted ? 0.55 : 1,
-              backgroundColor: isCancelled ? '#FDECEA' : undefined,
-              borderLeft: `4px solid ${sc.border}`,
-              textDecoration: 'none',
-            };
-            const content = (
-              <>
-                <span
-                  style={{
-                    fontVariantNumeric: 'tabular-nums',
-                    fontSize: '14px',
-                    fontWeight: 700,
-                    color: '#1B2A6B',
-                    width: 92,
-                    flexShrink: 0,
-                  }}
-                >
-                  {minToHhmm(utcToLisbonMin(a.startAt))}–
-                  {minToHhmm(utcToLisbonMin(a.endAt))}
-                </span>
-                <div className='cdc-line-main'>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: '14px',
-                      fontWeight: 600,
-                      color: '#1B2A6B',
-                      textDecoration: muted || isCancelled ? 'line-through' : 'none',
-                    }}
-                  >
-                    {p?.name ?? '(paciente removido)'}
-                    {p?.processNumber != null && (
-                      <span
-                        style={{
-                          marginLeft: 8,
-                          fontSize: '12px',
-                          fontWeight: 500,
-                          color: '#6A7186',
-                        }}
-                      >
-                        Proc. {String(p.processNumber)}
-                      </span>
-                    )}
-                  </p>
-                  {a.status === 'in-progress' && (
-                    <ConsultProgress
-                      {...consultWindow(
-                        a.startAt.getTime(),
-                        a.endAt.getTime(),
-                        a.startedAt ? new Date(a.startedAt).getTime() : null,
-                      )}
-                      lateStartMin={lateStartMinutes(
-                        a.startAt.getTime(),
-                        a.startedAt ? new Date(a.startedAt).getTime() : null,
-                      )}
-                      variant='row'
-                    />
-                  )}
-                  <p
-                    style={{
-                      margin: '2px 0 0',
-                      fontSize: '13px',
-                      color: '#6A7186',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {treatmentById.get(String(a.treatmentTypeId)) ?? '—'}
-                    {a.note ? ` · ${a.note}` : ''}
-                  </p>
-                  {isCancelled && (
-                    <p style={{ margin: '2px 0 0', fontSize: '13px', fontWeight: 600, color: '#8A4B00' }}>
-                      {a.rescheduledToId
-                        ? 'Remarcada'
-                        : a.cancelledBy === 'patient'
-                          ? 'Paciente cancelou'
-                          : 'Cancelada pela clínica'}
-                      {a.cancelReason ? ` — ${a.cancelReason}` : ''}
-                    </p>
-                  )}
-                </div>
-                <div className='cdc-line-meta'>
-                  <span
-                    style={{
-                      borderRadius: '999px',
-                      padding: '2px 10px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      backgroundColor: cl.bg,
-                      color: cl.fg,
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {cl.label}
-                  </span>
-                  <span
-                    style={{
-                      borderRadius: '999px',
-                      padding: '2px 10px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      backgroundColor: st.bg,
-                      color: st.fg,
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {/* "Por fechar" é assunto da receção; para o médico está concluída */}
-                    {a.status === 'completed' ? 'Concluída' : sc.label}
-                  </span>
-                </div>
-              </>
-            );
-            return muted || isCancelled ? (
-              <div key={String(a._id)} className='cdc-line' style={rowStyle}>
-                {content}
-              </div>
-            ) : (
-              <Link
-                key={String(a._id)}
-                href={`/doutor/consulta/${String(a._id)}`}
-                className='cdc-line'
-                style={rowStyle}
-              >
-                {content}
-              </Link>
-            );
-          })
+          active.map(renderRow)
         )}
       </div>
+      {/* 02/12/2026: canceladas e faltas fora da lista (como na agenda da receção);
+          continuam visíveis aqui, com o motivo (Victor, 12/11/2026) */}
+      {inactive.length > 0 && (
+        <details
+          style={{
+            backgroundColor: '#FFFFFF',
+            border: '1px solid #EEF1F8',
+            borderRadius: '14px',
+            overflow: 'hidden',
+          }}
+        >
+          <summary
+            style={{
+              cursor: 'pointer',
+              padding: '12px 20px',
+              fontSize: '13px',
+              fontWeight: 600,
+              color: '#6A7186',
+            }}
+          >
+            Canceladas e faltas neste dia · {inactive.length}
+          </summary>
+          {inactive.map(renderRow)}
+        </details>
+      )}
     </div>
   );
 }
