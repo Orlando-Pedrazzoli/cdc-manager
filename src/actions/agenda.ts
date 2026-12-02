@@ -14,6 +14,7 @@ import { dbConnect } from '@/lib/mongodb';
 import {
   clinicOpenRangesForDate,
   computeFreeSlots,
+  STAFF_SLOT_GRID_MIN,
   doctorDayLabel,
   workingRangesForDate,
 } from '@/lib/availability';
@@ -59,8 +60,10 @@ export async function getFreeSlotsAction(params: {
     dateFrom: params.date,
     dateTo: params.date,
     onlineRules: false, // balcão
-    // 02/12/2026: encaixes no balcão (vêm à parte na lista, ver o modal)
+    // 02/12/2026: a receção escreve a hora (de 5 em 5); esta lista serve
+    // para lhe dizer se está livre ou se é encaixe
     allowDoctorOverlap: true,
+    gridMin: STAFF_SLOT_GRID_MIN,
   });
   return slots.map(s => ({ start: s.start, encaixe: !!s.encaixe }));
 }
@@ -116,6 +119,7 @@ export async function getRescheduleSlotsAction(params: {
     onlineRules: false,
     excludeAppointmentId: params.appointmentId,
     allowDoctorOverlap: true,
+    gridMin: STAFF_SLOT_GRID_MIN,
   });
   return slots.map(s => ({ start: s.start, encaixe: !!s.encaixe }));
 }

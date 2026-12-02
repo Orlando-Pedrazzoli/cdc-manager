@@ -103,14 +103,9 @@ export function RescheduleForm({
         const list = res.map(r => r.start);
         // 02/12/2026: horários com o médico ocupado vêm como "encaixe"
         const encaixe = new Set(res.filter(r => r.encaixe).map(r => r.start));
+        // 02/12/2026 (15:56): a hora é escrita pela receção (de 5 em 5);
+        // a lista só diz se está livre ou se é encaixe — não a altera
         setSlots({ key: slotKey, list, encaixe });
-        // a hora escolhida deixa de valer se não estiver na lista; por
-        // omissão, o primeiro horário livre (sem encaixe)
-        setStart(prev =>
-          list.includes(prev)
-            ? prev
-            : (list.find(h => !encaixe.has(h)) ?? list[0] ?? ''),
-        );
       },
     );
     return () => {
@@ -144,52 +139,25 @@ export function RescheduleForm({
           onChange={e => setDate(e.target.value)}
           required
         />
-        {useSlots ? (
-          <Select
-            label='Horário livre *'
-            value={start}
-            onChange={e => setStart(e.target.value)}
-            disabled={loadingSlots || noSlots}
-            required
-            help={
-              noSlots
-                ? 'Sem horários neste dia para este médico'
-                : slots?.encaixe.has(start)
-                  ? 'Encaixe: o médico já tem marcação neste horário.'
-                  : undefined
-            }
-          >
-            {loadingSlots && <option value=''>A carregar…</option>}
-            {noSlots && <option value=''>— Sem horários —</option>}
-            {freeList
-              .filter(h => !slots?.encaixe.has(h))
-              .map(h => (
-                <option key={h} value={h}>
-                  {h}
-                </option>
-              ))}
-            {freeList.some(h => slots?.encaixe.has(h)) && (
-              <optgroup label='Encaixe — o médico já tem marcação'>
-                {freeList
-                  .filter(h => slots?.encaixe.has(h))
-                  .map(h => (
-                    <option key={`e${h}`} value={h}>
-                      {h} · encaixe
-                    </option>
-                  ))}
-              </optgroup>
-            )}
-          </Select>
-        ) : (
-          <Input
-            type='time'
-            label='Hora *'
-            value={start}
-            step={300}
-            onChange={e => setStart(e.target.value)}
-            required
-          />
-        )}
+        <Input
+          type='time'
+          label={`Hora *${loadingSlots ? ' (a verificar…)' : ''}`}
+          value={start}
+          step={300}
+          onChange={e => setStart(e.target.value)}
+          required
+          help={
+            !useSlots || loadingSlots || !start
+              ? undefined
+              : slots?.encaixe.has(start)
+                ? 'ENCAIXE: o médico já tem marcação neste horário.'
+                : freeList.includes(start)
+                  ? 'Livre.'
+                  : noSlots
+                    ? 'O médico não está escalado neste dia — marque "Encaixar fora do horário" para forçar.'
+                    : 'Fora do horário do médico ou clínica cheia — o sistema confirma ao gravar.'
+          }
+        />
         {clinics.length > 1 && (
           <Select
             label='Clínica'
