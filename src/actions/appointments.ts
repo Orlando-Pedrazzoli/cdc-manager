@@ -1223,11 +1223,98 @@ function lisbonHhmm(d: Date): string {
 }
 
 // -----------------------------------------------------------------------------
+// ATRIBUIR MÉDICO a uma marcação que ficou sem médico
+// -----------------------------------------------------------------------------
+// Primeiro dia (Victor, 02/12/2026, ponto 21): "passar as marcações que estão
+// em 'Sem médico' para o médico certo e tirar essa coluna". Até hoje a
+// urgência, a nova marcação e a remarcação aceitavam médico vazio; deixaram
+// de aceitar. As que ficaram para trás são atribuídas aqui, uma a uma, pela
+// receção ou gestão — o programa não adivinha o médico (o registo não o tem).
+// A marcação fica a mesma (mesma hora, mesmo estado); só ganha o médico.
+// Urgência: pode ficar por cima de outra marcação (regra de 02/12, manhã).
+// Marcação normal futura: não pode pisar outra marcação do médico.
+export async function assignDoctorAction(
+  appointmentId: string,
+  doctorId: string,
+): Promise<{ error?: string; success?: true }> {
+  if (!isObjectId(appointmentId) || !isObjectId(doctorId)) {
+    return { error: 'Escolha o médico.' };
+  }
+  await dbConnect();
+  const appt = await Appointment.findById(appointmentId).select(
+    'doctorId clinicId patientId status startAt endAt isUrgent',
+  );
+  if (!appt) return { error: 'Marcação não encontrada.' };
+  if (appt.doctorId) {
+    return { error: 'Esta marcação já tem médico. Para mudar, use Remarcar.' };
+  }
+  let staff;
+  try {
+    staff = await requireStaffForClinic(String(appt.clinicId));
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  const doctor = await Doctor.findById(doctorId).select(
+    'name active clinicSchedules',
+  );
+  if (!doctor || !doctor.active) return { error: 'Médico inválido ou inativo.' };
+  if (
+    !doctor.clinicSchedules.some(
+      cs => String(cs.clinicId) === String(appt.clinicId),
+    )
+  ) {
+    return { error: 'Este médico não trabalha nesta clínica.' };
+  }
+
+  const blocking = (BLOCKING_STATUS as readonly string[]).includes(appt.status);
+  const future = (appt.endAt as Date).getTime() > Date.now();
+  if (blocking && future && !appt.isUrgent) {
+    const free = await isSlotAvailable({
+      clinicId: String(appt.clinicId),
+      doctorId,
+      startAt: appt.startAt as Date,
+      endAt: appt.endAt as Date,
+      excludeAppointmentId: appointmentId,
+      allowDoctorOverlap: false,
+    });
+    if (!free.ok && free.reason === 'doctor-busy') {
+      return {
+        error:
+          'O médico já tem outra marcação a essa hora. Use Remarcar para escolher outra hora.',
+      };
+    }
+  }
+
+  const res = await Appointment.updateOne(
+    { _id: appt._id, doctorId: null },
+    { $set: { doctorId: doctor._id } },
+  );
+  if (res.modifiedCount !== 1) {
+    return { error: 'A marcação foi alterada entretanto — recarregue.' };
+  }
+  await logAudit({
+    userId: staff.id,
+    action: 'update',
+    entityType: 'Appointment',
+    entityId: appointmentId,
+    patientId: String(appt.patientId),
+    clinicId: String(appt.clinicId),
+    summary: `Médico atribuído (estava "Sem médico"): ${doctor.name}`,
+    changedFields: ['doctorId'],
+  });
+  revalidatePath('/admin/agenda');
+  revalidatePath('/admin/sala-espera');
+  revalidatePath('/doutor/agenda');
+  revalidatePath('/doutor/dashboard');
+  return { success: true };
+}
+
+// -----------------------------------------------------------------------------
 // URGÊNCIA / WALK-IN (Fase 2, P5) — "pacientes que chegam à clínica sem
 // marcação". Cria a marcação AGORA, já em 'checked-in' (o paciente está na
 // sala de espera), sem validar disponibilidade: a receção decide encaixar,
 // a qualquer hora e mesmo por cima de outras marcações do médico (02/12/2026).
-// O médico é opcional (coluna "Sem médico" até ser atribuída).
+// Médico obrigatório desde 02/12/2026, noite (primeiro dia, ponto 21).
 // -----------------------------------------------------------------------------
 const walkInSchema = z.object({
   clinicId: z.string().regex(/^[0-9a-fA-F]{24}$/),
@@ -1354,93 +1441,6 @@ export async function createWalkInAction(
         'Não foi possível registar a urgência. Tente novamente; se persistir, contacte o suporte.',
     };
   }
-}
-
-// -----------------------------------------------------------------------------
-// ATRIBUIR MÉDICO a uma marcação que ficou sem médico
-// -----------------------------------------------------------------------------
-// Primeiro dia (Victor, 02/12/2026, ponto 21): "passar as marcações que estão
-// em 'Sem médico' para o médico certo e tirar essa coluna". Até hoje a
-// urgência, a nova marcação e a remarcação aceitavam médico vazio; deixaram
-// de aceitar. As que ficaram para trás são atribuídas aqui, uma a uma, pela
-// receção ou gestão — o programa não adivinha o médico (o registo não o tem).
-// A marcação fica a mesma (mesma hora, mesmo estado); só ganha o médico.
-// Urgência: pode ficar por cima de outra marcação (regra de 02/12, manhã).
-// Marcação normal futura: não pode pisar outra marcação do médico.
-export async function assignDoctorAction(
-  appointmentId: string,
-  doctorId: string,
-): Promise<{ error?: string; success?: true }> {
-  if (!isObjectId(appointmentId) || !isObjectId(doctorId)) {
-    return { error: 'Escolha o médico.' };
-  }
-  await dbConnect();
-  const appt = await Appointment.findById(appointmentId).select(
-    'doctorId clinicId patientId status startAt endAt isUrgent',
-  );
-  if (!appt) return { error: 'Marcação não encontrada.' };
-  if (appt.doctorId) {
-    return { error: 'Esta marcação já tem médico. Para mudar, use Remarcar.' };
-  }
-  let staff;
-  try {
-    staff = await requireStaffForClinic(String(appt.clinicId));
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
-  const doctor = await Doctor.findById(doctorId).select(
-    'name active clinicSchedules',
-  );
-  if (!doctor || !doctor.active) return { error: 'Médico inválido ou inativo.' };
-  if (
-    !doctor.clinicSchedules.some(
-      cs => String(cs.clinicId) === String(appt.clinicId),
-    )
-  ) {
-    return { error: 'Este médico não trabalha nesta clínica.' };
-  }
-
-  const blocking = (BLOCKING_STATUS as readonly string[]).includes(appt.status);
-  const future = (appt.endAt as Date).getTime() > Date.now();
-  if (blocking && future && !appt.isUrgent) {
-    const free = await isSlotAvailable({
-      clinicId: String(appt.clinicId),
-      doctorId,
-      startAt: appt.startAt as Date,
-      endAt: appt.endAt as Date,
-      excludeAppointmentId: appointmentId,
-      allowDoctorOverlap: false,
-    });
-    if (!free.ok && free.reason === 'doctor-busy') {
-      return {
-        error:
-          'O médico já tem outra marcação a essa hora. Use Remarcar para escolher outra hora.',
-      };
-    }
-  }
-
-  const res = await Appointment.updateOne(
-    { _id: appt._id, doctorId: null },
-    { $set: { doctorId: doctor._id } },
-  );
-  if (res.modifiedCount !== 1) {
-    return { error: 'A marcação foi alterada entretanto — recarregue.' };
-  }
-  await logAudit({
-    userId: staff.id,
-    action: 'update',
-    entityType: 'Appointment',
-    entityId: appointmentId,
-    patientId: String(appt.patientId),
-    clinicId: String(appt.clinicId),
-    summary: `Médico atribuído (estava "Sem médico"): ${doctor.name}`,
-    changedFields: ['doctorId'],
-  });
-  revalidatePath('/admin/agenda');
-  revalidatePath('/admin/sala-espera');
-  revalidatePath('/doutor/agenda');
-  revalidatePath('/doutor/dashboard');
-  return { success: true };
 }
 
 // -----------------------------------------------------------------------------
