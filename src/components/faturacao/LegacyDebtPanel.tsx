@@ -8,13 +8,24 @@
 import { formatCents } from '@/lib/commissions';
 import { loadLegacyDebt } from '@/lib/legacy-debt-data';
 import { auth } from '@/lib/auth';
-import { LegacyDebtActions } from '@/components/faturacao/LegacyDebtActions';
+import { LegacyDebtActions, PrintLegacyReceiptButton } from '@/components/faturacao/LegacyDebtActions';
 
 const ptDate = (d: Date) =>
   new Intl.DateTimeFormat('pt-PT', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
+    timeZone: 'Europe/Lisbon',
+  }).format(d);
+
+const ptDateTime = (d: Date) =>
+  new Intl.DateTimeFormat('pt-PT', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
     timeZone: 'Europe/Lisbon',
   }).format(d);
 
@@ -42,7 +53,7 @@ export async function LegacyDebtPanel({ patientId }: { patientId: string }) {
   const role = session?.user?.role ?? '';
   // 02/12/2026: receção e gestão registam pagamentos; só a gestão dá como resolvida
   const canPay = role === 'admin' || role === 'receptionist';
-  if (debt.totalCents <= 0) return null;
+  if (debt.totalCents <= 0 && debt.movements.length === 0) return null;
 
   return (
     <section
@@ -113,6 +124,45 @@ export async function LegacyDebtPanel({ patientId }: { patientId: string }) {
                         dueCents={i.dueCents}
                         canResolve={role === 'admin'}
                       />
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {/* 02/12/2026 (Victor): o que foi pago fica registado na conta-corrente */}
+      {debt.movements.length > 0 && (
+        <div style={{ overflowX: 'auto' }}>
+          <p style={{ margin: '0 0 4px', fontSize: '12px', fontWeight: 700, color: '#1B2A6B' }}>
+            Pagamentos e resoluções no CDC · {debt.movements.length}
+          </p>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr>
+                <th style={th}>Data</th>
+                <th style={th}>Fatura</th>
+                <th style={th}>Meio / motivo</th>
+                <th style={th}>Recibo</th>
+                <th style={{ ...th, textAlign: 'right' }}>Valor</th>
+                {canPay && <th style={th} />}
+              </tr>
+            </thead>
+            <tbody>
+              {debt.movements.map(m => (
+                <tr key={`${m.invoiceId}-${m.paymentId ?? 'resolvida'}`}>
+                  <td style={td}>{ptDateTime(m.date)}</td>
+                  <td style={td}>{m.number}</td>
+                  <td style={td}>
+                    {m.paymentId ? m.methodLabel : <span style={{ color: '#6A7186' }}>Dada como resolvida — {m.note}</span>}
+                    {m.paymentId && m.note && <div style={{ fontSize: '11px', color: '#6A7186' }}>{m.note}</div>}
+                  </td>
+                  <td style={td}>{m.receiptRef ?? '—'}</td>
+                  <td style={{ ...money, color: m.paymentId ? '#0F7B4D' : '#6A7186', fontWeight: 700 }}>{formatCents(m.amountCents)}</td>
+                  {canPay && (
+                    <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                      {m.paymentId && <PrintLegacyReceiptButton legacyInvoiceId={m.invoiceId} paymentId={m.paymentId} />}
                     </td>
                   )}
                 </tr>
