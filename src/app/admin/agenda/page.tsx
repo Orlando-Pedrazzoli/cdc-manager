@@ -402,15 +402,48 @@ export default async function AgendaPage({
   // ---------------------------------------------------------------------------
   const now = new Date();
   const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-  const unconfirmed = await Appointment.find({
-    clinicId: clinic._id,
-    status: 'pending',
-    startAt: { $gt: now, $lte: in24h },
-  })
-    .select('patientId doctorId treatmentTypeId startAt reminder24hSentAt')
-    .sort({ startAt: 1 })
-    .limit(30)
-    .lean();
+  // Primeiro dia (Victor, 02/12/2026, ponto 15): "as consultas de primeira
+  // vez não aparecem na lista de pendentes". Entravam só as das próximas 24 h
+  // e a lista cortava às 30. Agora: todas as pendentes das próximas 24 h
+  // (até 300) e, além disso, as de 1.ª vez (ficha provisória) dos próximos 7
+  // dias — é a quem mais convém ligar antes.
+  const in7d = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const [pending24h, pendingLater] = await Promise.all([
+    Appointment.find({
+      clinicId: clinic._id,
+      status: 'pending',
+      startAt: { $gt: now, $lte: in24h },
+    })
+      .select('patientId doctorId treatmentTypeId startAt reminder24hSentAt')
+      .sort({ startAt: 1 })
+      .limit(300)
+      .lean(),
+    Appointment.find({
+      clinicId: clinic._id,
+      status: 'pending',
+      startAt: { $gt: in24h, $lte: in7d },
+    })
+      .select('patientId doctorId treatmentTypeId startAt reminder24hSentAt')
+      .sort({ startAt: 1 })
+      .limit(300)
+      .lean(),
+  ]);
+  const laterFirstTime = pendingLater.length
+    ? new Set(
+        (
+          await Patient.find({
+            _id: { $in: pendingLater.map(a => a.patientId) },
+            provisional: true,
+          })
+            .select('_id')
+            .lean()
+        ).map(p => String(p._id)),
+      )
+    : new Set<string>();
+  const unconfirmed = [
+    ...pending24h,
+    ...pendingLater.filter(a => laterFirstTime.has(String(a.patientId))),
+  ];
 
   // ---------------------------------------------------------------------------
   // Dados da vista ativa
@@ -1091,8 +1124,8 @@ export default async function AgendaPage({
           >
             <PhoneCall size={16} color='#9A6700' style={{ flexShrink: 0 }} />
             <strong style={{ fontSize: '14px', color: '#9A6700' }}>
-              Pendentes nas próximas 24h — ligar ao paciente (
-              {unconfirmed.length})
+              Por confirmar — próximas 24h e 1.ª vez até 7 dias — ligar ao
+              paciente ({unconfirmed.length})
             </strong>
             <span
               style={{
@@ -1123,6 +1156,12 @@ export default async function AgendaPage({
               const p = patientById.get(String(a.patientId));
               const s = utcToLisbonMin(a.startAt);
               const isToday = s.date === todayStr;
+              const isTomorrow = s.date === shiftDate(todayStr, 1);
+              const dayLabel = isToday
+                ? 'Hoje'
+                : isTomorrow
+                  ? 'Amanhã'
+                  : `${s.date.slice(8, 10)}/${s.date.slice(5, 7)}`;
               return (
                 <div
                   key={String(a._id)}
@@ -1138,10 +1177,25 @@ export default async function AgendaPage({
                       fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    {isToday ? 'Hoje' : 'Amanhã'} {hhmm(s.min)}
+                    {dayLabel} {hhmm(s.min)}
                   </span>
                   <div className='cdc-line-main'>
                     <span style={{ fontWeight: 600, display: 'block' }}>
+                      {p?.provisional && (
+                        <span
+                          style={{
+                            marginRight: 6,
+                            padding: '1px 6px',
+                            borderRadius: 999,
+                            backgroundColor: '#2743A6',
+                            color: '#FFFFFF',
+                            fontSize: '10px',
+                            fontWeight: 800,
+                          }}
+                        >
+                          1.ª VEZ
+                        </span>
+                      )}
                       {p?.name ?? '(paciente removido)'}
                     </span>
                     <span
