@@ -30,7 +30,7 @@ async function main() {
   console.log('SÓ LEITURA — nada é gravado.\n');
 
   const docs = await LegacyInvoice.find({ kind: { $in: ['FT', 'NC'] } })
-    .select('patientId legacyId kind docTypeName voided totalCents paidCents relatedLegacyIds issuedAt displayNumber')
+    .select('patientId legacyId kind docTypeName voided totalCents paidCents relatedLegacyIds issuedAt displayNumber cdcPayments.amountCents cdcResolved')
     .lean();
   const ncByTarget = new Map<string, typeof docs>();
   for (const d of docs) {

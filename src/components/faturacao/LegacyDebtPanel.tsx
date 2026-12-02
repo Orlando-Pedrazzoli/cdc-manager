@@ -7,6 +7,8 @@
 
 import { formatCents } from '@/lib/commissions';
 import { loadLegacyDebt } from '@/lib/legacy-debt-data';
+import { auth } from '@/lib/auth';
+import { LegacyDebtActions } from '@/components/faturacao/LegacyDebtActions';
 
 const ptDate = (d: Date) =>
   new Intl.DateTimeFormat('pt-PT', {
@@ -36,7 +38,10 @@ const td: React.CSSProperties = {
 const money: React.CSSProperties = { ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
 
 export async function LegacyDebtPanel({ patientId }: { patientId: string }) {
-  const debt = await loadLegacyDebt(patientId);
+  const [debt, session] = await Promise.all([loadLegacyDebt(patientId), auth()]);
+  const role = session?.user?.role ?? '';
+  // 02/12/2026: receção e gestão registam pagamentos; só a gestão dá como resolvida
+  const canPay = role === 'admin' || role === 'receptionist';
   if (debt.totalCents <= 0) return null;
 
   return (
@@ -57,7 +62,7 @@ export async function LegacyDebtPanel({ patientId }: { patientId: string }) {
             Dívida do Dentoral
           </h3>
           <p style={{ margin: '3px 0 0', fontSize: '12px', color: '#6A7186' }}>
-            Faturas do sistema antigo que ficaram por pagar. Só consulta: não entra no &quot;Em dívida&quot; abaixo nem nas comissões.
+            Faturas do sistema antigo que ficaram por pagar. Não entram no &quot;Em dívida&quot; abaixo nem nas comissões. Quando o paciente paga, use &quot;Registar pagamento&quot;: a fatura sai daqui quando estiver toda paga.
           </p>
         </div>
         <p style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#B3261E', fontVariantNumeric: 'tabular-nums' }}>
@@ -80,6 +85,7 @@ export async function LegacyDebtPanel({ patientId }: { patientId: string }) {
                 <th style={{ ...th, textAlign: 'right' }}>Total</th>
                 <th style={{ ...th, textAlign: 'right' }}>Pago / creditado</th>
                 <th style={{ ...th, textAlign: 'right' }}>Por pagar</th>
+                {canPay && <th style={th} />}
               </tr>
             </thead>
             <tbody>
@@ -91,7 +97,24 @@ export async function LegacyDebtPanel({ patientId }: { patientId: string }) {
                   <td style={td}>{i.origin}</td>
                   <td style={money}>{formatCents(i.totalCents)}</td>
                   <td style={{ ...money, color: '#0F7B4D' }}>{formatCents(i.paidCents + i.creditedCents)}</td>
-                  <td style={{ ...money, color: '#B3261E', fontWeight: 700 }}>{formatCents(i.dueCents)}</td>
+                  <td style={{ ...money, color: '#B3261E', fontWeight: 700 }}>
+                    {formatCents(i.dueCents)}
+                    {i.cdcPaidCents > 0 && (
+                      <div style={{ fontSize: '11px', fontWeight: 500, color: '#0F7B4D' }}>
+                        recebido no CDC {formatCents(i.cdcPaidCents)}
+                      </div>
+                    )}
+                  </td>
+                  {canPay && (
+                    <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                      <LegacyDebtActions
+                        legacyInvoiceId={i.id}
+                        number={i.number}
+                        dueCents={i.dueCents}
+                        canResolve={role === 'admin'}
+                      />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

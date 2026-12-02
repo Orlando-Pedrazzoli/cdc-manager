@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import {
   isLegacyCreditNote,
+  legacyDentoralDueCents,
+  legacyPaymentError,
   legacyInvoiceDueCents,
   legacyOrigin,
 } from '../../src/lib/legacy-debt';
@@ -33,5 +35,20 @@ assert.equal(isLegacyCreditNote(recibo), false);
 assert.equal(legacyInvoiceDueCents(ft, [recibo]), 7000);
 // nunca negativo
 assert.equal(legacyInvoiceDueCents(ft, [{ ...nc, totalCents: 50000 }]), 0);
+
+// --- Cobrar no CDC (02/12/2026) --------------------------------------------------
+// pagamentos recebidos no CDC abatem; o que ficou no Dentoral não muda
+assert.equal(legacyInvoiceDueCents({ ...ft, cdcPayments: [{ amountCents: 2000 }] }), 5000);
+assert.equal(legacyDentoralDueCents({ ...ft, cdcPayments: [{ amountCents: 2000 }] }), 7000);
+assert.equal(legacyInvoiceDueCents({ ...ft, cdcPayments: [{ amountCents: 2000 }, { amountCents: 5000 }] }), 0);
+// dada como resolvida → sai
+assert.equal(legacyInvoiceDueCents({ ...ft, cdcResolved: { at: new Date() } }), 0);
+// valores aceites: > 0 e até ao que falta
+assert.equal(legacyPaymentError(7000, 7000), null);
+assert.equal(legacyPaymentError(100, 7000), null);
+assert.match(legacyPaymentError(7001, 7000) ?? '', /não pode passar/);
+assert.match(legacyPaymentError(0, 7000) ?? '', /maior do que zero/);
+assert.match(legacyPaymentError(Number.NaN, 7000) ?? '', /maior do que zero/);
+assert.match(legacyPaymentError(500, 0) ?? '', /já não tem valor/);
 
 console.log('✓ historico-divida-dentoral: regras da dívida do Dentoral');
