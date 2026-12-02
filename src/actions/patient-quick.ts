@@ -16,6 +16,7 @@
 'use server';
 
 import { invoiceDueCents } from '@/lib/credit-notes';
+import { loadLegacyDebtTotal } from '@/lib/legacy-debt-data';
 import { attendanceWarning, summarizeAttendance } from '@/lib/attendance';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
@@ -230,6 +231,8 @@ export type PatientQuickView = {
   /** A ficha de anamnese existe e está preenchida */
   hasAnamnesis: boolean;
   dueCents: number;
+  /** 02/12/2026: o que ficou por pagar no Dentoral (só consulta) */
+  legacyDebtCents: number;
   unbilledCents: number;
   unbilledCount: number;
   lastVisitLabel: string | null;
@@ -247,7 +250,7 @@ export async function getPatientQuickViewAction(patientId: string): Promise<Pati
   if (!OBJECT_ID.test(patientId)) return { error: 'Paciente inválido.' };
 
   const now = new Date();
-  const [patient, record, invoices, unbilled, upcoming, lastVisit, clinics, attendance] = await Promise.all([
+  const [patient, record, invoices, unbilled, upcoming, lastVisit, clinics, attendance, legacyDebtCents] = await Promise.all([
     Patient.findById(patientId).select('name processNumber birthDate phone email nif notes status').lean(),
     ClinicalRecord.findOne({ patientId }).select('allergies questionnaire.completedAt questionnaire.data').lean(),
     Invoice.find({ patientId, status: { $ne: 'voided' } }).select('totalCents paidCents status creditNotes.totalCents').lean(),
@@ -260,6 +263,7 @@ export async function getPatientQuickViewAction(patientId: string): Promise<Pati
     Appointment.findOne({ patientId, status: 'completed', startAt: { $lt: now } }).sort({ startAt: -1 }).select('startAt').lean(),
     getActiveClinics(),
     loadAttendance(patientId),
+    loadLegacyDebtTotal(patientId),
   ]);
   if (!patient || patient.status === 'anonymized') return { error: 'Paciente não encontrado.' };
 
@@ -295,6 +299,7 @@ export async function getPatientQuickViewAction(patientId: string): Promise<Pati
     allergies: ((record?.allergies as string[] | undefined) ?? []).filter(Boolean),
     hasAnamnesis: !!(questionnaire?.completedAt ?? questionnaire?.data),
     dueCents: invoices.reduce((a, i) => a + invoiceDueCents(i), 0),
+    legacyDebtCents,
     unbilledCents: unbilled.reduce((a, p) => a + p.priceCents, 0),
     unbilledCount: unbilled.length,
     lastVisitLabel: lastVisit ? dateFmt.format(lastVisit.startAt as Date) : null,

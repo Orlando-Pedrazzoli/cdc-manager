@@ -22,6 +22,7 @@ import Doctor from '@/models/Doctor';
 import { getActiveClinics } from '@/models/Clinic';
 import { clinicLabel } from '@/lib/branding';
 import { CheckoutModal, type BillableAct } from '@/components/cobranca/CheckoutModal';
+import { LegacyDebtPanel } from '@/components/faturacao/LegacyDebtPanel';
 import {
   CREDIT_NOTE_KIND_LABEL,
   creditedCents,
@@ -164,6 +165,8 @@ export async function PatientAccount({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* 02/12/2026: o que o paciente devia no Dentoral (só consulta) */}
+      <LegacyDebtPanel patientId={patientId} />
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         {kpi('Faturado', formatCents(totalBilled))}
         {kpi('Pago', formatCents(totalPaid), '#0F7B4D')}
