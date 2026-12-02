@@ -448,7 +448,12 @@ export function AgendaGrid({
   const [busy, setBusy] = useState(false);
   // 4.ª ronda/03: horário livre sob o rato + nova marcação a partir dele
   const [hover, setHover] = useState<{ col: string; min: number } | null>(null);
-  const [slot, setSlot] = useState<{ doctorId: string; start: string } | null>(null);
+  const [slot, setSlot] = useState<{
+    doctorId: string;
+    start: string;
+    /** Primeiro dia/05: "Marcar próxima consulta" já com o paciente */
+    patient?: { id: string; label: string };
+  } | null>(null);
   // 4.ª ronda/05: ficha rápida do paciente
   const [quick, setQuick] = useState<{ id: string; name: string } | null>(null);
   const clickable = !!newAppointment?.canCreate;
@@ -557,8 +562,28 @@ export function AgendaGrid({
     toast.success(
       closed ? 'Atendimento fechado. Tudo OK.' : 'Atendimento reaberto.',
     );
-    setSelected(null);
+    // Primeiro dia (Victor, 02/12/2026, ponto 05): depois do "Tudo OK" a
+    // janela fica aberta com "Marcar próxima consulta" — o paciente sai do
+    // balcão já com a próxima marcação.
+    if (closed) {
+      setSelected(prev =>
+        prev ? { ...prev, closedAtLabel: 'agora', closedByName: 'si' } : prev,
+      );
+    } else {
+      setSelected(null);
+    }
     router.refresh();
+  };
+
+  /** Primeiro dia/05: abre a Nova marcação com o paciente e o médico */
+  const bookNext = () => {
+    if (!selected) return;
+    setSlot({
+      doctorId: selected.doctorId ?? '',
+      start: '',
+      patient: { id: selected.patientId, label: selected.patientLabel },
+    });
+    setSelected(null);
   };
 
   /** 7.ª ronda/A5: tirar o paciente da sala de espera (anular a chegada) */
@@ -1272,6 +1297,7 @@ export function AgendaGrid({
           initialDate={newAppointment.date}
           initialDoctorId={slot?.doctorId ?? ''}
           preferredStart={slot?.start ?? ''}
+          initialPatient={slot?.patient ?? null}
           doctors={newAppointment.doctors}
           treatments={newAppointment.treatments}
           rooms={newAppointment.rooms ?? []}
@@ -1496,6 +1522,13 @@ export function AgendaGrid({
                   <strong>Atendimento fechado (Tudo OK)</strong> por{' '}
                   {selected.closedByName ?? 'utilizador removido'} em{' '}
                   {selected.closedAtLabel}
+                </span>
+              )}
+              {selected.closedAtLabel && newAppointment && (
+                <span>
+                  <Button size='sm' onClick={bookNext}>
+                    Marcar próxima consulta
+                  </Button>
                 </span>
               )}
               {selected.labDue.length > 0 && (
