@@ -280,9 +280,19 @@ export async function checkoutAction(
 
         // Desconto da faturação: grava o valor cobrado de cada ato (com a
         // mesma guarda: só quem ainda está por cobrar)
+        // Auditoria 2 (02/12/2026): e só se o valor do ato ainda for o que
+        // entrou na fatura (o médico pode tê-lo alterado entretanto)
+        const priceSeen = new Map(
+          procedures.map(p => [String(p._id), p.priceCents] as const),
+        );
         for (const d of discounted) {
           const upd = await Procedure.updateOne(
-            { _id: d.id, status: 'completed', invoiceId: null },
+            {
+              _id: d.id,
+              status: 'completed',
+              invoiceId: null,
+              priceCents: priceSeen.get(String(d.id)),
+            },
             {
               $set: {
                 ...d.next,
@@ -299,10 +309,18 @@ export async function checkoutAction(
           }
         }
 
-        // Guarda contra corrida: só transiciona quem AINDA está elegível
+        // Guarda contra corrida: só transiciona quem AINDA está elegível e
+        // com o valor que entrou na fatura (com desconto, o valor já gravado
+        // acima). Auditoria 2: "Alterar valor" ao mesmo tempo que se cobra.
+        const discountedPrice = new Map(
+          discounted.map(d => [String(d.id), d.next.priceCents] as const),
+        );
         const res = await Procedure.updateMany(
           {
-            _id: { $in: procedures.map(p => p._id) },
+            $or: procedures.map(p => ({
+              _id: p._id,
+              priceCents: discountedPrice.get(String(p._id)) ?? p.priceCents,
+            })),
             status: 'completed',
             invoiceId: null,
           },

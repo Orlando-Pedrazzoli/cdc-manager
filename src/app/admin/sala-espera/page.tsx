@@ -21,7 +21,11 @@ import Appointment from '@/models/Appointment';
 import Patient from '@/models/Patient';
 import Doctor from '@/models/Doctor';
 import TreatmentType from '@/models/TreatmentType';
-import { lisbonToUtc, todayLisbon } from '@/lib/availability';
+import {
+  lisbonToUtc,
+  todayLisbon,
+  workingRangesForDate,
+} from '@/lib/availability';
 import { followUpLabel } from '@/lib/follow-up';
 import { Badge } from '@/components/ui/Badge';
 import AutoRefresh from '@/components/ui/AutoRefresh';
@@ -98,8 +102,16 @@ export default async function SalaEsperaPage({
     .lean();
   // Primeiro dia (Victor, 02/12/2026, ponto 04): filtro por médico — com
   // vários médicos ao mesmo tempo, a sala de espera misturava todos.
+  // Auditoria 2: também os médicos escalados neste dia que ainda não têm
+  // ninguém na sala (não só os que já têm marcações)
+  const scheduledDoctors = (
+    await Doctor.find({ active: true, 'clinicSchedules.clinicId': clinic._id })
+  ).filter(d => workingRangesForDate(d, clinic, date).length > 0);
   const dayDoctorIds = [
-    ...new Set(allAppts.map(a => (a.doctorId ? String(a.doctorId) : '')).filter(Boolean)),
+    ...new Set([
+      ...scheduledDoctors.map(d => String(d._id)),
+      ...allAppts.map(a => (a.doctorId ? String(a.doctorId) : '')).filter(Boolean),
+    ]),
   ];
   const medico =
     sp.medico && dayDoctorIds.includes(sp.medico) ? sp.medico : null;

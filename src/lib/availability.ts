@@ -481,6 +481,69 @@ export async function computeFreeSlots(
 }
 
 // -----------------------------------------------------------------------------
+// Fecho de marcação por médico e por clínica (auditoria 2, 02/12/2026)
+// -----------------------------------------------------------------------------
+// Duas receções a marcar o mesmo médico à mesma hora: cada transação conta as
+// marcações (nenhuma vê a da outra, ainda por gravar) e insere a sua. As duas
+// inserções são documentos diferentes, por isso o MongoDB não as vê em
+// conflito e as duas gravavam ("write skew").
+//
+// Correção: antes de verificar, cada transação ESCREVE no mesmo documento de
+// fecho do médico (e da clínica, por causa da capacidade). Duas transações a
+// escrever no mesmo documento entram em conflito: a segunda recebe um
+// WriteConflict (TransientTransactionError), o withTransaction repete-a e,
+// nessa repetição, ela já vê a marcação da primeira — e recusa. Uma reserva
+// de cada vez por médico/clínica; o volume da clínica não sente a espera.
+// Coleção própria (`bookinglocks`), um documento por médico e por clínica.
+const LOCK_COLLECTION = 'bookinglocks';
+let lockCollectionReady: Promise<void> | null = null;
+
+function ensureLockCollection(): Promise<void> {
+  if (!lockCollectionReady) {
+    const db = mongoose.connection.db;
+    lockCollectionReady = db
+      ? db
+          .createCollection(LOCK_COLLECTION)
+          .then(() => undefined)
+          .catch(() => undefined) // já existe (NamespaceExists) ou sem permissão: o upsert cria
+      : Promise.resolve();
+  }
+  return lockCollectionReady;
+}
+
+export function bookingLockKeys(params: {
+  doctorId: string | null;
+  clinicId: string;
+}): string[] {
+  // Ordem fixa (médico, depois clínica) em todas as escritas: evita que duas
+  // transações fiquem à espera uma da outra por ordens diferentes
+  return [
+    ...(params.doctorId ? [`doctor:${params.doctorId}`] : []),
+    `clinic:${params.clinicId}`,
+  ];
+}
+
+export async function lockBookingResources(params: {
+  doctorId: string | null;
+  clinicId: string;
+  session: mongoose.ClientSession;
+}): Promise<void> {
+  await ensureLockCollection();
+  const db = mongoose.connection.db;
+  if (!db) throw new Error('Base de dados indisponível.');
+  const col = db.collection<{ _id: string; seq: number; at: Date }>(
+    LOCK_COLLECTION,
+  );
+  for (const key of bookingLockKeys(params)) {
+    await col.updateOne(
+      { _id: key },
+      { $inc: { seq: 1 }, $set: { at: new Date() } },
+      { upsert: true, session: params.session },
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Re-verificação ATÓMICA no momento da escrita (dentro da transação)
 // -----------------------------------------------------------------------------
 export async function isSlotAvailable(params: {
@@ -501,6 +564,15 @@ export async function isSlotAvailable(params: {
   | { ok: true; doctorOverlap?: number }
   | { ok: false; reason: 'doctor-busy' | 'clinic-full' }
 > {
+  // Auditoria 2: dentro de uma transação, primeiro o fecho do médico e da
+  // clínica — só depois se conta (ver lockBookingResources)
+  if (params.session) {
+    await lockBookingResources({
+      doctorId: params.doctorId,
+      clinicId: params.clinicId,
+      session: params.session,
+    });
+  }
   const overlap = {
     status: { $in: BLOCKING_STATUS },
     startAt: { $lt: params.endAt },
