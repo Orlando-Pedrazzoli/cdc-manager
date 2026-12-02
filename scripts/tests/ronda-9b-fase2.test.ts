@@ -15,7 +15,7 @@ import {
   parseDiscountField,
 } from '../../src/lib/checkout-discount';
 import { budgetIndicatorsByDoctor, budgetTicketStats } from '../../src/lib/budgets';
-import { intervalsOverlap, overlapWarningText } from '../../src/lib/appointment-overlap';
+import { intervalsOverlap } from '../../src/lib/appointment-overlap';
 import {
   consultDelay,
   delayPeriodRange,
@@ -160,23 +160,14 @@ test('orçamentos: indicadores por médico', () => {
   );
 });
 
-test('sobreposição: intervalos e texto do aviso', () => {
+// O texto do aviso da urgência saiu a 02/12/2026 (a urgência regista-se
+// sempre) — ver scripts/tests/urgencia-sobreposta-02-12.test.ts
+test('sobreposição: intervalos', () => {
   const t = (h: number, m = 0) => Date.UTC(2026, 10, 25, h, m);
   assert.equal(intervalsOverlap(t(10), t(10, 30), t(10, 15), t(10, 45)), true);
   // encostadas não se sobrepõem
   assert.equal(intervalsOverlap(t(10), t(10, 30), t(10, 30), t(11)), false);
   assert.equal(intervalsOverlap(t(10), t(10, 30), t(9), t(10)), false);
-  assert.equal(overlapWarningText('Dra. ANA', []), '');
-  const one = overlapWarningText('Dra. ANA', [
-    { startLabel: '15:00', endLabel: '15:30', patientName: 'Maria Silva' },
-  ]);
-  assert.ok(one.includes('Dra. ANA já tem marcação neste horário: 15:00–15:30 (Maria Silva)'));
-  const many = overlapWarningText(
-    'Dr. RUI',
-    [1, 2, 3, 4].map(i => ({ startLabel: `1${i}:00`, endLabel: `1${i}:30`, patientName: null })),
-  );
-  assert.ok(many.includes('marcações'));
-  assert.ok(many.includes('e mais 1'));
 });
 
 test('atrasos: tempo para lá do fim marcado e início tardio', () => {
