@@ -70,7 +70,7 @@ const STATUS_VARIANT: Record<
 export default async function SalaEsperaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ clinic?: string; date?: string }>;
+  searchParams: Promise<{ clinic?: string; date?: string; medico?: string }>;
 }) {
   const sp = await searchParams;
   const session = await auth();
@@ -87,7 +87,7 @@ export default async function SalaEsperaPage({
     clinics.find(c => c.slug === sp.clinic) ?? (await defaultClinicForPost(clinics));
   if (!clinic) return null;
 
-  const appts = await Appointment.find({
+  const allAppts = await Appointment.find({
     clinicId: clinic._id,
     startAt: { $gte: lisbonToUtc(date, 0), $lt: lisbonToUtc(date, 24 * 60) },
     status: { $in: ['checked-in', 'in-progress', 'completed', 'no-show'] },
@@ -96,6 +96,16 @@ export default async function SalaEsperaPage({
       'patientId doctorId treatmentTypeId startAt status isUrgent checkedInAt startedAt completedAt followUp',
     )
     .lean();
+  // Primeiro dia (Victor, 02/12/2026, ponto 04): filtro por médico — com
+  // vários médicos ao mesmo tempo, a sala de espera misturava todos.
+  const dayDoctorIds = [
+    ...new Set(allAppts.map(a => (a.doctorId ? String(a.doctorId) : '')).filter(Boolean)),
+  ];
+  const medico =
+    sp.medico && dayDoctorIds.includes(sp.medico) ? sp.medico : null;
+  const appts = medico
+    ? allAppts.filter(a => String(a.doctorId) === medico)
+    : allAppts;
 
   const [patients, doctors, treatments] = await Promise.all([
     Patient.find({ _id: { $in: appts.map(a => a.patientId) } })
@@ -181,8 +191,15 @@ export default async function SalaEsperaPage({
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   })();
 
-  const href = (over: { clinic?: string; date?: string }) =>
-    `/admin/sala-espera?clinic=${over.clinic ?? clinic.slug}&date=${over.date ?? date}`;
+  const href = (over: { clinic?: string; date?: string; medico?: string | null }) => {
+    const m = over.medico === undefined ? medico : over.medico;
+    // ao mudar de clínica o filtro de médico cai
+    const keepM = over.clinic && over.clinic !== clinic.slug ? null : m;
+    return `/admin/sala-espera?clinic=${over.clinic ?? clinic.slug}&date=${over.date ?? date}${keepM ? `&medico=${keepM}` : ''}`;
+  };
+  const dayDoctors = dayDoctorIds
+    .map(id => ({ id, name: dById.get(id)?.name ?? 'Médico' }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt'));
 
   // --- estilos ---
   const card: React.CSSProperties = {
@@ -317,6 +334,31 @@ export default async function SalaEsperaPage({
           </Link>
         </div>
       </div>
+
+      {dayDoctors.length > 1 && (
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontSize: '13px', fontWeight: 600, color: '#6A7186', marginRight: 4 }}>
+            Médico:
+          </span>
+          {[{ id: null as string | null, name: 'Todos' }, ...dayDoctors].map(d => {
+            const active = medico === d.id;
+            return (
+              <Link
+                key={d.id ?? 'todos'}
+                href={href({ medico: d.id })}
+                style={{
+                  ...navBtn,
+                  padding: '6px 10px',
+                  ...(active ? { backgroundColor: '#2743A6', color: '#FFFFFF' } : {}),
+                }}
+                aria-current={active ? 'page' : undefined}
+              >
+                {d.name}
+              </Link>
+            );
+          })}
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
         {kpi(
