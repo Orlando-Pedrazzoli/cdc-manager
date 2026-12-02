@@ -36,3 +36,38 @@ export async function pdfToA5(bytes: Uint8Array | ArrayBuffer): Promise<Uint8Arr
   }
   return out.save();
 }
+
+const isPdf = (b: Uint8Array) => b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46; // %PDF
+
+/**
+ * Link "Descarregar" da página de download do Moloni. O `documents/getPDFLink`
+ * devolve uma página HTML ("… | Powered by Moloni") e não o PDF; o ficheiro
+ * está no link `index.php?action=getDownload&h=…&d=…&e=…&i=…` dessa página
+ * (visto em produção a 02/12/2026).
+ */
+export function findMoloniDownloadHref(html: string, pageUrl: string): string | null {
+  const m = html.match(/href\s*=\s*["']([^"']*action=getDownload[^"']*)["']/i);
+  if (!m) return null;
+  const href = m[1].replace(/&amp;/g, '&');
+  try {
+    return new URL(href, pageUrl).toString();
+  } catch {
+    return null;
+  }
+}
+
+/** Descarrega o PDF certificado a partir do link do Moloni (segue a página de download) */
+export async function fetchMoloniPdf(url: string): Promise<Uint8Array> {
+  const first = await fetch(url, { cache: 'no-store', redirect: 'follow' });
+  if (!first.ok) throw new Error(`O Moloni respondeu ${first.status}.`);
+  const firstBytes = new Uint8Array(await first.arrayBuffer());
+  if (isPdf(firstBytes)) return firstBytes;
+  const html = new TextDecoder('utf-8').decode(firstBytes);
+  const dl = findMoloniDownloadHref(html, first.url || url);
+  if (!dl) throw new Error('A página do Moloni não tem o link do PDF.');
+  const second = await fetch(dl, { cache: 'no-store', redirect: 'follow' });
+  if (!second.ok) throw new Error(`O Moloni não entregou o PDF (${second.status}).`);
+  const bytes = new Uint8Array(await second.arrayBuffer());
+  if (!isPdf(bytes)) throw new Error('O Moloni não devolveu um PDF.');
+  return bytes;
+}

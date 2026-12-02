@@ -432,7 +432,22 @@ async function getDocument(documentId: number): Promise<MoloniDoc> {
     document_id: documentId,
   });
 }
+/**
+ * 02/12/2026: o Moloni pode responder sem `document_id` (visto com faturas de
+ * 0,00 €). Sem esta verificação, `documents/getOne` com id vazio devolvia
+ * outro documento e a fatura ficava com o número de outra (FT COL2026/1).
+ */
+export function requireDocumentId(ins: unknown, endpoint: string): number {
+  const id = (ins as { document_id?: unknown } | null)?.document_id;
+  if (typeof id === 'number' && Number.isInteger(id) && id > 0) return id;
+  throw new Error(
+    `Moloni ${endpoint}: o documento não foi criado (resposta sem document_id: ${JSON.stringify(ins).slice(0, 200)}).`,
+  );
+}
+
 async function docLabel(documentId: number) {
+  if (!(Number.isInteger(documentId) && documentId > 0))
+    throw new Error('Moloni: documento sem id.');
   const doc = await getDocument(documentId);
   return {
     number: documentNumberLabel(doc) || String(documentId),
@@ -470,8 +485,9 @@ export async function insertInvoice(input: {
       status: 1, // fechado (emitido e comunicado)
     },
   );
-  const l = await docLabel(ins.document_id);
-  return { documentId: ins.document_id, ...l, setId };
+  const documentId = requireDocumentId(ins, 'invoices/insert');
+  const l = await docLabel(documentId);
+  return { documentId, ...l, setId };
 }
 
 // --- Recibo (RC) — um por pagamento, associado à fatura ------------------------------
@@ -509,8 +525,9 @@ export async function insertReceipt(input: {
       status: 1,
     },
   );
-  const l = await docLabel(ins.document_id);
-  return { documentId: ins.document_id, number: l.number };
+  const documentId = requireDocumentId(ins, 'receipts/insert');
+  const l = await docLabel(documentId);
+  return { documentId, number: l.number };
 }
 
 // --- Nota de crédito (NC) — total ou parcial, associada à fatura ---------------------
@@ -551,8 +568,9 @@ export async function insertCreditNote(input: {
       status: 1,
     },
   );
-  const l = await docLabel(ins.document_id);
-  return { documentId: ins.document_id, number: l.number };
+  const documentId = requireDocumentId(ins, 'creditNotes/insert');
+  const l = await docLabel(documentId);
+  return { documentId, number: l.number };
 }
 
 export async function documentPdfLink(

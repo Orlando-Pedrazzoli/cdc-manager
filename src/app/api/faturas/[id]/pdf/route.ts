@@ -15,7 +15,7 @@ import { dbConnect } from '@/lib/mongodb';
 import Invoice from '@/models/Invoice';
 import User, { canOperateClinic } from '@/models/User';
 import { documentPdfLink } from '@/lib/moloni';
-import { parsePaper, pdfToA5 } from '@/lib/invoice-pdf';
+import { fetchMoloniPdf, parsePaper, pdfToA5 } from '@/lib/invoice-pdf';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,9 +56,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   try {
     const url = await documentPdfLink(inv.moloniDocumentId);
     if (!url) return text('O Moloni não devolveu o PDF.', 502);
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return text(`O Moloni não entregou o PDF (${res.status}).`, 502);
-    const original = new Uint8Array(await res.arrayBuffer());
+    const original = await fetchMoloniPdf(url);
     const paper = parsePaper(new URL(req.url).searchParams.get('papel'));
     const bytes = paper === 'a5' ? await pdfToA5(original) : original;
     const name = `${(inv.moloniDocumentNumber ?? 'fatura').replace(/[^\w.-]+/g, '_')}${paper === 'a5' ? '-A5' : ''}.pdf`;
@@ -72,6 +70,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     });
   } catch (e) {
     console.error('[fatura pdf]', e);
-    return text('Não foi possível obter o PDF da fatura.', 502);
+    return text(e instanceof Error ? e.message : 'Não foi possível obter o PDF da fatura.', 502);
   }
 }

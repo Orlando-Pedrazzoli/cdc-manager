@@ -125,6 +125,8 @@ export async function emitInvoiceFor(
   if (!inv) throw new Error('Documento não encontrado.');
   if (inv.status === 'voided') throw new Error('Documento anulado.');
   if (inv.moloniDocumentId) throw new Error('Já emitido no Moloni.');
+  if ((inv.totalCents ?? 0) <= 0)
+    throw new Error('Documento de 0,00 €: não há fatura a emitir no Moloni.');
 
   const clinicSlug = await clinicSlugOf(inv.clinicId);
   const customerId = await customerFor(inv);
@@ -299,6 +301,8 @@ export async function emitCreditNoteFor(
  */
 export type EmitOutcome =
   | { status: 'off' }
+  /** 02/12/2026: cobrança de 0,00 € — não há documento fiscal a emitir */
+  | { status: 'zero' }
   | { status: 'emitted'; number: string }
   | { status: 'failed'; error: string };
 
@@ -307,9 +311,10 @@ export async function tryEmitInvoice(invoiceId: string): Promise<EmitOutcome> {
   try {
     await dbConnect();
     const inv = await Invoice.findById(invoiceId)
-      .select('status moloniDocumentId moloniDocumentNumber issuedByUserId')
+      .select('status moloniDocumentId moloniDocumentNumber issuedByUserId totalCents')
       .lean();
     if (!inv || inv.status === 'voided') return { status: 'off' };
+    if (!inv.moloniDocumentId && (inv.totalCents ?? 0) <= 0) return { status: 'zero' };
     if (inv.moloniDocumentId)
       return { status: 'emitted', number: inv.moloniDocumentNumber ?? '' };
     const r = await emitInvoiceFor(invoiceId, {
