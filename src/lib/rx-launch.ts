@@ -93,31 +93,6 @@ export function normalizeKodakFolder(raw: string | null | undefined): string | n
 }
 
 /**
- * Pasta Kodak de um paciente que ainda não tem nenhuma (02/12/2026).
- * Era o Dentoral que atribuía o código (inicial do nome + sequência) no
- * primeiro clique em "Kodak"; sem Dentoral, as fichas criadas no CDC Clínicas
- * ficavam sem pasta e sem botão (Victor, 02/12: "em fichas de primeira vez").
- * Regra: inicial do nome (como o Dentoral) + (5 000 000 + n.º de processo)
- *   ex.: YAROSLAV SHYYAN, processo 91480 → Y5091480 (Y.RVG\Y5091480)
- * · as sequências do Dentoral andam nos milhares — nunca chegam a 5 000 000,
- *   por isso não há colisão com as pastas migradas;
- * · é gravada na ficha na primeira vez (lib/rx-folder.ensureKodakFolder):
- *   corrigir o nome depois não muda a pasta.
- * null sem n.º de processo válido (pré-marcação) ou sem nome.
- */
-export const KODAK_NEW_OFFSET = 5_000_000;
-export function kodakNewFolder(
-  processNumber: number | null | undefined,
-  name: string | null | undefined,
-): string | null {
-  if (processNumber == null || !Number.isInteger(processNumber)) return null;
-  if (processNumber < 1 || processNumber >= KODAK_NEW_OFFSET) return null;
-  const initial = rxCleanName(name).match(/\p{L}/u)?.[0];
-  if (!initial) return null;
-  return normalizeKodakFolder(`${initial}${KODAK_NEW_OFFSET + processNumber}`);
-}
-
-/**
  * Endereço que abre o paciente no CS Imaging do posto, a partir do código
  * da pasta (ex.: "J0002369" → J.RVG\J0002369). null se o código for inválido.
  * A raiz (Z:\ nos gabinetes) é configuração do posto, não vai no endereço.
@@ -134,9 +109,6 @@ export function kodakLaunchUrl(patient: {
   const dir = `${folder[0]}.RVG\\${folder}`;
   return (
     `cdcrx://kodak/?dir=${encodeURIComponent(dir)}` +
-    `&name=${encodeURIComponent(name)}` +
-    // novo=1: se a pasta ainda não existir no arquivo (1.ª radiografia), o
-    // lançador deixa o Kodak criá-la (postos com "kodakCriar", por omissão)
-    `&novo=1`
+    `&name=${encodeURIComponent(name)}`
   );
 }

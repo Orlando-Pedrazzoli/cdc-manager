@@ -15,7 +15,7 @@ import { useActionState, useMemo, useState } from 'react';
 import { invoicePdfUrl, printPdf } from '@/lib/print-pdf';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { CalendarPlus, CheckCircle2, ReceiptEuro } from 'lucide-react';
+import { ReceiptEuro } from 'lucide-react';
 import { checkoutAction, type BillingActionState } from '@/actions/billing';
 import { formatCents } from '@/lib/commissions';
 import {
@@ -34,7 +34,6 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
-import { NewAppointmentModal } from '@/components/agenda/NewAppointmentModal';
 
 export interface BillableAct {
   id: string;
@@ -52,27 +51,6 @@ interface CheckoutModalProps {
   acts: BillableAct[];
   /** Texto do botão que abre o checkout (ex.: "Faturar" na conta-corrente) */
   buttonLabel?: string;
-  /**
-   * Victor (02/12/2026): "ao faturar, já ter opção dentro da caixa de fazer a
-   * marcação da próxima consulta". Com isto, depois de registar a cobrança a
-   * caixa fica aberta com "Marcar próxima consulta" (o modal de nova
-   * marcação abre já com o paciente). Sem isto, fecha como antes.
-   */
-  nextBooking?: NextBookingConfig;
-}
-
-export interface NextBookingConfig {
-  clinic?: { label: string; color: string };
-  /** Dia de hoje (YYYY-MM-DD, Lisboa) — o modal abre neste dia */
-  today: string;
-  doctors: { id: string; name: string }[];
-  treatments: { id: string; name: string; category?: string | null }[];
-  rooms?: { id: string; name: string }[];
-  promo?: string | null;
-  /** Médico dos atos cobrados (fica escolhido se trabalhar no dia) */
-  suggestedDoctorId?: string | null;
-  /** O que o médico pediu ao concluir ("próxima consulta: …") */
-  followUp?: string[];
 }
 
 /**
@@ -108,19 +86,9 @@ function CheckoutModalInner({
   patientNif,
   acts,
   buttonLabel = 'Cobrar',
-  nextBooking,
 }: CheckoutModalProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  // 02/12/2026: depois de cobrar — "Marcar próxima consulta" na mesma caixa
-  const [done, setDone] = useState<string | null>(null);
-  const [booking, setBooking] = useState(false);
-  const finish = () => {
-    setDone(null);
-    setBooking(false);
-    setOpen(false);
-    router.refresh();
-  };
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(acts.map(a => a.id)),
   );
@@ -186,24 +154,13 @@ function CheckoutModalInner({
             duration: 6000,
           });
         }
+        setOpen(false);
         setReview(false);
         // 28/11: se o paciente ficar na fila (cobrança de só alguns atos), a
         // próxima cobrança não herda o segundo meio da anterior
         setSecondMethod('');
         setSecondEuros('');
-        if (nextBooking) {
-          // A caixa fica aberta com a marcação da próxima consulta; a página
-          // só atualiza ao fechar (senão o paciente sai da fila e a caixa
-          // desaparece antes de se marcar)
-          setDone(
-            moloni?.status === 'emitted' && moloni.number
-              ? `Cobrança registada — fatura ${moloni.number}.`
-              : 'Cobrança registada.',
-          );
-        } else {
-          setOpen(false);
-          router.refresh();
-        }
+        router.refresh();
       }
       if (result && 'error' in result) setReview(false);
       return result;
@@ -302,83 +259,8 @@ function CheckoutModalInner({
         {buttonLabel}
       </Button>
 
-      {/* Só montado ao marcar: a fila de cobranças tem um destes por
-          paciente e o modal pede dados ao servidor quando está montado */}
-      {nextBooking && booking && (
-        <NewAppointmentModal
-          open
-          onClose={finish}
-          clinicId={clinicId}
-          clinic={nextBooking.clinic}
-          initialDate={nextBooking.today}
-          initialDoctorId={nextBooking.suggestedDoctorId ?? ''}
-          initialPatient={{ id: patientId, label: patientName }}
-          doctors={nextBooking.doctors}
-          treatments={nextBooking.treatments}
-          rooms={nextBooking.rooms ?? []}
-          promo={nextBooking.promo ?? null}
-        />
-      )}
-
       <Modal
-        open={open && done !== null && !booking}
-        onClose={finish}
-        title={`Cobrança registada — ${patientName}`}
-        maxWidth={520}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <p
-            style={{
-              margin: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              fontSize: '14px',
-              fontWeight: 600,
-              color: '#14432B',
-            }}
-          >
-            <CheckCircle2 size={18} color='#1F7A4C' />
-            {done}
-          </p>
-          {(nextBooking?.followUp ?? []).map((t, i) => (
-            <p
-              key={i}
-              style={{
-                margin: 0,
-                padding: '8px 12px',
-                borderRadius: 8,
-                backgroundColor: '#FFF6E5',
-                border: '1px solid #F5C96B',
-                fontSize: '13px',
-                fontWeight: 700,
-                color: '#8A5A00',
-              }}
-            >
-              {t}
-            </p>
-          ))}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'flex-end',
-              gap: 10,
-              flexWrap: 'wrap',
-            }}
-          >
-            <Button type='button' variant='outline' onClick={finish}>
-              Fechar
-            </Button>
-            <Button type='button' onClick={() => setBooking(true)}>
-              <CalendarPlus size={15} style={{ marginRight: 6 }} />
-              Marcar próxima consulta
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={open && done === null}
+        open={open}
         onClose={() => {
           setOpen(false);
           setReview(false);

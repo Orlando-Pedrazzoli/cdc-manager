@@ -5,7 +5,6 @@ import {
   irysLaunchUrl,
   irysPatId,
   kodakLaunchUrl,
-  kodakNewFolder,
   normalizeKodakFolder,
   rxCleanName,
   rxSplitName,
@@ -111,20 +110,6 @@ test('Kodak: a migração limpa os valores da rx_kodak (código ou caminho)', ()
 test('Kodak: o endereço só aceita o código simples, nunca um caminho', () => {
   assert.equal(kodakLaunchUrl({ folder: 'Z:\\J.RVG\\J0002369', name: 'Ana Silva' }), null);
   assert.equal(kodakLaunchUrl({ folder: 'J.RVG/J0002369', name: 'Ana Silva' }), null);
-});
-
-test('Kodak: ficha de 1.ª vez recebe pasta nova (inicial + 5 000 000 + processo)', () => {
-  assert.equal(kodakNewFolder(91480, 'Yaroslav Shyyan'), 'Y5091480');
-  assert.equal(kodakNewFolder(1, 'élio costa'), 'É5000001');
-  assert.equal(kodakNewFolder(4_999_999, 'Ana'), 'A9999999');
-  for (const [p, n] of [[null, 'Ana'], [0, 'Ana'], [5_000_000, 'Ana'], [12, ''], [12, '123']] as const) {
-    assert.equal(kodakNewFolder(p, n), null, `${p} ${n}`);
-  }
-  const q = query(kodakLaunchUrl({ folder: kodakNewFolder(91480, 'Yaroslav Shyyan'), name: 'Yaroslav Shyyan' })!);
-  assert.equal(q.get('dir'), 'Y.RVG\\Y5091480');
-  assert.equal(q.get('novo'), '1');
-  const m = LAUNCHER_DIR.exec(q.get('dir')!);
-  assert.ok(m && m[1] === m[2]);
 });
 
 console.log(`\n${n} testes OK (rx-launch)`);

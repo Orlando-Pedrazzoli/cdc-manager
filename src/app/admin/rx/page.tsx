@@ -22,7 +22,6 @@
 // cada pedido por captar, para não ter de ir à ficha do paciente.
 // =============================================================================
 
-import { ensureKodakFolder } from '@/lib/rx-folder';
 import { defaultClinicForPost } from '@/lib/post-clinic';
 import Link from 'next/link';
 import { dbConnect } from '@/lib/mongodb';
@@ -113,16 +112,14 @@ export default async function RxQueuePage({
       .select('name')
       .lean(),
   ]);
-  // Fichas de 1.ª vez (sem pasta do Dentoral) recebem aqui a pasta nova
-  const folders = await Promise.all(patients.map(p => ensureKodakFolder(p)));
   const patientById = new Map(
-    patients.map((p, i) => [
+    patients.map(p => [
       String(p._id),
       {
         name: p.name,
         proc: String(p.processNumber ?? ''),
         processNumber: (p.processNumber as number | null | undefined) ?? null,
-        kodakFolder: folders[i],
+        kodakFolder: (p.kodakFolder as string | null | undefined) ?? null,
       },
     ]),
   );

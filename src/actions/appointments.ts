@@ -70,8 +70,9 @@ import {
   findPatientByPhone,
 } from '@/lib/provisional-patient';
 import {
-  findPatientsForSearch,
+  PATIENT_SEARCH_SELECT,
   patientSearchOr,
+  toPatientSearchHit,
   type PatientSearchHit,
 } from '@/lib/patient-search';
 
@@ -481,18 +482,14 @@ export async function createAppointmentAction(
   const confirmToken = randomBytes(24).toString('base64url');
   try {
     let appointmentId = '';
-    let doctorOverlap = 0;
     await session.withTransaction(async () => {
-      // 02/12/2026 (Victor): encaixes — o médico ocupado não bloqueia
       const free = await isSlotAvailable({
         clinicId: data.clinicId,
         doctorId: data.doctorId,
         startAt,
         endAt,
         session,
-        allowDoctorOverlap: true,
       });
-      doctorOverlap = free.ok ? (free.doctorOverlap ?? 0) : 0;
       if (!free.ok) {
         throw new Error(
           free.reason === 'doctor-busy'
@@ -531,7 +528,7 @@ export async function createAppointmentAction(
       entityId: appointmentId,
       patientId,
       clinicId: data.clinicId,
-      summary: `Marcação criada: ${treatment.name} a ${data.date} ${data.start}${isPreBooking ? ' (pré-marcação, ficha por completar)' : ''}${doctorOverlap > 0 ? ` (encaixe: sobreposta a ${doctorOverlap} marcação(ões) do médico)` : ''}`,
+      summary: `Marcação criada: ${treatment.name} a ${data.date} ${data.start}${isPreBooking ? ' (pré-marcação, ficha por completar)' : ''}`,
     });
     // Uma cancelada que ainda estava à vista neste horário sai da grelha:
     // "só sai dali quando se vai marcar outra pessoa" (Victor, 12/11/2026).
@@ -998,7 +995,6 @@ export async function rescheduleAppointmentAction(
         endAt,
         session,
         excludeAppointmentId: appointmentId, // o próprio slot antigo não conta
-        allowDoctorOverlap: true, // 02/12/2026: encaixes
       });
       if (!free.ok) {
         throw new Error(
@@ -1089,18 +1085,15 @@ export async function rescheduleAppointmentAction(
 // -----------------------------------------------------------------------------
 // ALTERAR DURAÇÃO (apontamento 01 da 2.ª reunião) — "depois de criada a
 // marcação, não é possível estender o horário do paciente na agenda".
-// Move só o endAt, em passos de 5 min (02/12/2026); nunca toca no startAt (para isso há
+// Move só o endAt, em passos de 15 min; nunca toca no startAt (para isso há
 // a remarcação). Estender re-verifica sobreposição/capacidade APENAS na
 // janela acrescentada, dentro de transação, como as outras escritas.
 // Encurtar nunca conflitua. Não impõe o horário do médico: tal como o
 // walk-in, encaixar fora do horário é decisão da receção — o que se garante
 // é que não pisa outra marcação.
 // -----------------------------------------------------------------------------
-// 02/12/2026 (Victor): "a duração de consulta ser editável de 5 em 5 minutos,
-// e não em 15 em 15". Estender por cima da marcação seguinte do mesmo médico
-// também é permitido (encaixe) — só a capacidade da clínica é verificada.
-const DURATION_STEP_MIN = 5; // o cliente usa os mesmos passos (AgendaGrid)
-const DURATION_MIN_MIN = 5;
+const DURATION_STEP_MIN = 15; // o cliente usa os mesmos passos (AgendaGrid)
+const DURATION_MIN_MIN = 15;
 const DURATION_MAX_MIN = 8 * 60;
 const DURATION_EDITABLE: AppointmentStatus[] = [
   'pending',
@@ -1162,7 +1155,6 @@ export async function updateAppointmentDurationAction(
           endAt: newEnd,
           session,
           excludeAppointmentId: appointmentId,
-          allowDoctorOverlap: true,
         });
         if (!free.ok) {
           throw new Error(
@@ -1376,6 +1368,11 @@ export async function findPatientsAction(
     return [];
   }
 
-  // 02/12/2026: as pré-marcações (1.ª vez) também aparecem
-  return findPatientsForSearch({ status: 'active', $or: or });
+  const patients = await Patient.find({ status: 'active', $or: or })
+    .sort({ processNumber: -1 })
+    .limit(8)
+    .select(PATIENT_SEARCH_SELECT)
+    .lean();
+
+  return Promise.all(patients.map(toPatientSearchHit));
 }

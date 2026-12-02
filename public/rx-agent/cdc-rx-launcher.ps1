@@ -16,10 +16,10 @@
 # a pasta tem de ser <inicial>.RVG\<inicial + 7 digitos>. Os executaveis e a
 # raiz do arquivo vem do cdc-rx.config.json do posto, nunca do endereco.
 #
-# Pastas novas: so com "kodakCriar": true no config do posto (ligado por
-# omissao desde o instalador 4, 02/12/2026) E novo=1 no endereco e que o
-# Kodak e chamado para uma pasta que ainda nao existe (e o Kodak que a cria,
-# como acontecia com o Dentoral na 1.a radiografia de um paciente novo).
+# Pastas novas: por omissao a pasta do paciente tem de JA EXISTIR. So com
+# "kodakCriar": true no config do posto E novo=1 no endereco e que o Kodak e
+# chamado para uma pasta que ainda nao existe (e o Kodak que a cria, como
+# acontece com o Dentoral).
 #
 # Ficheiro so com ASCII, sem BOM: e servido em /rx-agent/ e descarregado
 # pelo instalar.ps1.

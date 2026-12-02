@@ -89,11 +89,9 @@ export function RescheduleForm({
   // Horários livres do médico escolhido (null = a carregar)
   const useSlots = doctorId !== '' && !force;
   const slotKey = `${clinicId}|${doctorId}|${date}`;
-  const [slots, setSlots] = useState<{
-    key: string;
-    list: string[];
-    encaixe: Set<string>;
-  } | null>(null);
+  const [slots, setSlots] = useState<{ key: string; list: string[] } | null>(
+    null,
+  );
   useEffect(() => {
     if (!useSlots || !date) return;
     let alive = true;
@@ -101,16 +99,9 @@ export function RescheduleForm({
       res => {
         if (!alive) return;
         const list = res.map(r => r.start);
-        // 02/12/2026: horários com o médico ocupado vêm como "encaixe"
-        const encaixe = new Set(res.filter(r => r.encaixe).map(r => r.start));
-        setSlots({ key: slotKey, list, encaixe });
-        // a hora escolhida deixa de valer se não estiver na lista; por
-        // omissão, o primeiro horário livre (sem encaixe)
-        setStart(prev =>
-          list.includes(prev)
-            ? prev
-            : (list.find(h => !encaixe.has(h)) ?? list[0] ?? ''),
-        );
+        setSlots({ key: slotKey, list });
+        // a hora escolhida deixa de valer se não estiver livre
+        setStart(prev => (list.includes(prev) ? prev : (list[0] ?? '')));
       },
     );
     return () => {
@@ -146,24 +137,22 @@ export function RescheduleForm({
         />
         {useSlots ? (
           <Select
-            label='Horário *'
+            label='Horário livre *'
             value={start}
             onChange={e => setStart(e.target.value)}
             disabled={loadingSlots || noSlots}
             required
             help={
               noSlots
-                ? 'Sem horários neste dia para este médico'
-                : slots?.encaixe.has(start)
-                  ? 'Encaixe: o médico já tem marcação neste horário.'
-                  : undefined
+                ? 'Sem horários livres neste dia para este médico'
+                : undefined
             }
           >
             {loadingSlots && <option value=''>A carregar…</option>}
             {noSlots && <option value=''>— Sem horários —</option>}
             {freeList.map(h => (
               <option key={h} value={h}>
-                {slots?.encaixe.has(h) ? `${h} · encaixe` : h}
+                {h}
               </option>
             ))}
           </Select>

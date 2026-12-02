@@ -29,10 +29,7 @@ import LabCase from '@/models/LabCase';
 import Supplier from '@/models/Supplier';
 import { patientSearchOr } from '@/lib/patient-search';
 import { getActiveClinics } from '@/models/Clinic';
-import { clinicBadge, clinicLabel } from '@/lib/branding';
-import TreatmentType from '@/models/TreatmentType';
-import Warehouse from '@/models/Warehouse';
-import { getOrganizationSettings } from '@/lib/org-settings';
+import { clinicLabel } from '@/lib/branding';
 import { lisbonToUtc, todayLisbon } from '@/lib/availability';
 import { cobrancaOpensToday } from '@/lib/cobranca-filters';
 import { formatCents } from '@/lib/commissions';
@@ -313,39 +310,6 @@ export default async function CobrancaPage({
       : '';
     followByPatient.set(key, [...(followByPatient.get(key) ?? []), text + when]);
   }
-
-  // Victor (02/12/2026): depois de cobrar, marcar já a próxima consulta na
-  // mesma caixa — dados do modal de nova marcação (como na agenda)
-  const [bookTreatments, bookRooms, orgSettings] = await Promise.all([
-    TreatmentType.find({ active: true })
-      .select('name category')
-      .sort({ name: 1 })
-      .lean(),
-    Warehouse.find({ clinicId: clinic._id, kind: 'operatory', active: true })
-      .select('name')
-      .sort({ sortOrder: 1, name: 1 })
-      .lean(),
-    getOrganizationSettings(),
-  ]);
-  const clinicBadgeNow = clinicBadge(
-    clinic,
-    Math.max(
-      clinics.findIndex(c => String(c._id) === String(clinic._id)),
-      0,
-    ),
-  );
-  const bookingBase = {
-    clinic: { label: clinicBadgeNow.label, color: clinicBadgeNow.fg },
-    today,
-    doctors: filterDoctors.map(d => ({ id: String(d._id), name: d.name })),
-    treatments: bookTreatments.map(t => ({
-      id: String(t._id),
-      name: t.name,
-      category: (t.category as string | null) ?? null,
-    })),
-    rooms: bookRooms.map(r => ({ id: String(r._id), name: r.name })),
-    promo: orgSettings.monthlyPromo ?? null,
-  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -658,14 +622,6 @@ export default async function CobrancaPage({
                   }
                   patientNif={(patient?.nif as string | null) ?? null}
                   acts={acts}
-                  nextBooking={{
-                    ...bookingBase,
-                    // médico do ato mais recente por cobrar
-                    suggestedDoctorId: procs.length
-                      ? String(procs[procs.length - 1].doctorId)
-                      : null,
-                    followUp: followByPatient.get(patientId) ?? [],
-                  }}
                 />
               </div>
               <div>

@@ -28,7 +28,6 @@
 
 import { previewUrl } from '@/lib/storage';
 import { PROCESS_NUMBER_RESERVED_FROM } from '@/lib/domain';
-import Patient from '@/models/Patient';
 
 export interface PatientSearchHit {
   id: string;
@@ -155,36 +154,6 @@ export async function toPatientSearchHit(p: {
     photoUrl: p.photoPublicId
       ? await previewUrl(p.photoPublicId, { width: 96, fresh: true })
       : null,
-    // Pré-marcação (1.ª vez, sem ficha): sem n.º de processo
-    label: `${processNumber || 'Pré-marcação'} · ${name}${birth ? ` · ${birth}` : ''}${phone ? ` · ${phone}` : ''}`,
+    label: `${processNumber} · ${name}${birth ? ` · ${birth}` : ''}${phone ? ` · ${phone}` : ''}`,
   };
-}
-
-/**
- * Victor (02/12/2026): "ter a opção de pesquisar pacientes que não têm
- * ficha, os que são de primeira vez". As pré-marcações não têm n.º de
- * processo: ordenadas por número ficavam no fim e o limite de 8 cortava-as.
- * Aqui vão à parte (no máximo metade da lista, as mais recentes primeiro) e
- * as fichas numeradas enchem o resto.
- */
-export async function findPatientsForSearch(
-  base: Record<string, unknown>,
-  limit = 8,
-): Promise<PatientSearchHit[]> {
-  const firstMax = Math.max(1, Math.floor(limit / 2));
-  const [firsts, numbered] = await Promise.all([
-    Patient.find({ ...base, provisional: true })
-      .sort({ createdAt: -1 })
-      .limit(firstMax)
-      .select(PATIENT_SEARCH_SELECT)
-      .lean(),
-    Patient.find({ ...base, provisional: { $ne: true } })
-      .sort({ processNumber: -1 })
-      .limit(limit)
-      .select(PATIENT_SEARCH_SELECT)
-      .lean(),
-  ]);
-  return Promise.all(
-    [...firsts, ...numbered].slice(0, limit).map(toPatientSearchHit),
-  );
 }

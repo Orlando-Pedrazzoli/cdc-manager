@@ -1,4 +1,4 @@
-# CDC-RX-INSTALAR v4
+# CDC-RX-INSTALAR v3
 # =============================================================================
 # CDC Clinicas - Raio-X: instala ou atualiza o lancador cdcrx:// neste posto,
 # para o utilizador do Windows que esta com sessao aberta. SEM administrador.
@@ -16,10 +16,8 @@
 #
 # Opcoes (definir ANTES de colar a linha):
 #   $env:CDC_RX_SIMULAR = '1'   mostra o comando em vez de abrir o programa
-#   $env:CDC_RX_CRIAR   = '0'   NAO deixa abrir o Kodak numa pasta que ainda
-#                               nao existe. Por omissao (desde 02/12/2026) e
-#                               permitido: as fichas novas do CDC Clinicas tem
-#                               pasta nova e e o Kodak que a cria na 1.a vez.
+#   $env:CDC_RX_CRIAR   = '1'   permite abrir o Kodak numa pasta que ainda
+#                               nao existe (so para o teste de paciente novo)
 #
 # Ficheiro so com ASCII, sem BOM.
 # =============================================================================
@@ -69,7 +67,7 @@
       irysBridge = $irys
       kodakExe   = $kodakExe
       kodakRaiz  = $kodakRaiz
-      kodakCriar = ($env:CDC_RX_CRIAR -ne '0')
+      kodakCriar = ($env:CDC_RX_CRIAR -eq '1')
     }
     $cfg | ConvertTo-Json | Set-Content (Join-Path $dir 'cdc-rx.config.json') -Encoding UTF8
 
@@ -83,7 +81,7 @@
 
     # 4. Resumo
     $dbf = TemDbf $kodakRaiz
-    "=== CDC RX v$versao (instalador 4) | POSTO: $env:COMPUTERNAME | $env:USERDOMAIN\$env:USERNAME ==="
+    "=== CDC RX v$versao (instalador 3) | POSTO: $env:COMPUTERNAME | $env:USERDOMAIN\$env:USERNAME ==="
     "Kodak : " + $(if ($kodakExe) { $kodakExe } else { 'NAO ENCONTRADO' })
     "Raiz  : $kodakRaiz | arquivo acessivel: $dbf"
     "iRYS  : " + $(if ($irys) { $irys } else { 'nao tem' })

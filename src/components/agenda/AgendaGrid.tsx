@@ -221,11 +221,8 @@ const labPillStyle: React.CSSProperties = {
   verticalAlign: 'middle',
   maxWidth: '100%',
 };
-// 02/12/2026 (Victor): duração editável de 5 em 5 minutos
 const DURATION_STEPS: { delta: number; label: string }[] = [
   { delta: -15, label: '−15' },
-  { delta: -5, label: '−5' },
-  { delta: 5, label: '+5' },
   { delta: 15, label: '+15' },
   { delta: 30, label: '+30' },
   { delta: 60, label: '+60' },
@@ -320,8 +317,6 @@ export interface AgendaAppointment {
   referralLabel?: string | null;
   /** 8.ª ronda/04: n.º do paciente (null = pré-marcação) */
   processNumber?: number | null;
-  /** 02/12/2026: miniatura da fotografia do paciente (painel da marcação) */
-  photoUrl?: string | null;
   /** 8.ª ronda/11: faltas sem aviso e cancelamentos com menos de 24 h */
   counterNotice?: { text: string; lastNoShowLabel: string | null } | null;
   /** 8.ª ronda/10: pedido ativo de outro horário (lista de espera) */
@@ -351,8 +346,6 @@ export interface AgendaDoctorColumn {
   /** 5.ª ronda/07: não está escalado neste dia — a coluna só existe porque
    *  tem marcações; fica toda fechada */
   offSchedule?: boolean;
-  /** 02/12/2026 (Victor): faz os dois turnos neste dia — "Dia todo" */
-  fullDay?: boolean;
 }
 
 // 5.ª ronda/07: fora do turno = fechado (escuro, tracejado) — a receção vê
@@ -820,22 +813,6 @@ export function AgendaGrid({
               >
                 {col.name}
               </span>
-              {'fullDay' in col && col.fullDay && (
-                <span
-                  title='Faz os dois turnos neste dia'
-                  style={{
-                    flexShrink: 0,
-                    padding: '1px 6px',
-                    borderRadius: '999px',
-                    backgroundColor: '#1F7A4C',
-                    color: '#FFFFFF',
-                    fontSize: '10px',
-                    fontWeight: 800,
-                  }}
-                >
-                  Dia todo
-                </span>
-              )}
               {'offSchedule' in col && col.offSchedule && (
                 <span
                   title='Não está escalado neste dia — aparece porque tem marcações'
@@ -1288,59 +1265,7 @@ export function AgendaGrid({
               {/* 4.ª ronda/05: o nome abre a ficha rápida por cima da
                   agenda; o ícone abre a ficha completa (nova aba — 3.ª
                   reunião/02: a receção não perde a agenda) */}
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                {/* 02/12/2026 (Victor): foto do paciente no painel */}
-                {selected.photoUrl ? (
-                  <button
-                    type='button'
-                    onClick={() => setQuick({ id: selected.patientId, name: selected.patientLabel })}
-                    title='Ver dados do paciente'
-                    style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex' }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- URL assinada do R2 */}
-                    <img
-                      src={selected.photoUrl}
-                      alt={`Fotografia de ${selected.patientLabel}`}
-                      width={56}
-                      height={56}
-                      style={{
-                        width: 56,
-                        height: 56,
-                        borderRadius: '50%',
-                        objectFit: 'cover',
-                        border: '2px solid #D8DEEF',
-                        backgroundColor: '#EEF1F8',
-                        flexShrink: 0,
-                      }}
-                    />
-                  </button>
-                ) : (
-                  <span
-                    aria-hidden
-                    title='Sem fotografia na ficha'
-                    style={{
-                      width: 56,
-                      height: 56,
-                      borderRadius: '50%',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: '#EEF1F8',
-                      border: '2px solid #D8DEEF',
-                      color: '#6A7186',
-                      fontSize: '18px',
-                      fontWeight: 700,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {selected.patientLabel
-                      .split(/\s+/)
-                      .filter(Boolean)
-                      .map((w, i, arr) => (i === 0 || i === arr.length - 1 ? w[0] : ''))
-                      .join('')
-                      .toUpperCase()}
-                  </span>
-                )}
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                 <button
                   type='button'
                   onClick={() => setQuick({ id: selected.patientId, name: selected.patientLabel })}
@@ -1535,7 +1460,7 @@ export function AgendaGrid({
               </div>
             )}
 
-            {/* Duração (apontamento 01; 5 em 5 min desde 02/12): −15 / −5 / +5 / +15 / +30 / +60 sobre o fim */}
+            {/* Duração (apontamento 01): −15 / +15 / +30 / +60 sobre o fim */}
             {DURATION_EDITABLE.includes(selected.status) &&
               !rescheduleMode &&
               !cancelMode && (
@@ -1567,7 +1492,7 @@ export function AgendaGrid({
                       type='button'
                       disabled={
                         busy ||
-                        selected.endMin - selected.startMin + st.delta < 5
+                        selected.endMin - selected.startMin + st.delta < 15
                       }
                       onClick={() => changeDuration(st.delta)}
                       title={

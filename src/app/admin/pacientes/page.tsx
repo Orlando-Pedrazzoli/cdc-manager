@@ -59,10 +59,7 @@ export default async function PatientsPage({
 
   // --- Construção do filtro -------------------------------------------------
   const filter: Record<string, unknown> = {};
-  // 02/12/2026 (Victor): "pesquisar pacientes que não têm ficha, os que
-  // são de primeira vez" — só as pré-marcações (ficha por completar)
-  const onlyFirst = status === 'first';
-  if (status === 'all' || onlyFirst) {
+  if (status === 'all') {
     filter.status = { $ne: 'anonymized' };
   } else {
     filter.status = status;
@@ -80,19 +77,16 @@ export default async function PatientsPage({
   // (são poucas: saem daqui assim que a ficha é completada).
   const SELECT =
     'processNumber name phone email status birthDate deceasedAt nif snsNumber';
-  const numbered = onlyFirst
-    ? { ...filter, provisional: true }
-    : { ...filter, provisional: { $ne: true } };
+  const numbered = { ...filter, provisional: { $ne: true } };
   const [totalNumbered, numberedRows, preBookings] = await Promise.all([
     Patient.countDocuments(numbered),
     Patient.find(numbered)
-      // mais recentes primeiro (1.ª vez: sem n.º — pela data da ficha)
-      .sort(onlyFirst ? { createdAt: -1 } : { processNumber: -1 })
+      .sort({ processNumber: -1 }) // mais recentes primeiro
       .skip((page - 1) * perPage)
       .limit(perPage)
       .select(SELECT)
       .lean(),
-    page === 1 && !onlyFirst
+    page === 1
       ? Patient.find({ ...filter, provisional: true })
           .sort({ createdAt: -1 })
           .limit(50)
