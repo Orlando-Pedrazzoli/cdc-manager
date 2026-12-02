@@ -1001,9 +1001,10 @@ export default async function AdminDashboardPage() {
       {/* Dados frescos sem F5: a página vive aberta na receção o dia todo */}
       <AutoRefresh intervalMs={90_000} />
 
-      {/* 8.ª ronda: avisos da gestão — só aparece quando há algum */}
+      {/* 8.ª ronda: avisos da gestão — só aparece quando há algum.
+          02/12/2026: recolhidos por omissão (um clique mostra a lista) */}
       {isAdminUser && (
-        <ManagementAlertsBox alerts={managementAlerts} emptyText={null} />
+        <ManagementAlertsBox alerts={managementAlerts} emptyText={null} collapsible />
       )}
       {/* 8.ª ronda/19: comercial — orçamentos aceites e valores em dívida */}
       {isAdminUser && (
