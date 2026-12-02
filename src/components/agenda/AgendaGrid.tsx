@@ -96,6 +96,7 @@ import {
 } from '@/components/agenda/RescheduleForm';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
+import { AssignDoctorBox } from '@/components/agenda/AssignDoctorBox';
 import {
   NewLabCaseModal,
   type LabOption,
@@ -475,8 +476,10 @@ export function AgendaGrid({
     col: AgendaDoctorColumn | { id: null; name: string },
     min: number,
   ) =>
-    col.id === null ||
-    ('ranges' in col && col.ranges.some(r => min >= r.start && min < r.end));
+    // Primeiro dia/21: "Sem médico" deixou de receber marcações novas
+    col.id !== null &&
+    'ranges' in col &&
+    col.ranges.some(r => min >= r.start && min < r.end);
 
   const totalMin = gridEnd - gridStart;
   // 8.ª ronda/02: na vista compacta o dia inteiro cabe no ecrã
@@ -497,7 +500,12 @@ export function AgendaGrid({
   const hasUnassigned = visible.some(a => a.doctorId === null);
   const columns: (AgendaDoctorColumn | { id: null; name: string })[] = [
     ...doctors,
-    ...(hasUnassigned ? [{ id: null as null, name: 'Sem médico' }] : []),
+    // Primeiro dia (Victor, 02/12/2026, ponto 21): a coluna só aparece
+    // enquanto houver marcações antigas por atribuir, para não ficarem
+    // escondidas; cada uma sai daqui com "Atribuir médico" no painel.
+    ...(hasUnassigned
+      ? [{ id: null as null, name: 'Sem médico — atribuir' }]
+      : []),
   ];
 
   // Marcas de hora (de hora a hora)
@@ -818,7 +826,11 @@ export function AgendaGrid({
                   textOverflow: 'ellipsis',
                 }}
               >
-                {col.name}
+                {col.id === null ? (
+                  <span style={{ color: '#B42318' }}>{col.name}</span>
+                ) : (
+                  col.name
+                )}
               </span>
               {'fullDay' in col && col.fullDay && (
                 <span
@@ -954,7 +966,12 @@ export function AgendaGrid({
                         if (e.target !== e.currentTarget) return;
                         const min = minuteAt(e);
                         if (!inShift(col, min)) {
-                          toast('Fora do turno do médico — use "Abrir / fechar dias" para marcar aqui.', { icon: '🔒' });
+                          toast(
+                            col.id === null
+                              ? 'Toda a marcação fica num médico — marque na coluna do médico.'
+                              : 'Fora do turno do médico — use "Abrir / fechar dias" para marcar aqui.',
+                            { icon: '🔒' },
+                          );
                           return;
                         }
                         setSlot({ doctorId: col.id ?? '', start: hhmm(min) });
@@ -1594,6 +1611,23 @@ export function AgendaGrid({
                   ))}
                 </div>
               )}
+
+            {/* Primeiro dia/21: marcação que ficou sem médico */}
+            {selected.doctorId === null && !rescheduleMode && !cancelMode && (
+              <AssignDoctorBox
+                key={selected.id}
+                appointmentId={selected.id}
+                isUrgent={selected.isUrgent}
+                doctors={
+                  rescheduleClinics.find(c => c.id === selected.clinicId)
+                    ?.doctors ?? []
+                }
+                onDone={() => {
+                  setSelected(null);
+                  router.refresh();
+                }}
+              />
+            )}
 
             {rescheduleMode ? (
               <RescheduleForm

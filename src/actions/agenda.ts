@@ -11,117 +11,180 @@
 
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
+import mongoose from 'mongoose';
 import {
   clinicOpenRangesForDate,
   computeFreeSlots,
+  lisbonToUtc,
   STAFF_SLOT_GRID_MIN,
   doctorDayLabel,
+  utcToLisbonParts,
   workingRangesForDate,
 } from '@/lib/availability';
-import Appointment from '@/models/Appointment';
+import Appointment, { BLOCKING_STATUS } from '@/models/Appointment';
+import TreatmentType from '@/models/TreatmentType';
 import Clinic from '@/models/Clinic';
 import Doctor from '@/models/Doctor';
 import User, { canOperateClinic } from '@/models/User';
+
+/**
+ * Victor, 02/12/2026 (primeiro dia, pontos 01 e 05): "não deixar sobrepor —
+ * mostrar só os horários realmente livres do médico". A receção continua a
+ * escrever a hora (de 5 em 5, pedido das 15:56); o ecrã recebe os inícios
+ * livres e os períodos em que o médico já está ocupado (em qualquer
+ * clínica), para dizer logo "Livre" ou "Ocupado: 10:00–10:30 · paciente".
+ * O servidor recusa na mesma a sobreposição ao gravar (isSlotAvailable).
+ * A urgência é a única exceção e não passa por aqui.
+ */
+export interface DoctorDaySlots {
+  /** Inícios livres 'HH:mm' (grelha de 5 min) */
+  free: string[];
+  /** Marcações do médico nesse dia (todas as clínicas), em minutos */
+  busy: { startMin: number; endMin: number; label: string }[];
+  /** Duração (min) usada no cálculo — ato + buffer, ou a da marcação */
+  durationMin: number;
+}
+
+const EMPTY_DAY: DoctorDaySlots = { free: [], busy: [], durationMin: 0 };
+
+async function staffCanOperate(clinicIds: string[]): Promise<boolean> {
+  const session = await auth();
+  const role = session?.user?.role;
+  if (!session?.user?.id || (role !== 'admin' && role !== 'receptionist')) {
+    return false;
+  }
+  await dbConnect();
+  const user = await User.findById(session.user.id)
+    .select('role status clinicIds')
+    .lean();
+  return (
+    !!user &&
+    user.status === 'active' &&
+    user.role === role &&
+    clinicIds.every(id => canOperateClinic(user, id))
+  );
+}
+
+/** Marcações bloqueantes do médico nesse dia de Lisboa, em minutos do dia */
+async function doctorBusyForDay(
+  doctorId: string,
+  date: string,
+  excludeAppointmentId?: string,
+): Promise<DoctorDaySlots['busy']> {
+  const dayStart = lisbonToUtc(date, 0);
+  const dayEnd = lisbonToUtc(date, 24 * 60);
+  const appts = await Appointment.find({
+    doctorId: new mongoose.Types.ObjectId(doctorId),
+    status: { $in: BLOCKING_STATUS },
+    startAt: { $lt: dayEnd },
+    endAt: { $gt: dayStart },
+    ...(excludeAppointmentId
+      ? { _id: { $ne: new mongoose.Types.ObjectId(excludeAppointmentId) } }
+      : {}),
+  })
+    .select('startAt endAt patientId clinicId')
+    .populate<{ patientId: { name?: string } | null }>('patientId', 'name')
+    .lean();
+  const toMin = (d: Date) => {
+    const p = utcToLisbonParts(d);
+    if (p.dateStr < date) return 0;
+    if (p.dateStr > date) return 24 * 60;
+    return p.min;
+  };
+  return appts
+    .map(a => ({
+      startMin: toMin(a.startAt),
+      endMin: toMin(a.endAt),
+      label: a.patientId?.name ?? 'Marcação',
+    }))
+    .sort((x, y) => x.startMin - y.startMin);
+}
 
 export async function getFreeSlotsAction(params: {
   clinicId: string;
   doctorId: string;
   treatmentTypeId: string;
   date: string; // 'YYYY-MM-DD'
-}): Promise<{ start: string; encaixe: boolean }[]> {
-  const session = await auth();
-  const role = session?.user?.role;
-  if (!session?.user?.id || (role !== 'admin' && role !== 'receptionist')) {
-    return [];
-  }
+}): Promise<DoctorDaySlots> {
   const ok =
     /^[0-9a-fA-F]{24}$/.test(params.clinicId) &&
     /^[0-9a-fA-F]{24}$/.test(params.doctorId) &&
     /^[0-9a-fA-F]{24}$/.test(params.treatmentTypeId) &&
     /^\d{4}-\d{2}-\d{2}$/.test(params.date);
-  if (!ok) return [];
+  if (!ok) return EMPTY_DAY;
+  if (!(await staffCanOperate([params.clinicId]))) return EMPTY_DAY;
 
-  await dbConnect();
-  const user = await User.findById(session.user.id)
-    .select('role status clinicIds')
+  const treatment = await TreatmentType.findById(params.treatmentTypeId)
+    .select('durationMin bufferMin')
     .lean();
-  if (
-    !user ||
-    user.status !== 'active' ||
-    user.role !== role ||
-    !canOperateClinic(user, params.clinicId)
-  ) {
-    return [];
-  }
-  const slots = await computeFreeSlots({
-    clinicId: params.clinicId,
-    doctorId: params.doctorId,
-    treatmentTypeId: params.treatmentTypeId,
-    dateFrom: params.date,
-    dateTo: params.date,
-    onlineRules: false, // balcão
-    // 02/12/2026: a receção escreve a hora (de 5 em 5); esta lista serve
-    // para lhe dizer se está livre ou se é encaixe
-    allowDoctorOverlap: true,
-    gridMin: STAFF_SLOT_GRID_MIN,
-  });
-  return slots.map(s => ({ start: s.start, encaixe: !!s.encaixe }));
+  const [slots, busy] = await Promise.all([
+    computeFreeSlots({
+      clinicId: params.clinicId,
+      doctorId: params.doctorId,
+      treatmentTypeId: params.treatmentTypeId,
+      dateFrom: params.date,
+      dateTo: params.date,
+      onlineRules: false, // balcão
+      allowDoctorOverlap: false,
+      gridMin: STAFF_SLOT_GRID_MIN,
+    }),
+    doctorBusyForDay(params.doctorId, params.date),
+  ]);
+  return {
+    free: slots.map(s => s.start),
+    busy,
+    durationMin: treatment
+      ? treatment.durationMin + (treatment.bufferMin ?? 0)
+      : 0,
+  };
 }
 
 /**
- * 7.ª ronda/A4 (Victor, 12/11/2026): "ao remarcar, continuam a aparecer
- * horários que não estão disponíveis; só ao confirmar surge o aviso". A
- * janela de remarcação passa a pedir aqui os horários realmente livres do
- * médico escolhido, com a duração do ato da marcação original. O horário da
- * própria marcação não conta como ocupado.
+ * 7.ª ronda/A4 e primeiro dia/01 (Victor, 02/12/2026): na remarcação só
+ * contam os horários realmente livres do médico, com a duração REAL da
+ * marcação (pode ter sido estendida). O horário da própria marcação não
+ * conta como ocupado.
  */
 export async function getRescheduleSlotsAction(params: {
   appointmentId: string;
   clinicId: string;
   doctorId: string;
   date: string; // 'YYYY-MM-DD'
-}): Promise<{ start: string; encaixe: boolean }[]> {
-  const session = await auth();
-  const role = session?.user?.role;
-  if (!session?.user?.id || (role !== 'admin' && role !== 'receptionist')) {
-    return [];
-  }
+}): Promise<DoctorDaySlots> {
   const ok =
     /^[0-9a-fA-F]{24}$/.test(params.appointmentId) &&
     /^[0-9a-fA-F]{24}$/.test(params.clinicId) &&
     /^[0-9a-fA-F]{24}$/.test(params.doctorId) &&
     /^\d{4}-\d{2}-\d{2}$/.test(params.date);
-  if (!ok) return [];
-
+  if (!ok) return EMPTY_DAY;
   await dbConnect();
-  const [user, appt] = await Promise.all([
-    User.findById(session.user.id).select('role status clinicIds').lean(),
-    Appointment.findById(params.appointmentId)
-      .select('clinicId treatmentTypeId')
-      .lean(),
-  ]);
-  if (
-    !user ||
-    !appt ||
-    user.status !== 'active' ||
-    user.role !== role ||
-    !canOperateClinic(user, params.clinicId) ||
-    !canOperateClinic(user, String(appt.clinicId))
-  ) {
-    return [];
+  const appt = await Appointment.findById(params.appointmentId)
+    .select('clinicId treatmentTypeId startAt endAt')
+    .lean();
+  if (!appt) return EMPTY_DAY;
+  if (!(await staffCanOperate([params.clinicId, String(appt.clinicId)]))) {
+    return EMPTY_DAY;
   }
-  const slots = await computeFreeSlots({
-    clinicId: params.clinicId,
-    doctorId: params.doctorId,
-    treatmentTypeId: String(appt.treatmentTypeId),
-    dateFrom: params.date,
-    dateTo: params.date,
-    onlineRules: false,
-    excludeAppointmentId: params.appointmentId,
-    allowDoctorOverlap: true,
-    gridMin: STAFF_SLOT_GRID_MIN,
-  });
-  return slots.map(s => ({ start: s.start, encaixe: !!s.encaixe }));
+  const durationMin = Math.max(
+    5,
+    Math.round((appt.endAt.getTime() - appt.startAt.getTime()) / 60_000),
+  );
+  const [slots, busy] = await Promise.all([
+    computeFreeSlots({
+      clinicId: params.clinicId,
+      doctorId: params.doctorId,
+      treatmentTypeId: String(appt.treatmentTypeId),
+      dateFrom: params.date,
+      dateTo: params.date,
+      onlineRules: false,
+      excludeAppointmentId: params.appointmentId,
+      allowDoctorOverlap: false,
+      gridMin: STAFF_SLOT_GRID_MIN,
+      durationMin,
+    }),
+    doctorBusyForDay(params.doctorId, params.date, params.appointmentId),
+  ]);
+  return { free: slots.map(s => s.start), busy, durationMin };
 }
 
 /**

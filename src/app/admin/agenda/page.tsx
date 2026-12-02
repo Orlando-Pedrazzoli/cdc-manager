@@ -1035,6 +1035,7 @@ export default async function AgendaPage({
               <WalkInButton
                 clinicId={clinicId}
                 doctors={doctorColumns.map(d => ({ id: d.id, name: d.name }))}
+                defaultDoctorId={medicoFilterDia ?? medicoFilterLista ?? null}
                 treatments={treatments.map(t => ({
                   id: String(t._id),
                   name: t.name,
