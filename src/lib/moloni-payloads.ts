@@ -202,3 +202,44 @@ export function creditRequestFor(
     return { kind: 'lines', lineIndexes: all.filter(i => !used.includes(i)) };
   return { kind: 'value', cents: cn.totalCents, skipIndexes: used };
 }
+
+// -----------------------------------------------------------------------------
+// Médico na fatura (Victor, 02/12/2026): "Na fatura, sair o nome e OMD do
+// médico que fez o tratamento."
+// -----------------------------------------------------------------------------
+export interface InvoiceDoctor {
+  name: string;
+  /** Cédula da Ordem dos Médicos Dentistas (Doctor.licenseNumber) */
+  licenseNumber?: string | null;
+}
+
+/** "Dra. Ana Borges · OMD n.º 12345" (sem cédula: só o nome) */
+export function doctorLabelForInvoice(d: InvoiceDoctor): string {
+  const name = d.name.replace(/\s+/g, ' ').trim();
+  const omd = (d.licenseNumber ?? '').replace(/^\s*(omd\s*)?(n\.?\s*º?\s*)?/i, '').trim();
+  return omd ? `${name} · OMD n.º ${omd}` : name;
+}
+
+/**
+ * Observações da fatura: o(s) médico(s) que fizeram os atos, sem repetidos,
+ * pela ordem das linhas; junta outras notas (ex.: seguradora). null se vazio.
+ */
+export function invoiceNotesWithDoctors(
+  doctors: InvoiceDoctor[],
+  extra?: string | null,
+): string | null {
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const d of doctors) {
+    if (!d?.name?.trim()) continue;
+    const label = doctorLabelForInvoice(d);
+    if (seen.has(label)) continue;
+    seen.add(label);
+    labels.push(label);
+  }
+  const parts: string[] = [];
+  if (labels.length === 1) parts.push(`Médico(a): ${labels[0]}`);
+  else if (labels.length > 1) parts.push(`Médicos: ${labels.join('; ')}`);
+  if (extra?.trim()) parts.push(extra.trim());
+  return parts.length ? parts.join('\n') : null;
+}

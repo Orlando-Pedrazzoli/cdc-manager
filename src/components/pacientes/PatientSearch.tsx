@@ -19,7 +19,7 @@ export function PatientSearch({
   initialStatus,
 }: {
   initialQ: string;
-  initialStatus: 'active' | 'inactive' | 'all';
+  initialStatus: 'active' | 'inactive' | 'all' | 'first';
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -91,7 +91,7 @@ export function PatientSearch({
       <select
         value={status}
         onChange={e =>
-          setStatus(e.target.value as 'active' | 'inactive' | 'all')
+          setStatus(e.target.value as 'active' | 'inactive' | 'all' | 'first')
         }
         aria-label='Filtrar por estado'
         className='outline-none focus:ring-2'
@@ -107,6 +107,8 @@ export function PatientSearch({
         <option value='active'>Ativos</option>
         <option value='inactive'>Inativos</option>
         <option value='all'>Todos</option>
+        {/* 02/12/2026 (Victor): pacientes de 1.ª vez, ainda sem ficha */}
+        <option value='first'>1.ª vez (sem ficha)</option>
       </select>
     </div>
   );

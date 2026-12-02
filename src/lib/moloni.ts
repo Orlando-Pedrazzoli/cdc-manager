@@ -393,6 +393,8 @@ export interface EmitLine {
   qty: number;
   /** taxa de IVA em % (0 = isento). Default 0. */
   vatRate?: number;
+  /** Texto por baixo da linha no documento (ex.: médico e OMD, 02/12/2026) */
+  summary?: string | null;
 }
 
 async function productLines(lines: EmitLine[]) {
@@ -414,6 +416,7 @@ async function productLines(lines: EmitLine[]) {
     products.push({
       product_id,
       name: l.name.slice(0, 200),
+      ...(l.summary ? { summary: l.summary.slice(0, 250) } : {}),
       qty: l.qty,
       price: l.priceCents / 100,
       discount: 0,
