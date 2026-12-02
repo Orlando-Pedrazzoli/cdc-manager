@@ -6,7 +6,7 @@
 
 import { dbConnect } from '@/lib/mongodb';
 import LegacyInvoice from '@/models/LegacyInvoice';
-import { legacyInvoiceDueCents, legacyOrigin } from '@/lib/legacy-debt';
+import { legacyCdcPaidCents, legacyDentoralDueCents, legacyInvoiceDueCents, legacyOrigin } from '@/lib/legacy-debt';
 
 export type LegacyDebtInvoice = {
   id: string;
@@ -16,6 +16,8 @@ export type LegacyDebtInvoice = {
   totalCents: number;
   paidCents: number;
   creditedCents: number;
+  /** Recebido no CDC depois do arranque */
+  cdcPaidCents: number;
   dueCents: number;
   /** Atos da fatura (descrição das linhas), para a receção saber o que foi */
   description: string;
@@ -34,7 +36,7 @@ export async function loadLegacyDebtTotal(patientId: string): Promise<number> {
 export async function loadLegacyDebt(patientId: string): Promise<LegacyDebt> {
   await dbConnect();
   const docs = await LegacyInvoice.find({ patientId, kind: { $in: ['FT', 'NC'] } })
-    .select('legacyId kind docTypeName voided totalCents paidCents relatedLegacyIds issuedAt displayNumber lines.description lines.tooth lines.voided')
+    .select('legacyId kind docTypeName voided totalCents paidCents relatedLegacyIds issuedAt displayNumber lines.description lines.tooth lines.voided cdcPayments.amountCents cdcResolved')
     .sort({ issuedAt: -1 })
     .lean();
 
@@ -45,6 +47,7 @@ export async function loadLegacyDebt(patientId: string): Promise<LegacyDebt> {
     const due = legacyInvoiceDueCents(d, creditNotes);
     if (due <= 0) continue;
     const paid = d.paidCents ?? 0;
+    const dentoralDue = legacyDentoralDueCents(d, creditNotes);
     const lines = ((d.lines ?? []) as { description: string; tooth?: string | null; voided?: boolean }[])
       .filter(l => !l.voided)
       .map(l => (l.tooth ? `${l.description} (${l.tooth})` : l.description));
@@ -55,7 +58,8 @@ export async function loadLegacyDebt(patientId: string): Promise<LegacyDebt> {
       origin: legacyOrigin(d.legacyId),
       totalCents: d.totalCents,
       paidCents: paid,
-      creditedCents: Math.max(0, d.totalCents - paid - due),
+      creditedCents: Math.max(0, d.totalCents - paid - dentoralDue),
+      cdcPaidCents: legacyCdcPaidCents(d),
       dueCents: due,
       description: lines.slice(0, 4).join(' · ') + (lines.length > 4 ? ` · +${lines.length - 4}` : ''),
     });

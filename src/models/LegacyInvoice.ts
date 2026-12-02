@@ -19,6 +19,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import { PAYMENT_METHODS } from '@/lib/domain';
 
 /** Tipos SAF-T que o Dentoral usava (defdocs.TipoDocSAFT) */
 export const LEGACY_DOC_KINDS = [
@@ -134,6 +135,38 @@ const LegacyInvoiceSchema = new Schema(
     issuedByLegacyOperator: { type: String, default: null }, // medicos.Codigo
     notes: { type: String, default: null }, // ObsDoc
     legacyData: { type: Schema.Types.Mixed, default: null },
+    // --- Lado do CDC (02/12/2026): cobrança da dívida do Dentoral ---------------
+    // O documento do Dentoral não muda. Aqui fica o que a clínica recebeu
+    // depois do arranque (sem comissão: o médico já recebeu na altura) ou a
+    // decisão da gestão de dar a dívida como resolvida.
+    cdcPayments: {
+      type: [
+        new Schema(
+          {
+            amountCents: { type: Number, required: true, min: 1 },
+            method: { type: String, enum: PAYMENT_METHODS, required: true },
+            paidAt: { type: Date, required: true },
+            userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+            /** N.º do recibo emitido (Dentoral / Moloni), se houver */
+            receiptRef: { type: String, default: null, trim: true, maxlength: 60 },
+            note: { type: String, default: null, trim: true, maxlength: 300 },
+          },
+          { _id: true },
+        ),
+      ],
+      default: [],
+    },
+    cdcResolved: {
+      type: new Schema(
+        {
+          at: { type: Date, required: true },
+          userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+          reason: { type: String, required: true, trim: true, maxlength: 300 },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
   },
   { timestamps: true },
 );

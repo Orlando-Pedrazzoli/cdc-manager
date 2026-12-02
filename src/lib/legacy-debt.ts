@@ -25,18 +25,44 @@ type LegacyDoc = {
   totalCents: number;
   paidCents?: number | null;
   relatedLegacyIds?: string[] | null;
+  /** 02/12/2026: recebido no CDC depois do arranque */
+  cdcPayments?: { amountCents: number }[] | null;
+  /** 02/12/2026: a gestão deu a dívida como resolvida */
+  cdcResolved?: { at: Date } | null;
 };
 
 /**
  * Valor por pagar de uma fatura (FT) do Dentoral. `creditNotes` são as notas
  * de crédito do mesmo paciente; contam as não anuladas ligadas a esta fatura.
  */
-export function legacyInvoiceDueCents(doc: LegacyDoc, creditNotes: LegacyDoc[] = []): number {
+export function legacyDentoralDueCents(doc: LegacyDoc, creditNotes: LegacyDoc[] = []): number {
   if (doc.kind !== 'FT' || doc.voided) return 0;
   const credited = creditNotes
     .filter(n => isLegacyCreditNote(n) && !n.voided && (n.relatedLegacyIds ?? []).includes(doc.legacyId))
     .reduce((a, n) => a + Math.abs(n.totalCents), 0);
   return Math.max(0, doc.totalCents - (doc.paidCents ?? 0) - credited);
+}
+
+/** O que o CDC já recebeu desta fatura antiga */
+export function legacyCdcPaidCents(doc: Pick<LegacyDoc, 'cdcPayments'>): number {
+  return (doc.cdcPayments ?? []).reduce((a, p) => a + (p.amountCents ?? 0), 0);
+}
+
+/**
+ * O que ainda falta: o que ficou por pagar no Dentoral, menos o recebido no
+ * CDC. Dada como resolvida pela gestão → 0 (sai do quadro e dos totais).
+ */
+export function legacyInvoiceDueCents(doc: LegacyDoc, creditNotes: LegacyDoc[] = []): number {
+  if (doc.cdcResolved) return 0;
+  return Math.max(0, legacyDentoralDueCents(doc, creditNotes) - legacyCdcPaidCents(doc));
+}
+
+/** Valida um pagamento da dívida antiga: inteiro, positivo, até ao que falta */
+export function legacyPaymentError(amountCents: number, dueCents: number): string | null {
+  if (!Number.isInteger(amountCents) || amountCents <= 0) return 'Indique um valor maior do que zero.';
+  if (dueCents <= 0) return 'Esta fatura já não tem valor em dívida.';
+  if (amountCents > dueCents) return `O valor não pode passar o que falta pagar (${(dueCents / 100).toFixed(2).replace('.', ',')} €).`;
+  return null;
 }
 
 /**

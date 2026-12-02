@@ -21,6 +21,7 @@ import Patient from '@/models/Patient';
 import Appointment from '@/models/Appointment';
 import Procedure from '@/models/Procedure';
 import Invoice from '@/models/Invoice';
+import LegacyInvoice from '@/models/LegacyInvoice';
 import { cashEntries, paymentMethodsLabel } from '@/lib/checkout-payments';
 import TreatmentType from '@/models/TreatmentType';
 import TreatmentPlan from '@/models/TreatmentPlan';
@@ -455,12 +456,27 @@ export async function runListing(
       })
         .select('paidAt paymentMethod totalCents payments')
         .lean();
+      // 02/12/2026: o que se recebe das faturas antigas do Dentoral também
+      // entra na caixa do dia (pagamentos registados em "Dívida do Dentoral")
+      const legacy = await LegacyInvoice.find({
+        ...clinicMatch(p),
+        'cdcPayments.paidAt': { $gte: s, $lt: e },
+      })
+        .select('cdcPayments')
+        .lean();
       const byDay = new Map<string, Record<string, number>>();
       const docsByDay = new Map<string, Set<string>>();
-      const entries = inv
-        .flatMap(i =>
+      const entries = [
+        ...inv.flatMap(i =>
           cashEntries(i).map(entry => ({ ...entry, id: String(i._id) })),
-        )
+        ),
+        ...legacy.flatMap(l =>
+          cashEntries({ totalCents: 0, payments: l.cdcPayments ?? [] }).map(entry => ({
+            ...entry,
+            id: `dentoral:${String(l._id)}`,
+          })),
+        ),
+      ]
         .filter(x => x.paidAt >= s && x.paidAt < e)
         .sort((a, b) => a.paidAt.getTime() - b.paidAt.getTime());
       for (const x of entries) {
