@@ -8,9 +8,14 @@
 
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { NewAppointmentModal } from '@/components/agenda/NewAppointmentModal';
+import {
+  DRAFT_EVENT,
+  draftLabel,
+  readDraft,
+} from '@/lib/appointment-draft';
 
 export function AgendaToolbar({
   clinicId,
@@ -34,8 +39,29 @@ export function AgendaToolbar({
   buttonLabel: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // Primeiro dia (Victor, 02/12/2026, ponto 22): marcação que ficou a meio
+  // neste posto (saiu para o email/WhatsApp, a página recarregou…)
+  const [pendingDraft, setPendingDraft] = useState<string | null>(null);
+  useEffect(() => {
+    const sync = () => {
+      const d = readDraft(clinicId);
+      setPendingDraft(d ? draftLabel(d) : null);
+    };
+    sync();
+    window.addEventListener(DRAFT_EVENT, sync);
+    window.addEventListener('focus', sync);
+    return () => {
+      window.removeEventListener(DRAFT_EVENT, sync);
+      window.removeEventListener('focus', sync);
+    };
+  }, [clinicId]);
   return (
     <>
+      {pendingDraft && !open && (
+        <Button variant='outline' onClick={() => setOpen(true)}>
+          Continuar marcação: {pendingDraft}
+        </Button>
+      )}
       <Button
         onClick={() => setOpen(true)}
         style={
@@ -55,6 +81,7 @@ export function AgendaToolbar({
         clinicId={clinicId}
         clinic={clinic}
         initialDate={date}
+        restoreDraft
         doctors={doctors}
         treatments={treatments}
         rooms={rooms}

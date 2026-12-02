@@ -8,6 +8,7 @@ import {
   PROCEDURE_NOTE_MAX,
   cleanProcedureNote,
   procedureNoteAuditSummary,
+  legacyFacesFromNote,
   procedureNoteEditBlock,
 } from '../../src/lib/procedure-note';
 
@@ -37,11 +38,18 @@ assert.equal(procedureNoteEditBlock(act(), undefined), 'Sem permissões.');
 assert.equal(procedureNoteEditBlock(act(), { doctorId: null, isAdmin: false }), 'Sem permissões.');
 // ato sem médico não fica aberto a um médico qualquer
 assert.equal(procedureNoteEditBlock(act({ doctorId: null }), { doctorId: DOC_A }), 'Este ato não lhe pertence.');
-// anulado e importado do Dentoral: ninguém, nem a gestão
+// anulado: ninguém, nem a gestão
 assert.equal(procedureNoteEditBlock(act({ status: 'void' }), { doctorId: DOC_A }), 'O ato está anulado.');
 assert.equal(procedureNoteEditBlock(act({ status: 'void' }), { isAdmin: true }), 'O ato está anulado.');
-assert.match(procedureNoteEditBlock(act({ legacyId: 'D-123' }), { doctorId: DOC_A }) ?? '', /Dentoral/);
-assert.match(procedureNoteEditBlock(act({ legacyId: 'D-123' }), { isAdmin: true }) ?? '', /Dentoral/);
+// Primeiro dia/12 (02/12/2026, noite): os atos do Dentoral também se corrigem
+// (o dono e a gestão); as faces do texto passam para o ato ao gravar
+assert.equal(procedureNoteEditBlock(act({ legacyId: 'D-123' }), { doctorId: DOC_A }), null);
+assert.equal(procedureNoteEditBlock(act({ legacyId: 'D-123' }), { isAdmin: true }), null);
+assert.equal(procedureNoteEditBlock(act({ legacyId: 'D-123', doctorId: DOC_B }), { doctorId: DOC_A }), 'Este ato não lhe pertence.');
+assert.deepEqual(legacyFacesFromNote('Faces: O, M\nObs: dor'), ['O', 'M']);
+assert.deepEqual(legacyFacesFromNote('face: v'), ['V']);
+assert.deepEqual(legacyFacesFromNote('sem faces'), []);
+assert.deepEqual(legacyFacesFromNote(null), []);
 
 // --- Texto -------------------------------------------------------------------
 assert.deepEqual(cleanProcedureNote('  dor no 36  '), { text: 'dor no 36' });
@@ -70,9 +78,13 @@ assert.ok(action.includes("getVerifiedSession(['doctor', 'admin'])"), 'a receç�
 assert.ok(action.includes('procedureNoteEditBlock('));
 assert.ok(action.includes('notesHistory'), 'o texto anterior fica guardado');
 assert.ok(action.includes('logAudit('));
-// só mexe em notes: nada de valores, estado ou fatura
+// só mexe em notes (e, nos atos do Dentoral, copia as faces do texto para o
+// ato — primeiro dia/12): nada de valores, estado ou fatura
 const setBlock = action.slice(action.indexOf('$set:'), action.indexOf('$push:'));
-assert.equal(setBlock.replace(/\s+/g, ''), '$set:{notes:after},');
+assert.equal(
+  setBlock.replace(/\s+/g, ''),
+  '$set:{notes:after,...(keepFaces.length?{faces:keepFaces}:{}),},',
+);
 
 // as notas clínicas da ficha continuam permanentes
 const loader = read('src/lib/odontogram-history.ts');

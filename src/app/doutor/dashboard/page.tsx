@@ -248,7 +248,7 @@ export default async function DoctorDashboardPage() {
       { $group: { _id: null, cents: { $sum: '$priceCents' } } },
     ]),
     // Produção diária dos últimos 30 dias (sparkline, dia civil Lisboa)
-    Procedure.aggregate<{ _id: string; cents: number }>([
+    Procedure.aggregate<{ _id: string; cents: number; n: number }>([
       {
         $match: {
           doctorId: new mongoose.Types.ObjectId(doctorId),
@@ -266,6 +266,7 @@ export default async function DoctorDashboardPage() {
             },
           },
           cents: { $sum: '$priceCents' },
+          n: { $sum: 1 },
         },
       },
     ]),
@@ -447,6 +448,23 @@ export default async function DoctorDashboardPage() {
     ds => sparkByDay.get(ds) ?? 0,
   );
   const sparkMax = Math.max(...spark);
+  // Primeiro dia (Victor, 02/12/2026, ponto 03): "mostrar também a produção
+  // individual de cada dia". Os valores já eram calculados (barras sem
+  // número); agora há a lista: hoje e cada dia do mês com produção.
+  const monthPrefix = today.slice(0, 7);
+  const dayRows = sparkAgg
+    .filter(r => r._id.startsWith(monthPrefix) && (r.cents > 0 || r._id === today))
+    .sort((a, b) => b._id.localeCompare(a._id));
+  const todayRow = sparkAgg.find(r => r._id === today);
+  const dayLabelFmt = (ds: string) =>
+    ds === today
+      ? 'Hoje'
+      : new Intl.DateTimeFormat('pt-PT', {
+          weekday: 'short',
+          day: '2-digit',
+          month: '2-digit',
+          timeZone: 'UTC',
+        }).format(new Date(`${ds}T12:00:00Z`));
 
   // --- Consultas por fechar (dias anteriores) --------------------------------
   const staleDateFmt = new Intl.DateTimeFormat('pt-PT', {
@@ -1039,6 +1057,38 @@ export default async function DoctorDashboardPage() {
               })}
             </svg>
           )}
+          {/* Primeiro dia/03: produção de cada dia do mês */}
+          <div style={{ marginTop: 10, borderTop: '1px solid #F4F6FB', paddingTop: 8, maxHeight: 190, overflowY: 'auto' }}>
+            <p style={{ margin: '0 0 4px', fontSize: '12px', fontWeight: 700, color: '#3D4257' }}>
+              Produção por dia
+            </p>
+            {!todayRow && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#6A7186' }}>
+                <span>Hoje</span>
+                <span>0,00 € · 0 atos</span>
+              </div>
+            )}
+            {dayRows.map(r => (
+              <div
+                key={r._id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  fontSize: '13px',
+                  color: r._id === today ? '#0F7B4D' : '#1B2A6B',
+                  fontWeight: r._id === today ? 700 : 500,
+                  fontVariantNumeric: 'tabular-nums',
+                  padding: '2px 0',
+                }}
+              >
+                <span style={{ textTransform: 'capitalize' }}>{dayLabelFmt(r._id)}</span>
+                <span>
+                  {formatCents(r.cents)} · {r.n} {r.n === 1 ? 'ato' : 'atos'}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
         <div
           style={{

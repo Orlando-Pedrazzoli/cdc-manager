@@ -46,3 +46,16 @@ export async function defaultClinicForPost<
 >(clinics: T[]): Promise<T | undefined> {
   return pickPostClinic(clinics, await postClinicSlug());
 }
+
+/**
+ * Primeiro dia (Victor, 02/12/2026, ponto 11): listas de clínicas com a do
+ * posto (ou o Colombo) em PRIMEIRO lugar — os seletores que abrem na
+ * primeira opção (orçamento, por exemplo) ficam logo na clínica certa.
+ */
+export async function clinicsPostFirst<
+  T extends { slug: string; isDefault?: boolean | null },
+>(clinics: T[]): Promise<T[]> {
+  const first = await defaultClinicForPost(clinics);
+  if (!first) return clinics;
+  return [first, ...clinics.filter(c => c !== first)];
+}

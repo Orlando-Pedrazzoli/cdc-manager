@@ -6,11 +6,11 @@
 // → DATA (o modal tem o seu próprio seletor — abre com o dia da agenda mas
 //   a receção marca para QUALQUER dia futuro sem sair do modal; fix pós-demo
 //   09/09/2026: antes a data vinha escondida do URL e não era selecionável)
-// → ato → médico (opcional) → horário:
-//   - COM médico: dropdown alimentado por getFreeSlotsAction — a receção só
-//     vê horários realmente livres (camada 1 da defesa anti-dupla-marcação)
-//   - SEM médico (fila de atribuição): hora livre em input time; a action
-//     valida a capacidade da clínica na transação (camada 2)
+// → ato → médico (OBRIGATÓRIO desde 02/12/2026, ponto 21) → hora:
+//   - a receção escreve a hora (de 5 em 5); getFreeSlotsAction diz se está
+//     livre ou quem o médico já tem nesse período (camada 1)
+//   - a action recusa sobreposição e capacidade cheia na transação
+//     (camada 2). Só a urgência pode sobrepor (WalkInModal).
 //
 // 3.ª reunião/04 (Victor): "é fácil esquecer em que agenda se está a
 // marcar". O modal mostra a clínica em destaque, com a SUA cor, e o botão
@@ -49,7 +49,10 @@ import { PatientSearchResult } from '@/components/pacientes/PatientSearchResult'
 import {
   getFreeSlotsAction,
   getWorkingDoctorsAction,
+  type DoctorDaySlots,
 } from '@/actions/agenda';
+import { nextFreeFrom, slotStatus } from '@/lib/slot-status';
+import { clearDraft, readDraft, writeDraft } from '@/lib/appointment-draft';
 import {
   getPatientApprovedBudgetsAction,
   getPatientAttendanceAction,
@@ -94,6 +97,7 @@ export function NewAppointmentModal({
   labEnabled = false,
   onCreatedWithLab,
   initialPatient = null,
+  restoreDraft = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -121,6 +125,8 @@ export function NewAppointmentModal({
   /** 02/12/2026: paciente já escolhido (ex.: "Marcar próxima consulta"
    *  depois de cobrar) */
   initialPatient?: { id: string; label: string } | null;
+  /** Primeiro dia/22: ao abrir, recuperar a marcação que ficou a meio */
+  restoreDraft?: boolean;
 }) {
   const router = useRouter();
 
@@ -164,17 +170,49 @@ export function NewAppointmentModal({
   // --- Ato / médico / slots --------------------------------------------------
   const [treatmentId, setTreatmentId] = useState('');
   const [doctorId, setDoctorId] = useState(initialDoctorId);
+  const [startSel, setStartSel] = useState<{ key: string; start: string }>({
+    key: '',
+    start: '',
+  });
+  const [channel, setChannel] = useState<'front-desk' | 'phone' | 'whatsapp'>(
+    'front-desk',
+  );
+  // Primeiro dia/22: observações no estado (antes viviam só no campo e
+  // perdiam-se) e rascunho recuperado ao reabrir
+  const [note, setNote] = useState('');
+  const [restoredAt, setRestoredAt] = useState<number | null>(null);
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
       setDate(initialDate);
       setDoctorId(initialDoctorId);
       if (initialPatient) setPatient(initialPatient);
+      const draft =
+        restoreDraft && !initialPatient && typeof window !== 'undefined'
+          ? readDraft(clinicId)
+          : null;
+      if (draft) {
+        setPatient(draft.patient);
+        setNewMode(draft.newMode);
+        setNewFirst(draft.newFirst);
+        setNewLast(draft.newLast);
+        setNewPhone(draft.newPhone);
+        setNewNoPhone(draft.newNoPhone);
+        setTreatmentId(draft.treatmentId);
+        setDoctorId(draft.doctorId);
+        setDate(draft.date || initialDate);
+        setStartSel({
+          key: draft.doctorId && draft.date ? `${draft.doctorId}|${draft.date}` : '',
+          start: draft.start,
+        });
+        setNote(draft.note);
+        setChannel(draft.channel);
+        setRestoredAt(draft.savedAt);
+      } else {
+        setRestoredAt(null);
+      }
     }
   }
-  const [channel, setChannel] = useState<'front-desk' | 'phone' | 'whatsapp'>(
-    'front-desk',
-  );
 
   // Faltas do paciente escolhido (Victor, 12/11/2026): "ter um controle,
   // quando a gente for remarcar esse paciente, se ele é faltoso ou não".
@@ -254,12 +292,8 @@ export function NewAppointmentModal({
     doctorId && treatmentId && date ? `${doctorId}|${treatmentId}|${date}` : '';
   const [slotsResult, setSlotsResult] = useState<{
     key: string;
-    slots: { start: string; encaixe?: boolean }[];
+    day: DoctorDaySlots | null;
   } | null>(null);
-  const [startSel, setStartSel] = useState<{ key: string; start: string }>({
-    key: '',
-    start: '',
-  });
 
   useEffect(() => {
     if (!slotsKey) return;
@@ -270,18 +304,18 @@ export function NewAppointmentModal({
       treatmentTypeId: treatmentId,
       date,
     })
-      .then(s => {
-        if (!cancelled) setSlotsResult({ key: slotsKey, slots: s });
+      .then(day => {
+        if (!cancelled) setSlotsResult({ key: slotsKey, day });
       })
       .catch(() => {
-        if (!cancelled) setSlotsResult({ key: slotsKey, slots: [] });
+        if (!cancelled) setSlotsResult({ key: slotsKey, day: null });
       });
     return () => {
       cancelled = true;
     };
   }, [slotsKey, clinicId, doctorId, treatmentId, date]);
 
-  const allSlots = slotsResult?.key === slotsKey ? slotsResult.slots : [];
+  const daySlots = slotsResult?.key === slotsKey ? slotsResult.day : null;
   const slotsLoading = !!slotsKey && slotsResult?.key !== slotsKey;
   // A hora escrita pela receção fica enquanto o médico e o dia não mudarem
   // (mudar de ato não a apaga). Clicar na grelha → a hora clicada.
@@ -293,16 +327,42 @@ export function NewAppointmentModal({
   const start = startSel.key === startKey ? startSel.start : clickedStart;
   const setStart = (value: string) =>
     setStartSel({ key: startKey, start: value });
-  const startSlot = start ? allSlots.find(sl => sl.start === start) : undefined;
+  // Primeiro dia (Victor, 02/12/2026, ponto 01): sem sobreposição — só
+  // uma hora livre deixa gravar; a urgência é a única exceção.
+  const startStatus = daySlots && start ? slotStatus(daySlots, start) : null;
+  const startSuggestion =
+    daySlots && startStatus && startStatus.kind !== 'free'
+      ? nextFreeFrom(daySlots, start)
+      : null;
   const startHelp: string | undefined = !treatmentId
     ? 'Escolha o ato para confirmar o horário.'
-    : slotsLoading || !start
+    : slotsLoading || !start || !startStatus
       ? undefined
-      : startSlot && !startSlot.encaixe
-        ? 'Livre.'
-        : startSlot?.encaixe
-          ? 'ENCAIXE: o médico já tem marcação neste horário. Fica lado a lado na agenda.'
-          : 'Fora do horário do médico para este ato, ou clínica cheia — o sistema confirma ao gravar.';
+      : startStatus.text +
+        (startSuggestion ? ` Próxima hora livre: ${startSuggestion}.` : '');
+  const hourOk = !!doctorId && !!treatmentId && startStatus?.kind === 'free';
+
+  // Primeiro dia/22: guardar o que está escrito enquanto o modal está aberto
+  useEffect(() => {
+    if (!open || created) return;
+    const t = window.setTimeout(() => {
+      writeDraft(clinicId, {
+        patient,
+        newMode,
+        newFirst,
+        newLast,
+        newPhone,
+        newNoPhone,
+        treatmentId,
+        doctorId,
+        date,
+        start,
+        note,
+        channel,
+      });
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [open, created, clinicId, patient, newMode, newFirst, newLast, newPhone, newNoPhone, treatmentId, doctorId, date, start, note, channel]);
 
   // --- Submit ----------------------------------------------------------------
   // Efeitos do resultado (toast, fechar, refresh, reset) corridos no
@@ -314,6 +374,9 @@ export function NewAppointmentModal({
     const result = await createAppointmentAction(prev, formData);
     if (result && 'error' in result) return result;
     toast.success('Marcação criada.');
+    clearDraft(clinicId);
+    setNote('');
+    setRestoredAt(null);
     router.refresh();
     const provisionalId =
       result && 'provisionalPatientId' in result
@@ -421,6 +484,58 @@ export function NewAppointmentModal({
         action={formAction}
         style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
       >
+        {restoredAt && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: '8px 12px',
+              borderRadius: 10,
+              backgroundColor: '#EEF4FF',
+              border: '1px solid #C7D7FE',
+              fontSize: '13px',
+              color: '#1B2A6B',
+            }}
+          >
+            <span>
+              Marcação a meio recuperada (guardada às{' '}
+              {new Date(restoredAt).toLocaleTimeString('pt-PT', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+              ).
+            </span>
+            <button
+              type='button'
+              onClick={() => {
+                clearDraft(clinicId);
+                setRestoredAt(null);
+                resetPatient();
+                setTreatmentId('');
+                setDoctorId(initialDoctorId);
+                setDate(initialDate);
+                setStartSel({ key: '', start: '' });
+                setNote('');
+                setNewMode(false);
+                setNewFirst('');
+                setNewLast('');
+                setNewPhone('');
+                setNewNoPhone(false);
+              }}
+              style={{
+                marginLeft: 'auto',
+                border: 'none',
+                background: 'none',
+                color: '#B42318',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Descartar
+            </button>
+          </div>
+        )}
         <input type='hidden' name='clinicId' value={clinicId} />
         <input type='hidden' name='patientId' value={patient?.id ?? ''} />
 
@@ -815,16 +930,19 @@ export function NewAppointmentModal({
           <Select
             id='ap-doctor'
             name='doctorId'
-            label='Médico'
+            label='Médico *'
             value={doctorId}
             onChange={e => setDoctorId(e.target.value)}
+            required
             help={
               doctorsLoaded && doctorOptions.length === 0
                 ? 'Nenhum médico escalado neste dia nesta clínica.'
                 : 'Só aparecem os médicos escalados neste dia.'
             }
           >
-            <option value=''>— Atribuir depois —</option>
+            <option value='' disabled>
+              — Escolha o médico —
+            </option>
             {doctorOptions.map(d => (
               <option key={d.id} value={d.id}>
                 {d.hours ? `${d.name} · ${d.hours}` : d.name}
@@ -835,8 +953,8 @@ export function NewAppointmentModal({
           {doctorId ? (
             // Victor (02/12/2026, 15:56): "só dá para marcar de 30 em 30 […]
             // tirar a limitação de marcação". A receção escreve a hora que
-            // quiser (de 5 em 5 min); por baixo diz se está livre ou se é
-            // encaixe. O servidor confirma o horário do médico ao gravar.
+            // quiser (de 5 em 5 min); por baixo diz se está livre ou quem o
+            // médico já tem nesse período (02/12, noite: sem sobreposição).
             <Input
               id='ap-start'
               name='start'
@@ -851,12 +969,10 @@ export function NewAppointmentModal({
           ) : (
             <Input
               id='ap-start-free'
-              name='start'
               type='time'
-              defaultValue={preferredStart || undefined}
               label='Hora *'
-              required
-              help='Sem médico — capacidade verificada ao guardar.'
+              disabled
+              help='Escolha primeiro o médico — toda a marcação fica num médico.'
             />
           )}
         </div>
@@ -980,6 +1096,8 @@ export function NewAppointmentModal({
         <Textarea
           id='ap-note'
           name='note'
+          value={note}
+          onChange={e => setNote(e.target.value)}
           label='Observações (opcional)'
           maxLength={500}
           rows={2}
@@ -1042,7 +1160,13 @@ export function NewAppointmentModal({
           <Button
             type='button'
             variant='outline'
-            onClick={onClose}
+            onClick={() => {
+              // Primeiro dia/22: "Cancelar" deita o rascunho fora; fechar
+              // pelo X ou ao sair da página mantém-no
+              clearDraft(clinicId);
+              setRestoredAt(null);
+              onClose();
+            }}
             disabled={pending}
           >
             Cancelar
@@ -1050,7 +1174,7 @@ export function NewAppointmentModal({
           <Button
             type='submit'
             loading={pending}
-            disabled={!canSubmit}
+            disabled={!canSubmit || !hourOk}
             style={
               clinic
                 ? {

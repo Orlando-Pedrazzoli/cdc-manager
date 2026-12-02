@@ -9,9 +9,9 @@
 // o Histórico mostra a ligação.
 //
 // 7.ª ronda/A4: com médico escolhido, a hora deixa de ser livre — a lista
-// mostra só os horários realmente disponíveis desse médico nesse dia. O
-// campo de hora livre fica para "Encaixar fora do horário" e para marcações
-// sem médico.
+// mostra só os horários realmente disponíveis desse médico nesse dia.
+// Primeiro dia (Victor, 02/12/2026): médico obrigatório (ponto 21) e sem
+// sobreposição (ponto 01): o botão só fica ativo com uma hora livre.
 // =============================================================================
 
 'use client';
@@ -29,7 +29,11 @@ import {
   rescheduleAppointmentAction,
   type AppointmentFormState,
 } from '@/actions/appointments';
-import { getRescheduleSlotsAction } from '@/actions/agenda';
+import {
+  getRescheduleSlotsAction,
+  type DoctorDaySlots,
+} from '@/actions/agenda';
+import { nextFreeFrom, slotStatus } from '@/lib/slot-status';
 import { Button } from '@/components/ui/Button';
 import { Checkbox, Input, Select } from '@/components/ui/Input';
 
@@ -86,35 +90,39 @@ export function RescheduleForm({
   const clinic = clinics.find(c => c.id === clinicId) ?? clinics[0];
   const todayStr = new Date().toISOString().slice(0, 10);
 
-  // Horários livres do médico escolhido (null = a carregar)
-  const useSlots = doctorId !== '' && !force;
+  // Horários livres do médico escolhido. Primeiro dia (02/12/2026, ponto
+  // 01): "não deixar sobrepor" — só uma hora livre deixa confirmar; com
+  // "Encaixar fora do horário" a hora pode sair do turno, mas nunca por
+  // cima de outra marcação do médico (o servidor recusa também).
   const slotKey = `${clinicId}|${doctorId}|${date}`;
   const [slots, setSlots] = useState<{
     key: string;
-    list: string[];
-    encaixe: Set<string>;
+    day: DoctorDaySlots;
   } | null>(null);
   useEffect(() => {
-    if (!useSlots || !date) return;
+    if (!doctorId || !date) return;
     let alive = true;
     getRescheduleSlotsAction({ appointmentId, clinicId, doctorId, date }).then(
-      res => {
-        if (!alive) return;
-        const list = res.map(r => r.start);
-        // 02/12/2026: horários com o médico ocupado vêm como "encaixe"
-        const encaixe = new Set(res.filter(r => r.encaixe).map(r => r.start));
-        // 02/12/2026 (15:56): a hora é escrita pela receção (de 5 em 5);
-        // a lista só diz se está livre ou se é encaixe — não a altera
-        setSlots({ key: slotKey, list, encaixe });
+      day => {
+        if (alive) setSlots({ key: slotKey, day });
       },
     );
     return () => {
       alive = false;
     };
-  }, [useSlots, appointmentId, clinicId, doctorId, date, slotKey]);
-  const loadingSlots = useSlots && slots?.key !== slotKey;
-  const freeList = useSlots && !loadingSlots ? (slots?.list ?? []) : [];
-  const noSlots = useSlots && !loadingSlots && freeList.length === 0;
+  }, [appointmentId, clinicId, doctorId, date, slotKey]);
+  const loadingSlots = !!doctorId && slots?.key !== slotKey;
+  const day = !loadingSlots && doctorId ? slots?.day : undefined;
+  const status = day && start ? slotStatus(day, start) : null;
+  const noSlots = !!day && day.free.length === 0 && !force;
+  const suggestion =
+    day && status && status.kind !== 'free' ? nextFreeFrom(day, start) : null;
+  const canSubmit =
+    !!doctorId &&
+    !loadingSlots &&
+    start !== '' &&
+    !!status &&
+    (status.kind === 'free' || (force && status.kind === 'outside'));
 
   return (
     <form
@@ -147,15 +155,16 @@ export function RescheduleForm({
           onChange={e => setStart(e.target.value)}
           required
           help={
-            !useSlots || loadingSlots || !start
-              ? undefined
-              : slots?.encaixe.has(start)
-                ? 'ENCAIXE: o médico já tem marcação neste horário.'
-                : freeList.includes(start)
-                  ? 'Livre.'
-                  : noSlots
+            !doctorId
+              ? 'Escolha o médico.'
+              : loadingSlots || !status
+                ? undefined
+                : status.kind === 'outside' && force
+                  ? 'Fora do horário do médico (encaixe autorizado). Sem sobreposição.'
+                  : noSlots && status.kind !== 'busy'
                     ? 'O médico não está escalado neste dia — marque "Encaixar fora do horário" para forçar.'
-                    : 'Fora do horário do médico ou clínica cheia — o sistema confirma ao gravar.'
+                    : status.text +
+                      (suggestion ? ` Próxima hora livre: ${suggestion}.` : '')
           }
         />
         {clinics.length > 1 && (
@@ -175,12 +184,15 @@ export function RescheduleForm({
           </Select>
         )}
         <Select
-          label='Médico'
+          label='Médico *'
           value={doctorId}
           onChange={e => setDoctorId(e.target.value)}
+          required
           help='Mesmo médico ou outro, no mesmo dia ou noutro'
         >
-          <option value=''>— Sem médico —</option>
+          <option value='' disabled>
+            — Escolha o médico —
+          </option>
           {(clinic?.doctors ?? []).map(d => (
             <option key={d.id} value={d.id}>
               {d.name}
@@ -193,14 +205,14 @@ export function RescheduleForm({
         label='Encaixar fora do horário do médico'
         checked={force}
         onChange={e => setForce(e.target.checked)}
-        help='Permite escolher qualquer hora. Continua a impedir sobreposição com outra marcação'
+        help='Permite uma hora fora do turno do médico. Nunca por cima de outra marcação'
       />
       <div style={{ display: 'flex', gap: 8 }}>
         <Button
           type='submit'
           size='sm'
           loading={pending}
-          disabled={loadingSlots || noSlots || start === ''}
+          disabled={!canSubmit}
         >
           Confirmar remarcação
         </Button>

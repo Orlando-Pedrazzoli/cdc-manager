@@ -23,6 +23,7 @@ import { getActiveClinics } from '@/models/Clinic';
 import { clinicLabel } from '@/lib/branding';
 import { CheckoutModal, type BillableAct } from '@/components/cobranca/CheckoutModal';
 import { LegacyDebtPanel } from '@/components/faturacao/LegacyDebtPanel';
+import { LegacyHistoryPanel } from '@/components/faturacao/LegacyHistoryPanel';
 import {
   CREDIT_NOTE_KIND_LABEL,
   creditedCents,
@@ -180,6 +181,9 @@ export async function PatientAccount({
         )}
       </div>
 
+      <p style={{ margin: '4px 0 -6px', fontSize: '13px', fontWeight: 700, color: '#1C2233' }}>
+        Documentos do CDC (desde 02/12/2026)
+      </p>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
@@ -197,7 +201,8 @@ export async function PatientAccount({
             {invoices.length === 0 && (
               <tr>
                 <td style={{ ...td, color: '#6A7186' }} colSpan={7}>
-                  Sem documentos.
+                  Sem documentos emitidos no CDC. Os documentos do Dentoral
+                  estão no &quot;Histórico Dentoral&quot;, por baixo.
                 </td>
               </tr>
             )}
@@ -281,6 +286,8 @@ export async function PatientAccount({
           </tbody>
         </table>
       </div>
+      {/* Primeiro dia/13: todos os documentos do Dentoral, pagos incluídos */}
+      <LegacyHistoryPanel patientId={patientId} />
       {creditRows.length > 0 && (
         <div style={{ overflowX: 'auto' }}>
           <p

@@ -24,7 +24,10 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { ClipboardList, Pencil } from 'lucide-react';
 import type { OdontogramHistoryEntry } from '@/lib/odontogram-history';
-import { updateProcedureNoteAction } from '@/actions/procedure-notes';
+import {
+  updateProcedureNoteAction,
+  updateProcedurePriceAction,
+} from '@/actions/procedure-notes';
 import { PROCEDURE_NOTE_MAX, cleanProcedureNote } from '@/lib/procedure-note';
 
 const money = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
@@ -82,6 +85,23 @@ export function OdontogramaHistorico({
   // (`base` = o que o servidor mostrava quando se gravou)
   const [saved, setSaved] = useState<Record<string, { text: string | null; base: string | null }>>({});
   const editCheck = editing ? cleanProcedureNote(editing.text) : null;
+
+  // Primeiro dia/18: alterar o valor de um ato por faturar
+  const [priceEdit, setPriceEdit] = useState<{ id: string; text: string } | null>(null);
+  const savePrice = () => {
+    if (!priceEdit || saving) return;
+    const { id, text } = priceEdit;
+    startSaving(async () => {
+      const r = await updateProcedurePriceAction({ procedureId: id, price: text });
+      if ('error' in r) {
+        toast.error(r.error);
+        return;
+      }
+      setPriceEdit(null);
+      toast.success('Valor do ato alterado. A comissão foi recalculada.');
+      router.refresh();
+    });
+  };
 
   const saveNote = () => {
     if (!editing || saving) return;
@@ -198,12 +218,49 @@ export function OdontogramaHistorico({
                       <span style={{ marginLeft: 8, fontSize: '11px', fontWeight: 700, color: st.color }}>{st.label}</span>
                     )}
                     {/* 02/12/2026: valor do ato — base para continuar o tratamento */}
-                    {h.kind === 'act' && h.priceCents != null && (
+                    {h.kind === 'act' && h.priceCents != null && priceEdit?.id !== h.id && (
                       <span
-                        style={{ float: 'right', marginLeft: 8, fontWeight: 700, color: '#1B2A6B', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}
+                        style={{ float: 'right', marginLeft: 8, fontWeight: 700, color: '#1B2A6B', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                         title={h.status === 'planned' ? 'Valor previsto' : 'Valor do ato'}
                       >
                         {money.format(h.priceCents / 100)}
+                        {h.canEditPrice && (
+                          <button
+                            type='button'
+                            onClick={() =>
+                              setPriceEdit({ id: h.id, text: ((h.priceCents ?? 0) / 100).toFixed(2).replace('.', ',') })
+                            }
+                            disabled={saving}
+                            title='Alterar o valor deste ato (enquanto não está faturado)'
+                            style={{ all: 'unset', cursor: 'pointer', color: '#2743A6', display: 'inline-flex' }}
+                          >
+                            <Pencil size={12} />
+                          </button>
+                        )}
+                      </span>
+                    )}
+                    {h.kind === 'act' && priceEdit?.id === h.id && (
+                      <span style={{ float: 'right', marginLeft: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <input
+                          value={priceEdit.text}
+                          onChange={e => setPriceEdit({ id: h.id, text: e.target.value })}
+                          onKeyDown={e => {
+                            if (e.key === 'Escape') setPriceEdit(null);
+                            if (e.key === 'Enter') savePrice();
+                          }}
+                          inputMode='decimal'
+                          autoFocus
+                          disabled={saving}
+                          aria-label={`Novo valor de ${h.name}`}
+                          style={{ width: 80, textAlign: 'right', border: '1.5px solid #B9C3E0', borderRadius: 6, padding: '2px 6px', fontSize: '13px' }}
+                        />
+                        <span style={{ fontSize: '12px', color: '#6A7186' }}>€</span>
+                        <button type='button' onClick={savePrice} disabled={saving} style={smallBtn(true, saving)}>
+                          {saving ? '…' : 'Guardar'}
+                        </button>
+                        <button type='button' onClick={() => setPriceEdit(null)} disabled={saving} style={smallBtn(false, saving)}>
+                          Cancelar
+                        </button>
                       </span>
                     )}
                   </div>

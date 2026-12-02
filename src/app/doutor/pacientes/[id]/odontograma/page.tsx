@@ -10,7 +10,11 @@
 
 import TreatmentType from '@/models/TreatmentType';
 import { getActiveClinics } from '@/models/Clinic';
-import { logDoctorPatientView } from '@/lib/patient-access-data';
+import { clinicsPostFirst } from '@/lib/post-clinic';
+import {
+  doctorHasRelation,
+  logDoctorPatientView,
+} from '@/lib/patient-access-data';
 import Link from 'next/link';
 import { ArrowLeft, History } from 'lucide-react';
 import { auth } from '@/lib/auth';
@@ -88,7 +92,8 @@ export default async function OdontogramPage({
   // Com relação de consulta o médico edita, como sempre; sem relação abre
   // SÓ PARA LEITURA, sem notas clínicas, e a consulta fica na auditoria.
   // (A gravação continua protegida por requireDoctorWithPatient na action.)
-  const hasRelation = await Appointment.exists({ doctorId, patientId: id });
+  // Primeiro dia/12: marcação, ato ou orçamento do médico com o paciente
+  const hasRelation = await doctorHasRelation(doctorId, id);
   const consultOnly = !hasRelation;
 
   const [patient, versions] = await Promise.all([
@@ -339,7 +344,7 @@ export default async function OdontogramPage({
                   code: (t.dentoralCode as string | null) ?? null,
                   priceCents: t.priceCents,
                 })),
-                clinics: budgetClinics.map(c => ({ id: String(c._id), name: c.name })),
+                clinics: (await clinicsPostFirst(budgetClinics)).map(c => ({ id: String(c._id), name: c.name })),
               }
         }
       />

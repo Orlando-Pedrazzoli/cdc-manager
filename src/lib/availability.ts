@@ -364,6 +364,11 @@ export interface ComputeFreeSlotsParams {
   allowDoctorOverlap?: boolean;
   /** Grelha dos inícios em minutos (15 por omissão; balcão: 5) */
   gridMin?: number;
+  /**
+   * Remarcação (Victor, 02/12/2026 · ponto 01): duração real da marcação
+   * que se está a mover (pode ter sido estendida), em vez da do ato.
+   */
+  durationMin?: number;
 }
 
 export async function computeFreeSlots(
@@ -384,7 +389,10 @@ export async function computeFreeSlots(
   if (!doctor || !doctor.active) return [];
   if (!treatment) return [];
 
-  const totalMin = treatment.durationMin + (treatment.bufferMin ?? 0);
+  const totalMin =
+    params.durationMin && params.durationMin > 0
+      ? params.durationMin
+      : treatment.durationMin + (treatment.bufferMin ?? 0);
   const dates = dateRange(params.dateFrom, params.dateTo);
   if (dates.length === 0) return [];
 

@@ -39,6 +39,7 @@ import { getOrganization } from '@/models/Organization';
 import { gdprConsentText } from '@/lib/domain';
 import { isTimeLockedKind } from '@/lib/data/document-templates';
 import { clinicBadge } from '@/lib/branding';
+import { defaultClinicForPost } from '@/lib/post-clinic';
 import {
   finalizeGdprConsent,
   finalizeIssuedDocument,
@@ -121,6 +122,8 @@ export interface TabletOption {
   clinicId: string;
   label: string;
   color: string;
+  /** Primeiro dia/11: clínica deste posto (ou o Colombo) — vem escolhida */
+  preferred?: boolean;
 }
 
 /** Clínicas ativas com tablet ligado — alimenta o botão "Enviar para o tablet" */
@@ -144,12 +147,18 @@ export async function listTabletsAction(): Promise<TabletOption[]> {
     kioskToken: { $ne: null },
     ...clinicFilter,
   })
-    .select('slug name shortName color')
+    .select('slug name shortName color isDefault')
     .sort({ slug: 1 })
     .lean();
+  const preferred = await defaultClinicForPost(clinics);
   return clinics.map((c, i) => {
     const b = clinicBadge(c, i);
-    return { clinicId: String(c._id), label: b.label, color: b.fg };
+    return {
+      clinicId: String(c._id),
+      label: b.label,
+      color: b.fg,
+      preferred: preferred ? String(preferred._id) === String(c._id) : false,
+    };
   });
 }
 

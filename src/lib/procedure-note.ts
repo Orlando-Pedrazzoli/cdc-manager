@@ -8,8 +8,13 @@
 //
 // Quem pode — a mesma regra de corrigir lançamentos (6.ª ronda/03): o médico
 // só nos SEUS atos; a gestão em todos; a receção não corrige lançamentos
-// clínicos. Ficam de fora os atos anulados e os que vieram do Dentoral (o
-// texto importado guarda as faces — "Faces: O, M" — que pintam o odontograma).
+// clínicos. Ficam de fora os atos anulados.
+//
+// Primeiro dia (Victor, 02/12/2026, ponto 12): os atos que vieram do Dentoral
+// também se corrigem — eram quase todo o histórico que o médico vê, e o lápis
+// nem aparecia. O texto importado guarda as faces ("Faces: O, M") que pintam
+// o odontograma; antes de gravar o texto novo, essas faces passam para o
+// campo do próprio ato (legacyFacesFromNote), e a pintura não se perde.
 //
 // Nada se perde: o texto anterior fica guardado no próprio ato
 // (Procedure.notesHistory) e a alteração vai para o registo de auditoria.
@@ -57,13 +62,22 @@ export function procedureNoteEditBlock(
 ): string | null {
   if (!viewer || (!viewer.isAdmin && !viewer.doctorId)) return 'Sem permissões.';
   if (act.status === 'void') return 'O ato está anulado.';
-  if (act.legacyId) {
-    return 'Este ato veio do Dentoral — as observações importadas não se alteram.';
-  }
   if (!viewer.isAdmin && act.doctorId !== viewer.doctorId) {
     return 'Este ato não lhe pertence.';
   }
   return null;
+}
+
+const LEGACY_FACES_RE = /Faces?:\s*([OMDVL](?:\s*,\s*[OMDVL])*)/i;
+
+/**
+ * Faces escritas no texto importado do Dentoral ("Faces: O, M") — as mesmas
+ * que lib/odontogram-events.ts lê para pintar o mapa. [] quando não há.
+ */
+export function legacyFacesFromNote(notes: string | null | undefined): string[] {
+  const m = notes?.match(LEGACY_FACES_RE);
+  if (!m) return [];
+  return [...new Set(m[1].toUpperCase().split(/\s*,\s*/))];
 }
 
 const short = (s: string | null, max: number) => {

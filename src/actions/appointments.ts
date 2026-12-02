@@ -324,13 +324,11 @@ const createSchema = z.object({
     emptyToNullStr,
     z.string().trim().max(120).nullable().default(null),
   ),
-  doctorId: z.preprocess(
-    v => (typeof v === 'string' && v.trim() === '' ? null : v),
-    z
-      .string()
-      .regex(/^[0-9a-fA-F]{24}$/)
-      .nullable(),
-  ),
+  // Primeiro dia (Victor, 02/12/2026, ponto 21): "toda marcação, inclusive
+  // urgência, tem de ficar associada a um médico" — sem "Atribuir depois".
+  doctorId: z
+    .string({ error: 'Escolha o médico.' })
+    .regex(/^[0-9a-fA-F]{24}$/, 'Escolha o médico.'),
   treatmentTypeId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Selecione o ato'),
   // Gabinete (Warehouse 'operatory'); vazio = auto (1 gabinete) ou depois
   roomId: z.preprocess(
@@ -483,20 +481,22 @@ export async function createAppointmentAction(
     let appointmentId = '';
     let doctorOverlap = 0;
     await session.withTransaction(async () => {
-      // 02/12/2026 (Victor): encaixes — o médico ocupado não bloqueia
+      // Primeiro dia (Victor, 02/12/2026, ponto 01): "não deixar sobrepor"
+      // — o médico ocupado bloqueia (substitui os encaixes das 15:31). Só a
+      // urgência (createWalkInAction) pode ficar por cima.
       const free = await isSlotAvailable({
         clinicId: data.clinicId,
         doctorId: data.doctorId,
         startAt,
         endAt,
         session,
-        allowDoctorOverlap: true,
+        allowDoctorOverlap: false,
       });
       doctorOverlap = free.ok ? (free.doctorOverlap ?? 0) : 0;
       if (!free.ok) {
         throw new Error(
           free.reason === 'doctor-busy'
-            ? 'O médico já tem marcação nesse horário (nesta ou na outra clínica).'
+            ? 'O médico já tem marcação nesse horário (nesta ou na outra clínica). Escolha outra hora.'
             : 'A clínica já está com a capacidade cheia nesse horário.',
         );
       }
@@ -894,13 +894,10 @@ export async function undoCheckInAction(
 // -----------------------------------------------------------------------------
 const rescheduleSchema = z.object({
   clinicId: z.string().regex(/^[0-9a-fA-F]{24}$/), // clínica da NOVA marcação
-  doctorId: z.preprocess(
-    v => (typeof v === 'string' && v.trim() === '' ? null : v),
-    z
-      .string()
-      .regex(/^[0-9a-fA-F]{24}$/)
-      .nullable(),
-  ),
+  // Primeiro dia (ponto 21): a nova marcação fica sempre num médico
+  doctorId: z
+    .string({ error: 'Escolha o médico.' })
+    .regex(/^[0-9a-fA-F]{24}$/, 'Escolha o médico.'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   // Fase 4B (P3): encaixe fora do horário do médico — decisão da receção.
@@ -966,7 +963,16 @@ export async function rescheduleAppointmentAction(
     return { error: 'Médico inválido ou inativo.' };
   }
 
-  const totalMin = treatment.durationMin + (treatment.bufferMin ?? 0);
+  // Primeiro dia (ponto 01): a remarcação leva a duração REAL da marcação
+  // (a receção pode tê-la estendido), não a do ato no catálogo.
+  const originalMin = Math.round(
+    ((original.endAt as Date).getTime() - (original.startAt as Date).getTime()) /
+      60_000,
+  );
+  const totalMin =
+    originalMin >= 5
+      ? originalMin
+      : treatment.durationMin + (treatment.bufferMin ?? 0);
   const startMin = hhmmToMin(data.start);
   const startAt = lisbonToUtc(data.date, startMin);
   const endAt = new Date(startAt.getTime() + totalMin * 60_000);
@@ -998,12 +1004,12 @@ export async function rescheduleAppointmentAction(
         endAt,
         session,
         excludeAppointmentId: appointmentId, // o próprio slot antigo não conta
-        allowDoctorOverlap: true, // 02/12/2026: encaixes
+        allowDoctorOverlap: false, // primeiro dia/01: sem sobreposição
       });
       if (!free.ok) {
         throw new Error(
           free.reason === 'doctor-busy'
-            ? 'O médico já tem marcação nesse horário.'
+            ? 'O médico já tem marcação nesse horário (pode ter sido marcada agora noutro posto). Escolha outra hora.'
             : 'A clínica já está com a capacidade cheia nesse horário.',
         );
       }
@@ -1097,8 +1103,8 @@ export async function rescheduleAppointmentAction(
 // é que não pisa outra marcação.
 // -----------------------------------------------------------------------------
 // 02/12/2026 (Victor): "a duração de consulta ser editável de 5 em 5 minutos,
-// e não em 15 em 15". Estender por cima da marcação seguinte do mesmo médico
-// também é permitido (encaixe) — só a capacidade da clínica é verificada.
+// e não em 15 em 15". Primeiro dia/01 (02/12, noite): estender por cima da
+// marcação seguinte do mesmo médico volta a ser recusado.
 const DURATION_STEP_MIN = 5; // o cliente usa os mesmos passos (AgendaGrid)
 const DURATION_MIN_MIN = 5;
 const DURATION_MAX_MIN = 8 * 60;
@@ -1162,7 +1168,7 @@ export async function updateAppointmentDurationAction(
           endAt: newEnd,
           session,
           excludeAppointmentId: appointmentId,
-          allowDoctorOverlap: true,
+          allowDoctorOverlap: false,
         });
         if (!free.ok) {
           throw new Error(
@@ -1217,22 +1223,107 @@ function lisbonHhmm(d: Date): string {
 }
 
 // -----------------------------------------------------------------------------
+// ATRIBUIR MÉDICO a uma marcação que ficou sem médico
+// -----------------------------------------------------------------------------
+// Primeiro dia (Victor, 02/12/2026, ponto 21): "passar as marcações que estão
+// em 'Sem médico' para o médico certo e tirar essa coluna". Até hoje a
+// urgência, a nova marcação e a remarcação aceitavam médico vazio; deixaram
+// de aceitar. As que ficaram para trás são atribuídas aqui, uma a uma, pela
+// receção ou gestão — o programa não adivinha o médico (o registo não o tem).
+// A marcação fica a mesma (mesma hora, mesmo estado); só ganha o médico.
+// Urgência: pode ficar por cima de outra marcação (regra de 02/12, manhã).
+// Marcação normal futura: não pode pisar outra marcação do médico.
+export async function assignDoctorAction(
+  appointmentId: string,
+  doctorId: string,
+): Promise<{ error?: string; success?: true }> {
+  if (!isObjectId(appointmentId) || !isObjectId(doctorId)) {
+    return { error: 'Escolha o médico.' };
+  }
+  await dbConnect();
+  const appt = await Appointment.findById(appointmentId).select(
+    'doctorId clinicId patientId status startAt endAt isUrgent',
+  );
+  if (!appt) return { error: 'Marcação não encontrada.' };
+  if (appt.doctorId) {
+    return { error: 'Esta marcação já tem médico. Para mudar, use Remarcar.' };
+  }
+  let staff;
+  try {
+    staff = await requireStaffForClinic(String(appt.clinicId));
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  const doctor = await Doctor.findById(doctorId).select(
+    'name active clinicSchedules',
+  );
+  if (!doctor || !doctor.active) return { error: 'Médico inválido ou inativo.' };
+  if (
+    !doctor.clinicSchedules.some(
+      cs => String(cs.clinicId) === String(appt.clinicId),
+    )
+  ) {
+    return { error: 'Este médico não trabalha nesta clínica.' };
+  }
+
+  const blocking = (BLOCKING_STATUS as readonly string[]).includes(appt.status);
+  const future = (appt.endAt as Date).getTime() > Date.now();
+  if (blocking && future && !appt.isUrgent) {
+    const free = await isSlotAvailable({
+      clinicId: String(appt.clinicId),
+      doctorId,
+      startAt: appt.startAt as Date,
+      endAt: appt.endAt as Date,
+      excludeAppointmentId: appointmentId,
+      allowDoctorOverlap: false,
+    });
+    if (!free.ok && free.reason === 'doctor-busy') {
+      return {
+        error:
+          'O médico já tem outra marcação a essa hora. Use Remarcar para escolher outra hora.',
+      };
+    }
+  }
+
+  const res = await Appointment.updateOne(
+    { _id: appt._id, doctorId: null },
+    { $set: { doctorId: doctor._id } },
+  );
+  if (res.modifiedCount !== 1) {
+    return { error: 'A marcação foi alterada entretanto — recarregue.' };
+  }
+  await logAudit({
+    userId: staff.id,
+    action: 'update',
+    entityType: 'Appointment',
+    entityId: appointmentId,
+    patientId: String(appt.patientId),
+    clinicId: String(appt.clinicId),
+    summary: `Médico atribuído (estava "Sem médico"): ${doctor.name}`,
+    changedFields: ['doctorId'],
+  });
+  revalidatePath('/admin/agenda');
+  revalidatePath('/admin/sala-espera');
+  revalidatePath('/doutor/agenda');
+  revalidatePath('/doutor/dashboard');
+  return { success: true };
+}
+
+// -----------------------------------------------------------------------------
 // URGÊNCIA / WALK-IN (Fase 2, P5) — "pacientes que chegam à clínica sem
 // marcação". Cria a marcação AGORA, já em 'checked-in' (o paciente está na
 // sala de espera), sem validar disponibilidade: a receção decide encaixar,
 // a qualquer hora e mesmo por cima de outras marcações do médico (02/12/2026).
-// O médico é opcional (coluna "Sem médico" até ser atribuída).
+// Médico obrigatório desde 02/12/2026, noite (primeiro dia, ponto 21).
 // -----------------------------------------------------------------------------
 const walkInSchema = z.object({
   clinicId: z.string().regex(/^[0-9a-fA-F]{24}$/),
   patientId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Selecione o paciente'),
-  doctorId: z.preprocess(
-    v => (typeof v === 'string' && v.trim() === '' ? null : v),
-    z
-      .string()
-      .regex(/^[0-9a-fA-F]{24}$/)
-      .nullable(),
-  ),
+  // Primeiro dia (Victor, 02/12/2026, ponto 21): "toda marcação, inclusive
+  // urgência, tem de ficar associada a um médico" — sem "Atribuir depois".
+  doctorId: z
+    .string({ error: 'Escolha o médico.' })
+    .regex(/^[0-9a-fA-F]{24}$/, 'Escolha o médico.'),
   treatmentTypeId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Selecione o ato'),
   note: z.preprocess(
     v => (typeof v === 'string' && v.trim() === '' ? null : v),

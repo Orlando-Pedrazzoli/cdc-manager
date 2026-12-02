@@ -18,10 +18,16 @@ import { dbConnect } from '@/lib/mongodb';
 import { logAudit } from '@/lib/audit';
 import {
   cleanProcedureNote,
+  legacyFacesFromNote,
   procedureNoteAuditSummary,
   procedureNoteEditBlock,
 } from '@/lib/procedure-note';
 import Procedure from '@/models/Procedure';
+import {
+  parseEurosToCents,
+  procedurePriceEditBlock,
+  repricedFields,
+} from '@/lib/procedure-price';
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
@@ -49,7 +55,7 @@ export async function updateProcedureNoteAction(input: {
 
     const proc = await Procedure.findById(input.procedureId)
       .select(
-        'status doctorId legacyId notes nameSnapshot patientId clinicId appointmentId',
+        'status doctorId legacyId notes faces nameSnapshot patientId clinicId appointmentId',
       )
       .lean();
     if (!proc) return { error: 'Ato não encontrado.' };
@@ -68,12 +74,22 @@ export async function updateProcedureNoteAction(input: {
     const after = clean.text;
     if (before === after) return { success: true, notes: after }; // nada a gravar
 
+    // Primeiro dia/12: ato do Dentoral sem faces no campo próprio — as faces
+    // escritas no texto passam para o ato antes de o texto mudar, para o
+    // odontograma continuar pintado como estava
+    const currentFaces = ((proc.faces as string[] | undefined) ?? []).filter(Boolean);
+    const keepFaces =
+      currentFaces.length === 0 ? legacyFacesFromNote(proc.notes as string | null) : [];
+
     // Só grava se as observações ainda forem as que este utilizador viu:
     // duas pessoas a corrigir ao mesmo tempo não se atropelam
     const res = await Procedure.updateOne(
       { _id: proc._id, notes: proc.notes ?? null, status: { $ne: 'void' } },
       {
-        $set: { notes: after },
+        $set: {
+          notes: after,
+          ...(keepFaces.length ? { faces: keepFaces } : {}),
+        },
         $push: {
           notesHistory: {
             text: before,
@@ -119,5 +135,97 @@ export async function updateProcedureNoteAction(input: {
     return {
       error: 'Não foi possível guardar as observações. Tente novamente.',
     };
+  }
+}
+
+// -----------------------------------------------------------------------------
+// ALTERAR O VALOR DE UM ATO (primeiro dia, ponto 18) — regras em
+// lib/procedure-price.ts. Só atos por faturar do mês corrente.
+// -----------------------------------------------------------------------------
+export type ProcedurePriceState =
+  | { success: true; priceCents: number }
+  | { error: string };
+
+export async function updateProcedurePriceAction(input: {
+  procedureId: string;
+  price: string;
+}): Promise<ProcedurePriceState> {
+  try {
+    if (!input || !OBJECT_ID.test(String(input.procedureId ?? ''))) {
+      return { error: 'Ato inválido.' };
+    }
+    const newPrice = parseEurosToCents(input.price);
+    if (newPrice === null) return { error: 'Indique um valor válido em euros (ex.: 45,00).' };
+
+    const session = await getVerifiedSession(['doctor', 'admin']);
+    const isAdmin = session?.user?.role === 'admin';
+    if (!session?.user?.id || (!isAdmin && !session.user.doctorId)) {
+      return { error: 'Sem permissões.' };
+    }
+    await dbConnect();
+    const proc = await Procedure.findById(input.procedureId)
+      .select(
+        'status invoiceId doctorId executedAt priceCents costCents commissionMode commissionRate commissionCents nameSnapshot patientId clinicId appointmentId',
+      )
+      .lean();
+    if (!proc) return { error: 'Ato não encontrado.' };
+    const blocked = procedurePriceEditBlock(
+      {
+        status: String(proc.status),
+        invoiceId: proc.invoiceId,
+        doctorId: proc.doctorId ? String(proc.doctorId) : null,
+        executedAt: (proc.executedAt as Date | null) ?? null,
+      },
+      { isAdmin, doctorId: session.user.doctorId ?? null },
+    );
+    if (blocked) return { error: blocked };
+    if (proc.priceCents === newPrice) return { success: true, priceCents: newPrice };
+
+    const next = repricedFields(
+      {
+        costCents: proc.costCents as number | null,
+        commissionMode: proc.commissionMode as string | null,
+        commissionRate: proc.commissionRate as number,
+        commissionCents: proc.commissionCents as number,
+      },
+      newPrice,
+    );
+    // Só grava se o ato continuar por faturar e com o valor que se viu
+    const res = await Procedure.updateOne(
+      {
+        _id: proc._id,
+        priceCents: proc.priceCents,
+        status: proc.status,
+        invoiceId: null,
+      },
+      { $set: next },
+      { runValidators: true },
+    );
+    if (res.matchedCount === 0) {
+      return { error: 'O ato foi alterado ou faturado entretanto. Atualize a página.' };
+    }
+    const eur = (c: number) => `${(c / 100).toFixed(2).replace('.', ',')} €`;
+    await logAudit({
+      userId: session.user.id,
+      action: 'update',
+      entityType: 'Procedure',
+      entityId: String(proc._id),
+      patientId: String(proc.patientId),
+      clinicId: proc.clinicId ? String(proc.clinicId) : null,
+      summary: `Valor do ato alterado${isAdmin ? ' pela gestão' : ''}: ${proc.nameSnapshot} — ${eur(proc.priceCents as number)} → ${eur(newPrice)} (comissão ${eur(proc.commissionCents as number)} → ${eur(next.commissionCents)})`,
+      changedFields: ['priceCents', 'commissionCents'],
+    });
+    const patientId = String(proc.patientId);
+    revalidatePath(`/doutor/pacientes/${patientId}/odontograma`);
+    revalidatePath(`/admin/pacientes/${patientId}/odontograma`);
+    revalidatePath(`/admin/pacientes/${patientId}`);
+    revalidatePath('/admin/cobranca');
+    if (proc.appointmentId) {
+      revalidatePath(`/doutor/consulta/${String(proc.appointmentId)}`);
+    }
+    return { success: true, priceCents: newPrice };
+  } catch (e) {
+    console.error('[updateProcedurePriceAction]', e);
+    return { error: 'Não foi possível alterar o valor. Tente novamente.' };
   }
 }

@@ -37,6 +37,8 @@ import { TreatmentPicker } from '@/components/clinico/TreatmentPicker';
 interface Props {
   clinicId: string;
   doctors: { id: string; name: string }[];
+  /** Primeiro dia/21: médico aberto na agenda (filtro) — vem já escolhido */
+  defaultDoctorId?: string | null;
   treatments: { id: string; name: string; category: string | null }[];
 }
 
@@ -59,6 +61,7 @@ export function WalkInModal({
   clinicId,
   doctors,
   treatments,
+  defaultDoctorId,
 }: Props & { open: boolean; onClose: () => void }) {
   const router = useRouter();
 
@@ -73,7 +76,21 @@ export function WalkInModal({
   } = usePatientSearch();
 
   const [treatmentId, setTreatmentId] = useState('');
-  const [doctorId, setDoctorId] = useState('');
+  // Primeiro dia (Victor, 02/12/2026, ponto 21): a urgência fica sempre
+  // num médico. Com a agenda filtrada por um médico (ou com um só médico
+  // no dia), vem já escolhido.
+  const initialDoctor =
+    defaultDoctorId && doctors.some(d => d.id === defaultDoctorId)
+      ? defaultDoctorId
+      : doctors.length === 1
+        ? doctors[0].id
+        : '';
+  const [doctorId, setDoctorId] = useState(initialDoctor);
+  const [prevInitial, setPrevInitial] = useState(initialDoctor);
+  if (prevInitial !== initialDoctor) {
+    setPrevInitial(initialDoctor);
+    setDoctorId(initialDoctor);
+  }
   const [note, setNote] = useState('');
 
   // Efeitos do resultado (toast, fechar, refresh, reset) corridos no
@@ -93,12 +110,12 @@ export function WalkInModal({
     onClose();
     resetPatient();
     setTreatmentId('');
-    setDoctorId('');
+    setDoctorId(initialDoctor);
     setNote('');
     return result;
   }, undefined);
 
-  const canSubmit = Boolean(patient && treatmentId);
+  const canSubmit = Boolean(patient && treatmentId && doctorId);
 
   return (
     <Modal
@@ -110,7 +127,7 @@ export function WalkInModal({
       <form
         onSubmit={e => {
           e.preventDefault();
-          if (!patient || !treatmentId || pending) return;
+          if (!patient || !treatmentId || !doctorId || pending) return;
           // Os valores saem do estado (o que está no ecrã), não do DOM
           const fd = new FormData();
           fd.set('clinicId', clinicId);
@@ -182,15 +199,18 @@ export function WalkInModal({
           placeholder='Pesquisar ato… (ex.: consulta de urgência)'
         />
 
-        {/* Médico (opcional) */}
+        {/* Médico (obrigatório desde 02/12/2026 — ponto 21) */}
         <Select
           name='doctorId'
-          label='Médico'
+          label='Médico *'
           value={doctorId}
           onChange={e => setDoctorId(e.target.value)}
-          help='Opcional — fica em "Sem médico" até ser atribuída'
+          required
+          help='A urgência fica na agenda deste médico, mesmo por cima de outra marcação'
         >
-          <option value=''>— Sem médico atribuído —</option>
+          <option value='' disabled>
+            — Escolha o médico —
+          </option>
           {doctors.map(d => (
             <option key={d.id} value={d.id}>
               {d.name}

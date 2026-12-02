@@ -60,6 +60,12 @@ export async function setDoctorDaysAction(input: {
   mode: DoctorDaysMode;
   from?: string;
   until?: string;
+  /**
+   * Primeiro dia (Victor, 02/12/2026, ponto 08): "deixar reservado um
+   * horário de almoço de 1 h seguida". Início do almoço (HH:mm): o dia
+   * fica com dois períodos — das `from` ao almoço e de almoço+60 às `until`.
+   */
+  lunchStart?: string | null;
 }): Promise<DoctorDaysResult> {
   const session = await auth();
   const role = session?.user?.role;
@@ -94,6 +100,25 @@ export async function setDoctorDaysAction(input: {
       return { error: 'A hora de fim tem de ser depois da de início.' };
     }
     ranges = [{ start: input.from!, end: input.until! }];
+    if (input.lunchStart) {
+      if (!TIME_RE.test(input.lunchStart)) {
+        return { error: 'Hora do almoço inválida.' };
+      }
+      const f = hhmmToMin(input.from!);
+      const u = hhmmToMin(input.until!);
+      const l = hhmmToMin(input.lunchStart);
+      if (l <= f || l + 60 >= u) {
+        return {
+          error: `O almoço (1 h a partir das ${input.lunchStart}) tem de caber dentro de ${input.from}–${input.until}.`,
+        };
+      }
+      const hhmm = (m: number) =>
+        `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      ranges = [
+        { start: input.from!, end: input.lunchStart },
+        { start: hhmm(l + 60), end: input.until! },
+      ];
+    }
   }
 
   await dbConnect();
@@ -104,7 +129,12 @@ export async function setDoctorDaysAction(input: {
     return { error: 'Sem permissões para esta clínica.' };
   }
   if (!canManageAgendaDays(actor)) {
-    return { error: 'Só a gestão pode abrir ou fechar a agenda.' };
+    // Primeiro dia/06: a mensagem dizia "só a gestão", mas a receção com a
+    // permissão também pode — diz agora onde se ativa
+    return {
+      error:
+        'Esta conta não tem a permissão "Permitir abrir / fechar dias". A gestão ativa-a em Configurações → Utilizadores.',
+    };
   }
   if (!canOperateClinic(actor, input.clinicId)) {
     return { error: 'Sem permissões para esta clínica.' };
