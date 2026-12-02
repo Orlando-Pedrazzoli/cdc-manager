@@ -130,7 +130,11 @@ export default async function OdontogramPage({
       ]);
   const [{ history, proceduresByTooth }, chartEvents, inProgress] = await Promise.all([
     // 4.ª ronda/07: atos por dente + histórico por data (com notas clínicas)
-    loadOdontogramHistory(id, { includeClinicalNotes: !consultOnly }),
+    // 02/12/2026: o médico pode corrigir as observações dos SEUS atos
+    loadOdontogramHistory(id, {
+      includeClinicalNotes: !consultOnly,
+      viewer: consultOnly ? null : { doctorId },
+    }),
     // executado/planeado derivados dos atos e planos (sem 'initial': vem de initialTeeth)
     loadChartEvents(id, { odontogramVersion: null }),
     // consulta em curso deste médico com o paciente → "Registar ato neste dente"
