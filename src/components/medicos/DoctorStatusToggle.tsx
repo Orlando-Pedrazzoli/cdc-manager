@@ -43,7 +43,7 @@ export default function DoctorStatusToggle({
         toast.success(`${doctorName} reativado(a).`);
       } else if (res.futureAppointments && res.futureAppointments > 0) {
         toast(
-          `Profissional desativado. Atenção: tem ${res.futureAppointments} marcação${res.futureAppointments === 1 ? '' : 'ões'} futura${res.futureAppointments === 1 ? '' : 's'} — remarque na agenda.`,
+          `Profissional desativado. Atenção: tem ${res.futureAppointments} ${res.futureAppointments === 1 ? 'marcação futura' : 'marcações futuras'} — remarque na agenda.`,
           { icon: '⚠️', duration: 10000 },
         );
       } else {
