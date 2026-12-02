@@ -99,6 +99,9 @@ export function DoctorDaysButton({
   const [mode, setMode] = useState<DoctorDaysMode>('open');
   const [from, setFrom] = useState('09:00');
   const [until, setUntil] = useState('16:00');
+  // Primeiro dia/08: almoço de 1 h reservado ao abrir o dia
+  const [lunch, setLunch] = useState(false);
+  const [lunchStart, setLunchStart] = useState('13:00');
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(date >= today ? [date] : []),
   );
@@ -184,6 +187,7 @@ export function DoctorDaysButton({
       mode,
       from,
       until,
+      lunchStart: mode === 'open' && lunch ? lunchStart : null,
     });
     setBusy(false);
     if (r.error) {
@@ -194,7 +198,7 @@ export function DoctorDaysButton({
     const dias = `${n} dia${n === 1 ? '' : 's'}`;
     toast.success(
       mode === 'open'
-        ? `${dias}: agenda aberta ${from}–${until}.`
+        ? `${dias}: agenda aberta ${from}–${until}${lunch ? ` (almoço ${lunchStart}, 1 h)` : ''}.`
         : mode === 'close'
           ? `${dias}: agenda fechada.`
           : `${dias}: reposta a escala normal.`,
@@ -555,6 +559,32 @@ export function DoctorDaysButton({
                 <Input type='time' label='Das' value={from} onChange={e => setFrom(e.target.value)} step={300} />
                 <Input type='time' label='Às' value={until} onChange={e => setUntil(e.target.value)} step={300} />
               </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '13px', color: '#1B2A6B', fontWeight: 600 }}>
+                <input
+                  type='checkbox'
+                  checked={lunch}
+                  onChange={e => setLunch(e.target.checked)}
+                />
+                Reservar 1 h de almoço
+                {lunch && (
+                  <>
+                    <span style={{ fontWeight: 400, color: '#6A7186' }}>a partir das</span>
+                    <input
+                      type='time'
+                      step={300}
+                      value={lunchStart}
+                      onChange={e => setLunchStart(e.target.value)}
+                      style={{ border: '1px solid #D8DEEF', borderRadius: 8, padding: '4px 6px' }}
+                    />
+                  </>
+                )}
+              </label>
+              {lunch && (
+                <p style={{ margin: 0, fontSize: '12px', color: '#6A7186' }}>
+                  A agenda fica fechada das {lunchStart} durante 1 h — não é
+                  preciso marcar um ato &quot;Almoço&quot;.
+                </p>
+              )}
             </div>
           )}
 
