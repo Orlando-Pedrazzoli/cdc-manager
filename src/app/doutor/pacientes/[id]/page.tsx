@@ -21,6 +21,8 @@
 // forem entregues (nunca linkar page.tsx vazia).
 // =============================================================================
 
+import { ensureKodakFolder } from '@/lib/rx-folder';
+import { RxLaunchButtons } from '@/components/rx/RxLaunchButton';
 import Link from 'next/link';
 import { ArrowLeft, TriangleAlert } from 'lucide-react';
 import { auth } from '@/lib/auth';
@@ -187,7 +189,7 @@ export default async function DoctorPatientPage({
   const [patient, record, upcoming] = await Promise.all([
     // Só dados clínicos e de identificação mínima (sem contactos nem NIF)
     Patient.findById(id)
-      .select('name processNumber birthDate sex insurance.company status')
+      .select('name processNumber birthDate sex insurance.company status kodakFolder')
       .lean(),
     ClinicalRecord.findOne({ patientId: id }).lean(),
     // Próximas consultas: só data, hora e a observação da marcação
@@ -212,6 +214,9 @@ export default async function DoctorPatientPage({
   });
 
   const age = ageFromBirthDate(patient.birthDate ?? null);
+  // Raio-X: o médico abre o paciente no Kodak / iRYS do gabinete (02/12).
+  // Fichas de 1.ª vez recebem aqui a pasta Kodak nova (lib/rx-folder).
+  const kodakFolder = await ensureKodakFolder(patient);
   const allergies = record?.allergies ?? [];
   const medications = record?.currentMedications ?? [];
 
@@ -321,6 +326,21 @@ export default async function DoctorPatientPage({
             .filter(Boolean)
             .join(' · ') || 'Sem data de nascimento na ficha'}
         </p>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '8px',
+            marginTop: '10px',
+          }}
+        >
+          <RxLaunchButtons
+            kodakFolder={kodakFolder}
+            processNumber={patient.processNumber ?? null}
+            name={patient.name}
+            size='sm'
+          />
+        </div>
         {upcoming.length > 0 && (
           <p style={{ margin: '6px 0 0', fontSize: '13px', color: '#3D4257' }}>
             <strong>Próximas consultas:</strong>{' '}

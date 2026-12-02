@@ -15,6 +15,7 @@
 // vermelho permanente — o requisito de segurança clínica nº 1.
 // =============================================================================
 
+import { ensureKodakFolder } from '@/lib/rx-folder';
 import { logDoctorPatientView } from '@/lib/patient-access-data';
 import Link from 'next/link';
 import { ArrowLeft, TriangleAlert } from 'lucide-react';
@@ -193,6 +194,9 @@ export default async function ConsultationPage({
       .select('startAt')
       .lean(),
   ]);
+
+  // Fichas de 1.ª vez: pasta Kodak nova (lib/rx-folder)
+  const kodakFolder = patient ? await ensureKodakFolder(patient) : null;
 
   const status = appt.status as AppointmentStatus;
   const st = STATUS_STYLE[status] ?? { bg: '#EAECF3', fg: '#3D4257' };
@@ -646,7 +650,7 @@ export default async function ConsultationPage({
                 patient
                   ? {
                       processNumber: patient.processNumber ?? null,
-                      kodakFolder: patient.kodakFolder ?? null,
+                      kodakFolder: kodakFolder,
                       name: patient.name,
                     }
                   : undefined
