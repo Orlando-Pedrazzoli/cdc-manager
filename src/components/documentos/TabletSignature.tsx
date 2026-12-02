@@ -49,7 +49,9 @@ export function TabletSignature({
     listTabletsAction().then(t => {
       if (!alive) return;
       setTablets(t);
-      if (t.length === 1) setClinicId(t[0].clinicId);
+      // Primeiro dia/11: a clínica do posto (ou o Colombo) vem escolhida
+      const pick = t.length === 1 ? t[0] : t.find(x => x.preferred);
+      if (pick) setClinicId(pick.clinicId);
     });
     return () => {
       alive = false;

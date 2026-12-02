@@ -25,7 +25,14 @@ export type ClinicLike = {
 export function defaultClinic<T extends ClinicLike>(
   clinics: T[],
 ): T | undefined {
-  return clinics.find(c => c.isDefault) ?? clinics[0];
+  // Primeiro dia (Victor, 02/12/2026, ponto 11): "Colombo sempre
+  // pré-definido". Sem clínica marcada como principal, a lista vem por ordem
+  // do nome e a primeira era a Buraca — o Colombo passa a ser a reserva.
+  return (
+    clinics.find(c => c.isDefault) ??
+    clinics.find(c => c.slug === 'colombo') ??
+    clinics[0]
+  );
 }
 
 /** Paleta de fallback para clínicas sem cor definida (índice estável) */

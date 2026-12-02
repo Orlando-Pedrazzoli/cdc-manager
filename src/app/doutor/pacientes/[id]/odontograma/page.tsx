@@ -10,6 +10,7 @@
 
 import TreatmentType from '@/models/TreatmentType';
 import { getActiveClinics } from '@/models/Clinic';
+import { clinicsPostFirst } from '@/lib/post-clinic';
 import {
   doctorHasRelation,
   logDoctorPatientView,
@@ -343,7 +344,7 @@ export default async function OdontogramPage({
                   code: (t.dentoralCode as string | null) ?? null,
                   priceCents: t.priceCents,
                 })),
-                clinics: budgetClinics.map(c => ({ id: String(c._id), name: c.name })),
+                clinics: (await clinicsPostFirst(budgetClinics)).map(c => ({ id: String(c._id), name: c.name })),
               }
         }
       />

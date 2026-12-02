@@ -22,6 +22,7 @@ import TreatmentType from '@/models/TreatmentType';
 import TreatmentPlan from '@/models/TreatmentPlan';
 import Procedure from '@/models/Procedure';
 import { getActiveClinics } from '@/models/Clinic';
+import { clinicsPostFirst } from '@/lib/post-clinic';
 import { formatCents } from '@/lib/commissions';
 import { PrintBudgetLink } from '@/components/orcamentos/PrintBudgetLink';
 import {
@@ -220,7 +221,7 @@ export default async function PatientPlansPage({
             code: (t.dentoralCode as string | null) ?? null,
             priceCents: t.priceCents,
           }))}
-          clinics={clinics.map(c => ({ id: String(c._id), name: c.name }))}
+          clinics={(await clinicsPostFirst(clinics)).map(c => ({ id: String(c._id), name: c.name }))}
           initialTeeth={initialTeeth}
         />
       ) : plans.length === 0 ? (
