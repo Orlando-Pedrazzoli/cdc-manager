@@ -141,7 +141,11 @@ export default async function AdminOdontogramPage({
   const [{ history, proceduresByTooth }, chartEvents] = await Promise.all([
     // 4.ª ronda/07: atos por dente + histórico por data (sem notas clínicas
     // na área administrativa — só as observações dos atos)
-    loadOdontogramHistory(id, { includeClinicalNotes: false }),
+    // 02/12/2026: a gestão (não a receção) pode corrigir as observações
+    loadOdontogramHistory(id, {
+      includeClinicalNotes: false,
+      viewer: canCorrect ? { isAdmin: true } : null,
+    }),
     // executado/planeado derivados dos atos e planos (sem 'initial': vem de initialTeeth)
     loadChartEvents(id, { odontogramVersion: null }),
   ]);

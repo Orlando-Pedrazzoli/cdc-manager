@@ -189,6 +189,24 @@ const ProcedureSchema = new Schema(
       maxlength: 1000,
       default: null,
     },
+    // 02/12/2026: as observações podem ser corrigidas no odontograma pelo
+    // médico do ato (ou pela gestão) — lib/procedure-note.ts. Cada correção
+    // guarda aqui o texto que lá estava; nada se apaga.
+    notesHistory: {
+      type: [
+        {
+          _id: false,
+          text: { type: String, default: null },
+          replacedAt: { type: Date, required: true },
+          replacedByUserId: {
+            type: Schema.Types.ObjectId,
+            ref: 'User',
+            required: true,
+          },
+        },
+      ],
+      default: [],
+    },
     executedAt: {
       type: Date,
       default: null, // preenchido quando status passa a 'completed'

@@ -21,6 +21,7 @@ import Procedure from '@/models/Procedure';
 import Doctor from '@/models/Doctor';
 import ClinicalRecord from '@/models/ClinicalRecord';
 import type { ToothProcedure } from '@/components/clinico/ToothDetail';
+import { procedureNoteEditBlock, type NoteViewer } from '@/lib/procedure-note';
 
 export type OdontogramHistoryEntry = {
   id: string;
@@ -36,17 +37,26 @@ export type OdontogramHistoryEntry = {
   doctorName: string | null;
   /** observações do ato / texto da nota clínica */
   notes: string | null;
+  /** 02/12/2026: quem está a ver pode corrigir as observações deste ato
+   *  (lib/procedure-note.ts). As notas clínicas são permanentes: sempre false. */
+  canEditNote: boolean;
+  /** as observações já foram corrigidas depois de escritas */
+  noteEdited: boolean;
 };
 
 const dateFmt = new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Lisbon' });
 
 export async function loadOdontogramHistory(
   patientId: string,
-  opts: { includeClinicalNotes: boolean },
+  opts: {
+    includeClinicalNotes: boolean;
+    /** quem está a ver — sem isto, nenhuma observação é editável */
+    viewer?: NoteViewer | null;
+  },
 ): Promise<{ history: OdontogramHistoryEntry[]; proceduresByTooth: Record<string, ToothProcedure[]> }> {
   const [procs, record] = await Promise.all([
     Procedure.find({ patientId, status: { $in: ['planned', 'completed', 'invoiced', 'void'] } })
-      .select('nameSnapshot status toothNumbers faces executedAt createdAt priceCents doctorId notes')
+      .select('nameSnapshot status toothNumbers faces executedAt createdAt priceCents doctorId notes legacyId notesHistory')
       .sort({ executedAt: -1, createdAt: -1 })
       .lean(),
     opts.includeClinicalNotes ? ClinicalRecord.findOne({ patientId }).select('notes').lean() : null,
@@ -77,6 +87,16 @@ export async function loadOdontogramHistory(
       status,
       doctorName: doctor,
       notes: note,
+      canEditNote:
+        procedureNoteEditBlock(
+          {
+            status,
+            doctorId: p.doctorId ? String(p.doctorId) : null,
+            legacyId: (p.legacyId as string | null) ?? null,
+          },
+          opts.viewer,
+        ) === null,
+      noteEdited: ((p.notesHistory as unknown[] | undefined) ?? []).length > 0,
     });
     for (const tooth of teeth) {
       (proceduresByTooth[tooth] ??= []).push({
@@ -104,6 +124,8 @@ export async function loadOdontogramHistory(
       status: null,
       doctorName: doctorName.get(String(n.doctorId)) ?? null,
       notes: n.text,
+      canEditNote: false,
+      noteEdited: false,
     });
   }
   // mais recente primeiro; planeados (sem data) no topo

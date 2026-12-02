@@ -9,13 +9,23 @@
 // observações. Com um dente selecionado no mapa, filtra-se por esse dente
 // com um clique; clicar no número de um dente na tabela seleciona-o no mapa.
 // Dados: lib/odontogram-history.ts (carregados pela página, uma só vez).
+//
+// 02/12/2026 — "Poder de editar notas do odontograma": as observações de um
+// ato corrigem-se aqui mesmo (lápis ao lado do texto). Só aparece a quem pode
+// (`canEditNote`: o médico nos seus atos, a gestão em todos); as notas
+// clínicas da ficha são permanentes e não têm lápis. O texto anterior fica
+// guardado no ato — ver actions/procedure-notes.ts.
 // =============================================================================
 
 'use client';
 
-import { useState } from 'react';
-import { ClipboardList } from 'lucide-react';
+import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
+import { ClipboardList, Pencil } from 'lucide-react';
 import type { OdontogramHistoryEntry } from '@/lib/odontogram-history';
+import { updateProcedureNoteAction } from '@/actions/procedure-notes';
+import { PROCEDURE_NOTE_MAX, cleanProcedureNote } from '@/lib/procedure-note';
 
 const STATUS: Record<string, { label: string; color: string }> = {
   planned: { label: 'Planeado', color: '#B26A00' },
@@ -24,6 +34,18 @@ const STATUS: Record<string, { label: string; color: string }> = {
   void: { label: 'Anulado', color: '#9AA1B4' },
 };
 const PAGE = 40;
+
+const smallBtn = (primary: boolean, disabled = false): React.CSSProperties => ({
+  padding: '5px 12px',
+  borderRadius: '8px',
+  border: `1px solid ${primary ? '#2743A6' : '#D5DBEA'}`,
+  backgroundColor: primary ? '#2743A6' : '#FFFFFF',
+  color: primary ? '#FFFFFF' : '#3D4257',
+  fontSize: '12px',
+  fontWeight: 700,
+  cursor: disabled ? 'default' : 'pointer',
+  opacity: disabled ? 0.6 : 1,
+});
 
 const chip = (active: boolean): React.CSSProperties => ({
   padding: '5px 11px',
@@ -49,6 +71,32 @@ export function OdontogramaHistorico({
   const [onlyTooth, setOnlyTooth] = useState(false);
   const [showPlanned, setShowPlanned] = useState(true);
   const [limit, setLimit] = useState(PAGE);
+
+  // --- corrigir as observações de um ato -------------------------------------
+  const router = useRouter();
+  const [saving, startSaving] = useTransition();
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  // O que acabou de ser gravado, até a página trazer o texto novo do servidor
+  // (`base` = o que o servidor mostrava quando se gravou)
+  const [saved, setSaved] = useState<Record<string, { text: string | null; base: string | null }>>({});
+  const editCheck = editing ? cleanProcedureNote(editing.text) : null;
+
+  const saveNote = () => {
+    if (!editing || saving) return;
+    const { id, text } = editing;
+    const base = history.find(h => h.id === id)?.notes ?? null;
+    startSaving(async () => {
+      const r = await updateProcedureNoteAction({ procedureId: id, notes: text });
+      if ('error' in r) {
+        toast.error(r.error);
+        return;
+      }
+      setSaved(prev => ({ ...prev, [id]: { text: r.notes, base } }));
+      setEditing(null);
+      toast.success('Observações guardadas.');
+      router.refresh();
+    });
+  };
 
   const byTooth = onlyTooth && selected;
   const rows = history.filter(
@@ -101,6 +149,10 @@ export function OdontogramaHistorico({
             {shown.map(h => {
               const st = h.status ? STATUS[h.status] : null;
               const isVoid = h.status === 'void';
+              const justSaved = saved[h.id] && saved[h.id].base === h.notes ? saved[h.id] : null;
+              const note = justSaved ? justSaved.text : h.notes;
+              const edited = h.noteEdited || !!justSaved;
+              const isEditing = editing?.id === h.id;
               return (
                 <li
                   key={h.id}
@@ -144,8 +196,90 @@ export function OdontogramaHistorico({
                       <span style={{ marginLeft: 8, fontSize: '11px', fontWeight: 700, color: st.color }}>{st.label}</span>
                     )}
                   </div>
-                  {h.notes && (
-                    <div style={{ marginTop: 2, fontSize: '12.5px', color: '#3D4257', whiteSpace: 'pre-wrap' }}>{h.notes}</div>
+                  {isEditing && editing ? (
+                    <div style={{ marginTop: 6 }}>
+                      <textarea
+                        value={editing.text}
+                        onChange={e => setEditing({ id: h.id, text: e.target.value })}
+                        onKeyDown={e => {
+                          if (e.key === 'Escape') setEditing(null);
+                          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveNote();
+                        }}
+                        rows={3}
+                        maxLength={PROCEDURE_NOTE_MAX}
+                        autoFocus
+                        disabled={saving}
+                        aria-label={`Observações de ${h.name}`}
+                        placeholder='Observações do ato'
+                        className='cdc-field'
+                        style={{
+                          width: '100%',
+                          boxSizing: 'border-box',
+                          borderRadius: '8px',
+                          border: '1.5px solid #B9C3E0',
+                          padding: '8px 10px',
+                          fontSize: '13px',
+                          color: '#1B2A6B',
+                          resize: 'vertical',
+                          fontFamily: 'inherit',
+                        }}
+                      />
+                      <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '11px', color: editCheck && 'error' in editCheck ? '#B3261E' : '#6A7186' }}>
+                          {editCheck && 'error' in editCheck
+                            ? editCheck.error
+                            : 'O texto anterior fica guardado no registo.'}
+                        </span>
+                        <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6 }}>
+                          <button type='button' onClick={() => setEditing(null)} disabled={saving} style={smallBtn(false, saving)}>
+                            Cancelar
+                          </button>
+                          <button
+                            type='button'
+                            onClick={saveNote}
+                            disabled={saving || !!(editCheck && 'error' in editCheck)}
+                            style={smallBtn(true, saving || !!(editCheck && 'error' in editCheck))}
+                          >
+                            {saving ? 'A guardar…' : 'Guardar'}
+                          </button>
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    (note || h.canEditNote) && (
+                      <div style={{ marginTop: 2, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                        <div style={{ flex: 1, minWidth: 0, fontSize: '12.5px', color: '#3D4257', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                          {note}
+                          {note && edited && h.kind === 'act' && (
+                            <span title='As observações foram corrigidas depois de escritas' style={{ marginLeft: 6, fontSize: '11px', color: '#9AA1B4' }}>
+                              (editada)
+                            </span>
+                          )}
+                        </div>
+                        {h.canEditNote && (
+                          <button
+                            type='button'
+                            onClick={() => setEditing({ id: h.id, text: note ?? '' })}
+                            disabled={saving}
+                            title={note ? 'Corrigir as observações deste ato' : 'Escrever observações neste ato'}
+                            style={{
+                              all: 'unset',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              flexShrink: 0,
+                              cursor: 'pointer',
+                              fontSize: '11.5px',
+                              fontWeight: 700,
+                              color: '#2743A6',
+                            }}
+                          >
+                            <Pencil size={12} />
+                            {note ? 'Editar' : 'Adicionar nota'}
+                          </button>
+                        )}
+                      </div>
+                    )
                   )}
                 </li>
               );
