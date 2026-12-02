@@ -49,6 +49,7 @@ MySQL local tem de estar a correr (terminal 1):
 | 16 | `16-rx-kodak.ts` | `rx_kodak` → `Patient.kodakFolder` (pasta do paciente no Kodak; simulação por omissão, `--apply` grava) + relatório do `PRXLink` | ~22,9k | segundos |
 | 17 | `17-sync-agenda.ts` | Migração final: retira do CDC as marcações importadas da agenda que já não existem no Dentoral (remarcadas, apagadas ou passadas a falta desde a cópia anterior). Simulação por omissão, `--apply` apaga; exige `--since`; correr depois do 04 com `--since … --update` | marcações desde `--since` | segundos |
 | 18 | `18-precheck-final.ts` | Migração final, ANTES do 03: só lê. Pacientes novos por importar e fichas criadas no CDC que ocupam o n.º de processo de um paciente novo do Dentoral | — | segundos |
+| 19 | `19-renumerar-fichas-cdc.ts` | Migração final, depois do 18 e ANTES do 03: dá às fichas criadas no CDC que colidem (as que o 18 lista) o 1.º n.º de processo livre acima do maior do Dentoral e do CDC. Nada é apagado. Simulação por omissão, `--apply` grava | as colisões do 18 | segundos |
 | 99 | `99-verify.ts` | contagens MySQL vs Mongo, integridade, amostra | — | 1 min |
 
 Correr sempre pela ordem. Primeiro **a seco e com limite**:
