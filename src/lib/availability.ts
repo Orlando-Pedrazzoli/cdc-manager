@@ -43,6 +43,12 @@ import TreatmentType from '@/models/TreatmentType';
 import { peakConcurrent } from '@/lib/appointment-overlap';
 
 export const SLOT_GRID_MIN = 15;
+/**
+ * Grelha de 5 min (disponível para quem a pedir com `gridMin`). Os horários
+ * de início do balcão continuam de 15 em 15: a versão de 02/12 às 15:31 com
+ * inícios de 5 em 5 e encaixes misturados na lista confundiu a receção.
+ */
+export const STAFF_SLOT_GRID_MIN = 5;
 const TZ = 'Europe/Lisbon';
 
 // -----------------------------------------------------------------------------
@@ -77,16 +83,17 @@ export function intersectRanges(a: MinRange[], b: MinRange[]): MinRange[] {
   return out.sort((p, q) => p.start - q.start);
 }
 
-/** Inícios de slot válidos: grelha de 15 min onde [start, start+total] cabe */
+/** Inícios de slot válidos: grelha (15 min por omissão) onde [start, start+total] cabe */
 export function slotStartsInRanges(
   ranges: MinRange[],
   totalMin: number,
+  gridMin: number = SLOT_GRID_MIN,
 ): number[] {
   const starts: number[] = [];
   for (const r of ranges) {
     // Primeiro início alinhado à grelha dentro do intervalo
-    const first = Math.ceil(r.start / SLOT_GRID_MIN) * SLOT_GRID_MIN;
-    for (let s = first; s + totalMin <= r.end; s += SLOT_GRID_MIN) {
+    const first = Math.ceil(r.start / gridMin) * gridMin;
+    for (let s = first; s + totalMin <= r.end; s += gridMin) {
       starts.push(s);
     }
   }
@@ -270,6 +277,64 @@ export function workingRangesForDate(
 }
 
 // -----------------------------------------------------------------------------
+// "Dia todo" (Victor, 02/12/2026): "quando o médico estiver os dois turnos,
+// ficar registado de maneira simples que ele está o dia todo".
+// -----------------------------------------------------------------------------
+/** Horário de abertura da clínica nesse dia (minutos) */
+export function clinicOpenRangesForDate(
+  clinic: Pick<ClinicDoc, 'openingHours'>,
+  dateStr: string,
+): MinRange[] {
+  const weekday = weekdayOf(dateStr);
+  return (
+    clinic.openingHours
+      .find(o => o.weekday === weekday)
+      ?.ranges.map(r => ({ start: hhmmToMin(r.start), end: hhmmToMin(r.end) })) ??
+    []
+  );
+}
+
+const rangesMinutes = (rs: MinRange[]) =>
+  rs.reduce((t, r) => t + Math.max(0, r.end - r.start), 0);
+
+/**
+ * O médico cobre os dois turnos: está na clínica em pelo menos 85% do
+ * horário de abertura desse dia (Colombo 09–16 + 16–23; Buraca 10–13 +
+ * 14–20). Um só turno fica longe disso (Colombo 50%, Buraca 33–67%).
+ * `doctorRanges` já vem intersetado com a abertura (workingRangesForDate).
+ */
+export function isFullDay(doctorRanges: MinRange[], clinicRanges: MinRange[]): boolean {
+  const open = rangesMinutes(clinicRanges);
+  if (open <= 0 || doctorRanges.length === 0) return false;
+  const worked = rangesMinutes(intersectRanges(doctorRanges, clinicRanges));
+  return worked >= open * 0.85;
+}
+
+/** Junta intervalos seguidos (09–16 + 16–23 → 09–23) — para mostrar */
+export function mergeRanges(rs: MinRange[]): MinRange[] {
+  const sorted = [...rs].sort((a, b) => a.start - b.start);
+  const out: MinRange[] = [];
+  for (const r of sorted) {
+    const last = out[out.length - 1];
+    if (last && r.start <= last.end) last.end = Math.max(last.end, r.end);
+    else out.push({ ...r });
+  }
+  return out;
+}
+
+/** "Dia todo · 09:00–23:00" ou "09:00–16:00" — horário do médico num dia */
+export function doctorDayLabel(
+  doctorRanges: MinRange[],
+  clinicRanges: MinRange[],
+): string {
+  const hours = mergeRanges(doctorRanges)
+    .map(r => `${minToHhmm(r.start)}–${minToHhmm(r.end)}`)
+    .join(' · ');
+  if (!hours) return '';
+  return isFullDay(doctorRanges, clinicRanges) ? `Dia todo · ${hours}` : hours;
+}
+
+// -----------------------------------------------------------------------------
 // Passos 4–6: slots livres num intervalo de datas
 // -----------------------------------------------------------------------------
 export interface FreeSlot {
@@ -277,6 +342,8 @@ export interface FreeSlot {
   start: string; // 'HH:mm' (Lisboa) — para a UI
   startAt: Date; // instante UTC — para criar a Appointment
   endAt: Date; // startAt + duração + buffer
+  /** O médico já tem marcação neste horário (só com allowDoctorOverlap) */
+  encaixe?: boolean;
 }
 
 export interface ComputeFreeSlotsParams {
@@ -289,6 +356,14 @@ export interface ComputeFreeSlotsParams {
   onlineRules?: boolean;
   /** Ignorar esta marcação (remarcação: o próprio horário fica livre) */
   excludeAppointmentId?: string;
+  /**
+   * Balcão (02/12/2026): mostrar também os horários em que o médico já está
+   * ocupado, como "encaixe". O encaixe usa o gabinete do próprio médico, por
+   * isso não conta para a capacidade da clínica.
+   */
+  allowDoctorOverlap?: boolean;
+  /** Grelha dos inícios em minutos (15 por omissão; balcão: 5) */
+  gridMin?: number;
 }
 
 export async function computeFreeSlots(
@@ -360,7 +435,11 @@ export async function computeFreeSlots(
     const ranges = workingRangesForDate(doctor, clinic, dateStr);
     if (ranges.length === 0) continue;
 
-    for (const startMin of slotStartsInRanges(ranges, totalMin)) {
+    for (const startMin of slotStartsInRanges(
+      ranges,
+      totalMin,
+      params.gridMin ?? SLOT_GRID_MIN,
+    )) {
       const startAt = lisbonToUtc(dateStr, startMin);
       const endAt = new Date(startAt.getTime() + totalMin * 60_000);
       const s = startAt.getTime();
@@ -370,17 +449,24 @@ export async function computeFreeSlots(
       if (s <= now + minNoticeMs) continue;
       if (s > now + maxAdvanceMs) continue;
 
-      // 5. Médico ocupado (qualquer clínica)?
-      if (
-        doctorAppts.some(a => a.startAt.getTime() < e && a.endAt.getTime() > s)
-      )
-        continue;
+      // 5. Médico ocupado (qualquer clínica)? No balcão é um encaixe.
+      const doctorBusy = doctorAppts.some(
+        a => a.startAt.getTime() < e && a.endAt.getTime() > s,
+      );
+      if (doctorBusy && !params.allowDoctorOverlap) continue;
 
       // 6. Capacidade da clínica cheia neste intervalo? (marcações em
-      //    simultâneo, não o total das que tocam a janela)
-      if (peakConcurrent(clinicIntervals, s, e) >= cap) continue;
+      //    simultâneo, não o total das que tocam a janela). O encaixe fica
+      //    no gabinete do médico — não ocupa outro.
+      if (!doctorBusy && peakConcurrent(clinicIntervals, s, e) >= cap) continue;
 
-      out.push({ date: dateStr, start: minToHhmm(startMin), startAt, endAt });
+      out.push({
+        date: dateStr,
+        start: minToHhmm(startMin),
+        startAt,
+        endAt,
+        ...(doctorBusy ? { encaixe: true } : {}),
+      });
     }
   }
   return out;
@@ -397,8 +483,15 @@ export async function isSlotAvailable(params: {
   session?: mongoose.ClientSession;
   /** Ignorar esta marcação (caso: remarcação da própria) */
   excludeAppointmentId?: string;
+  /**
+   * Balcão (02/12/2026): encaixe — o médico ocupado não bloqueia; devolve
+   * ok com `doctorOverlap` (n.º de marcações dele nesse horário). Com
+   * sobreposição, a capacidade da clínica não é verificada (mesmo gabinete).
+   */
+  allowDoctorOverlap?: boolean;
 }): Promise<
-  { ok: true } | { ok: false; reason: 'doctor-busy' | 'clinic-full' }
+  | { ok: true; doctorOverlap?: number }
+  | { ok: false; reason: 'doctor-busy' | 'clinic-full' }
 > {
   const overlap = {
     status: { $in: BLOCKING_STATUS },
@@ -419,7 +512,10 @@ export async function isSlotAvailable(params: {
       { ...overlap, doctorId: new mongoose.Types.ObjectId(params.doctorId) },
       { session: params.session },
     );
-    if (busy > 0) return { ok: false, reason: 'doctor-busy' };
+    if (busy > 0) {
+      if (!params.allowDoctorOverlap) return { ok: false, reason: 'doctor-busy' };
+      return { ok: true, doctorOverlap: busy };
+    }
   }
 
   // Capacidade da clínica

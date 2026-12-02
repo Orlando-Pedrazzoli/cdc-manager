@@ -93,6 +93,7 @@ export function NewAppointmentModal({
   promo = null,
   labEnabled = false,
   onCreatedWithLab,
+  initialPatient = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -117,6 +118,9 @@ export function NewAppointmentModal({
    * a agenda abre logo o pedido ao laboratório ligado a esta marcação
    */
   onCreatedWithLab?: (target: NewAppointmentLabTarget) => void;
+  /** 02/12/2026: paciente já escolhido (ex.: "Marcar próxima consulta"
+   *  depois de cobrar) */
+  initialPatient?: { id: string; label: string } | null;
 }) {
   const router = useRouter();
 
@@ -155,7 +159,7 @@ export function NewAppointmentModal({
     setPatient,
     patientResults,
     reset: resetPatient,
-  } = usePatientSearch();
+  } = usePatientSearch(initialPatient);
 
   // --- Ato / médico / slots --------------------------------------------------
   const [treatmentId, setTreatmentId] = useState('');
@@ -165,6 +169,7 @@ export function NewAppointmentModal({
     if (open) {
       setDate(initialDate);
       setDoctorId(initialDoctorId);
+      if (initialPatient) setPatient(initialPatient);
     }
   }
   const [channel, setChannel] = useState<'front-desk' | 'phone' | 'whatsapp'>(
@@ -249,7 +254,7 @@ export function NewAppointmentModal({
     doctorId && treatmentId && date ? `${doctorId}|${treatmentId}|${date}` : '';
   const [slotsResult, setSlotsResult] = useState<{
     key: string;
-    slots: { start: string }[];
+    slots: { start: string; encaixe?: boolean }[];
   } | null>(null);
   const [startSel, setStartSel] = useState<{ key: string; start: string }>({
     key: '',
@@ -276,7 +281,12 @@ export function NewAppointmentModal({
     };
   }, [slotsKey, clinicId, doctorId, treatmentId, date]);
 
-  const slots = slotsResult?.key === slotsKey ? slotsResult.slots : [];
+  const allSlots = slotsResult?.key === slotsKey ? slotsResult.slots : [];
+  // 02/12/2026 (Victor): encaixes — os horários livres ficam como sempre;
+  // os horários com o médico ocupado vêm À PARTE, no fim da lista, e só são
+  // usados se a receção os escolher de propósito
+  const slots = allSlots.filter(sl => !sl.encaixe);
+  const encaixeSlots = allSlots.filter(sl => sl.encaixe);
   const slotsLoading = !!slotsKey && slotsResult?.key !== slotsKey;
   // Hora clicada na grelha → horário livre mais próximo (até 30 min de
   // diferença), enquanto a receção não escolher outro
@@ -831,8 +841,12 @@ export function NewAppointmentModal({
               required
               disabled={!treatmentId || slotsLoading}
               help={
-                treatmentId && !slotsLoading && slots.length === 0
-                  ? 'Sem horários livres neste dia — escolha outra data.'
+                treatmentId && !slotsLoading && allSlots.length === 0
+                  ? 'Sem horários neste dia — escolha outra data.'
+                  : encaixeSlots.some(sl => sl.start === start)
+                    ? 'ENCAIXE: o médico já tem marcação neste horário. Fica lado a lado na agenda.'
+                  : treatmentId && !slotsLoading && slots.length === 0
+                    ? 'Sem horários livres — pode marcar um encaixe (fim da lista).'
                   : preferredStart && doctorId === initialDoctorId && date === initialDate
                     ? !treatmentId
                       ? `Clicou nas ${preferredStart} — escolha o ato para ver os horários livres.`
@@ -841,7 +855,7 @@ export function NewAppointmentModal({
                           ? `Horário das ${preferredStart}, escolhido na agenda.`
                           : suggestedStart
                             ? `As ${preferredStart} não estão livres para este ato — sugerido o mais próximo.`
-                            : `As ${preferredStart} não estão livres para este ato — escolha outro horário.`
+                            : `As ${preferredStart} não estão livres para este ato — escolha outro horário (ou um encaixe, no fim da lista).`
                         : undefined
                     : undefined
               }
@@ -852,6 +866,15 @@ export function NewAppointmentModal({
                   {s.start}
                 </option>
               ))}
+              {encaixeSlots.length > 0 && (
+                <optgroup label='Encaixe — o médico já tem marcação'>
+                  {encaixeSlots.map(s => (
+                    <option key={`e${s.start}`} value={s.start}>
+                      {s.start} · encaixe
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </Select>
           ) : (
             <Input

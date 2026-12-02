@@ -17,10 +17,11 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Play, CheckCircle2 } from 'lucide-react';
+import { Play, CheckCircle2, UserX } from 'lucide-react';
 import {
   startConsultationAction,
   completeConsultationAction,
+  markNoShowByDoctorAction,
   type ConsultationActionState,
 } from '@/actions/procedures';
 import { formatCents } from '@/lib/commissions';
@@ -61,6 +62,78 @@ export function StartConsultationButton({
       <Button type='submit' disabled={pending}>
         <Play size={15} style={{ marginRight: 6 }} />
         {pending ? 'A iniciar…' : 'Iniciar consulta'}
+      </Button>
+    </form>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// MARCAR FALTA (Victor, 02/12/2026) — o paciente não veio
+// -----------------------------------------------------------------------------
+export function MarkNoShowButton({
+  appointmentId,
+  size = 'md',
+}: {
+  appointmentId: string;
+  size?: 'sm' | 'md';
+}) {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [state, action, pending] = useActionState<
+    ConsultationActionState,
+    FormData
+  >(markNoShowByDoctorAction, undefined);
+  const handled = useRef<ConsultationActionState>(undefined);
+
+  useEffect(() => {
+    if (!state || handled.current === state) return;
+    handled.current = state;
+    if ('error' in state) toast.error(state.error);
+    if ('success' in state) {
+      toast.success('Falta registada');
+      router.refresh();
+    }
+  }, [state, router]);
+
+  if (!confirming) {
+    return (
+      <Button
+        type='button'
+        variant='outline'
+        size={size}
+        onClick={() => setConfirming(true)}
+        title='O paciente não veio à consulta'
+      >
+        <UserX size={15} style={{ marginRight: 6 }} />
+        Marcar falta
+      </Button>
+    );
+  }
+  return (
+    <form
+      action={action}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 8,
+      }}
+    >
+      <input type='hidden' name='appointmentId' value={appointmentId} />
+      <span style={{ fontSize: '13px', fontWeight: 600, color: '#8A1C1C' }}>
+        O paciente faltou?
+      </span>
+      <Button type='submit' variant='danger' size={size} disabled={pending}>
+        {pending ? 'A registar…' : 'Sim, marcar falta'}
+      </Button>
+      <Button
+        type='button'
+        variant='outline'
+        size={size}
+        disabled={pending}
+        onClick={() => setConfirming(false)}
+      >
+        Não
       </Button>
     </form>
   );

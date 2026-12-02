@@ -151,6 +151,70 @@ export async function startConsultationAction(
 }
 
 // -----------------------------------------------------------------------------
+// MARCAR FALTA PELO MÉDICO (Victor, 02/12/2026)
+// "Os médicos terem a opção de clicar e marcar falta, quando o paciente não
+// vem." Só na marcação do próprio médico, ainda por iniciar e depois da hora
+// marcada (antes da hora o paciente ainda pode chegar). A falta conta para o
+// histórico do paciente como as que a receção marca (lib/attendance.ts).
+// -----------------------------------------------------------------------------
+const DOCTOR_NO_SHOW_FROM: AppointmentStatus[] = [
+  'pending',
+  'confirmed',
+  'checked-in',
+];
+
+export async function markNoShowByDoctorAction(
+  _prev: ConsultationActionState,
+  formData: FormData,
+): Promise<ConsultationActionState> {
+  try {
+    const appointmentId = String(formData.get('appointmentId') ?? '');
+    const { appt, userId } = await requireOwnAppointment(appointmentId);
+
+    if (appt.status === 'no-show') return { success: true }; // idempotente
+    if (!DOCTOR_NO_SHOW_FROM.includes(appt.status as AppointmentStatus)) {
+      return {
+        error: 'Só se marca falta numa consulta que ainda não começou.',
+      };
+    }
+    if ((appt.startAt as Date).getTime() > Date.now()) {
+      return {
+        error: 'Ainda não chegou a hora da consulta — a falta só se marca depois.',
+      };
+    }
+
+    const from = appt.status;
+    const res = await Appointment.updateOne(
+      { _id: appt._id, status: from },
+      { $set: { status: 'no-show' } },
+    );
+    if (res.modifiedCount !== 1) {
+      return { error: 'A marcação foi alterada entretanto — recarregue.' };
+    }
+
+    await logAudit({
+      userId,
+      action: 'update',
+      entityType: 'Appointment',
+      entityId: String(appt._id),
+      patientId: String(appt.patientId),
+      clinicId: String(appt.clinicId),
+      summary: `Falta marcada pelo médico (${from} → no-show)`,
+      changedFields: ['status'],
+    });
+
+    revalidatePath(`/doutor/consulta/${appointmentId}`);
+    revalidatePath('/doutor/dashboard');
+    revalidatePath('/doutor/agenda');
+    revalidatePath('/admin/agenda');
+    revalidatePath('/admin/sala-espera');
+    return { success: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// -----------------------------------------------------------------------------
 // REGISTAR ATO — snapshot de preço + comissão, status 'completed'
 // -----------------------------------------------------------------------------
 export async function addProcedureAction(
