@@ -5,6 +5,7 @@
 // Campos de formulário com label, ícone opcional e mensagem de erro,
 // no vocabulário visual das páginas de auth. Sem 'use client' — são
 // presentacionais e funcionam dentro de qualquer formulário.
+// (O <select> em si é o ResetSafeSelect, um componente de cliente pequeno.)
 // =============================================================================
 
 import type {
@@ -13,6 +14,7 @@ import type {
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from 'react';
+import { ResetSafeSelect } from '@/components/ui/ResetSafeSelect';
 
 const FIELD_BORDER = '#B9C3E0';
 const FIELD_TEXT = '#1B2A6B';
@@ -183,7 +185,9 @@ export function Select({
 }: SelectProps) {
   return (
     <FieldShell label={label} htmlFor={id} error={error} help={help}>
-      <select
+      {/* mantém o valor escolhido quando o formulário é reposto depois de
+          um erro do servidor — ver ResetSafeSelect */}
+      <ResetSafeSelect
         id={id}
         className='cdc-field'
         style={{
@@ -194,7 +198,7 @@ export function Select({
         {...rest}
       >
         {children}
-      </select>
+      </ResetSafeSelect>
     </FieldShell>
   );
 }
