@@ -138,6 +138,8 @@ function CheckoutModalInner({
           } else if (delivery === 'digital') {
             toast.success('Fatura disponível no portal do paciente.', { duration: 5000 });
           }
+        } else if (moloni?.status === 'zero') {
+          toast.success('Cobrança de 0,00 € registada — sem fatura a emitir.', { duration: 6000 });
         } else if (moloni?.status === 'failed') {
           toast.success('Cobrança registada.', { duration: 6000 });
           toast.error(

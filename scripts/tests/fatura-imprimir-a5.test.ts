@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PDFDocument, PageSizes, StandardFonts } from 'pdf-lib';
-import { parsePaper, pdfToA5 } from '../../src/lib/invoice-pdf';
+import { findMoloniDownloadHref, parsePaper, pdfToA5 } from '../../src/lib/invoice-pdf';
+import { requireDocumentId } from '../../src/lib/moloni';
 
 const read = (p: string) => readFileSync(join(__dirname, '../..', p), 'utf8');
 
@@ -29,6 +30,25 @@ async function main() {
     assert.ok(Math.abs(width - PageSizes.A5[0]) < 0.01, `largura A5 (${width})`);
     assert.ok(Math.abs(height - PageSizes.A5[1]) < 0.01, `altura A5 (${height})`);
   }
+
+  // página de download do Moloni → link "Descarregar"
+  const page = '<a href="https://www.moloni.pt/downloads/?h=x&amp;i=1">EN</a><a class="btn" href="https://www.moloni.pt/index.php?action=getDownload&amp;h=abc&amp;d=9&amp;e=a%40b.pt&amp;i=1">Descarregar</a>';
+  assert.equal(
+    findMoloniDownloadHref(page, 'https://www.moloni.pt/downloads/index.php?h=abc'),
+    'https://www.moloni.pt/index.php?action=getDownload&h=abc&d=9&e=a%40b.pt&i=1',
+  );
+  assert.equal(findMoloniDownloadHref("<a href='/index.php?action=getDownload&amp;h=z'>D</a>", 'https://www.moloni.pt/downloads/'), 'https://www.moloni.pt/index.php?action=getDownload&h=z');
+  assert.equal(findMoloniDownloadHref('<p>sem link</p>', 'https://www.moloni.pt/'), null);
+
+  // resposta do Moloni sem document_id → erro (antes ficava com o número de outra fatura)
+  assert.equal(requireDocumentId({ valid: 1, document_id: 123 }, 'invoices/insert'), 123);
+  for (const bad of [{ valid: 1 }, [], null, { document_id: 0 }, { document_id: '5' }]) {
+    assert.throws(() => requireDocumentId(bad, 'invoices/insert'), /não foi criado/);
+  }
+  // 0,00 €: não se emite no Moloni
+  const emission = read('src/lib/moloni-emission.ts');
+  assert.match(emission, /return \{ status: 'zero' \}/);
+  assert.match(emission, /Documento de 0,00 €: não há fatura a emitir no Moloni\./);
 
   // cobrança: escolha imprimir / digital, imprime só depois de emitida
   const modal = read('src/components/cobranca/CheckoutModal.tsx');
