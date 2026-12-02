@@ -37,7 +37,7 @@ import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import Warehouse from '@/models/Warehouse';
-import { overlapWarningText } from '@/lib/appointment-overlap';
+import { urgentOverlapNote } from '@/lib/appointment-overlap';
 import Appointment, {
   BLOCKING_STATUS,
   STAFF_BOOKING_CHANNELS,
@@ -82,12 +82,7 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
 // Tipos de estado
 // -----------------------------------------------------------------------------
 export type AppointmentFormState =
-  | {
-      error: string;
-      /** Respostas de 25/11 (C4): a urgência cai em cima de outra marcação
-       *  do médico — a receção tem de confirmar para registar */
-      overlapWarning?: string;
-    }
+  | { error: string }
   | {
       success: true;
       appointmentId: string;
@@ -1216,7 +1211,8 @@ function lisbonHhmm(d: Date): string {
 // -----------------------------------------------------------------------------
 // URGÊNCIA / WALK-IN (Fase 2, P5) — "pacientes que chegam à clínica sem
 // marcação". Cria a marcação AGORA, já em 'checked-in' (o paciente está na
-// sala de espera), sem validar disponibilidade: a receção decide encaixar.
+// sala de espera), sem validar disponibilidade: a receção decide encaixar,
+// a qualquer hora e mesmo por cima de outras marcações do médico (02/12/2026).
 // O médico é opcional (coluna "Sem médico" até ser atribuída).
 // -----------------------------------------------------------------------------
 const walkInSchema = z.object({
@@ -1234,8 +1230,6 @@ const walkInSchema = z.object({
     v => (typeof v === 'string' && v.trim() === '' ? null : v),
     z.string().trim().max(500).nullable(),
   ),
-  // Respostas de 25/11 (C4): a receção já viu o aviso de sobreposição
-  overlapOk: z.preprocess(v => v === '1' || v === 'on' || v === true, z.boolean()),
 });
 
 export async function createWalkInAction(
@@ -1284,44 +1278,21 @@ export async function createWalkInAction(
     : 30;
   const endAt = new Date(now.getTime() + effectiveMin * 60_000);
 
-  // Respostas de 25/11 (C4): "impedir marcações no mesmo horário para o mesmo
-  // médico". As marcações normais já são recusadas; a urgência avisa e só
-  // avança com a confirmação da receção (fica no registo de auditoria).
+  // 02/12/2026: "Urgências podem ser lançadas a qualquer hora, mesmo que
+  // sobreposta." A urgência NUNCA é recusada nem fica à espera de confirmação
+  // por o médico já ter alguém nesse horário (o impedimento de sobreposição
+  // das respostas de 25/11, C4, vale só para as marcações normais). Conta-se
+  // apenas quantas marcações ficam por baixo, para o registo de auditoria —
+  // e se essa contagem falhar, a urgência regista-se na mesma.
   let overlapNote = '';
   if (data.doctorId && doctor) {
-    const busy = await Appointment.find({
+    const busyCount = await Appointment.countDocuments({
       doctorId: data.doctorId,
       status: { $in: BLOCKING_STATUS },
       startAt: { $lt: endAt },
       endAt: { $gt: now },
-    })
-      .select('startAt endAt patientId')
-      .sort({ startAt: 1 })
-      .limit(6)
-      .lean();
-    if (busy.length > 0) {
-      if (!data.overlapOk) {
-        const names = await Patient.find({ _id: { $in: busy.map(b => b.patientId) } })
-          .select('name')
-          .lean();
-        const nameById = new Map(names.map(p => [String(p._id), p.name]));
-        const hhmm = new Intl.DateTimeFormat('pt-PT', {
-          timeZone: 'Europe/Lisbon',
-          hour: '2-digit',
-          minute: '2-digit',
-        });
-        const text = overlapWarningText(
-          doctor.name,
-          busy.map(b => ({
-            startLabel: hhmm.format(b.startAt),
-            endLabel: hhmm.format(b.endAt),
-            patientName: nameById.get(String(b.patientId)) ?? null,
-          })),
-        );
-        return { error: text, overlapWarning: text };
-      }
-      overlapNote = ` · sobreposta a ${busy.length} marcação${busy.length === 1 ? '' : 'ões'} do médico, confirmado pela receção`;
-    }
+    }).catch(() => 0);
+    overlapNote = urgentOverlapNote(busyCount);
   }
 
   // Token de confirmação como nas outras criações: mantém o documento

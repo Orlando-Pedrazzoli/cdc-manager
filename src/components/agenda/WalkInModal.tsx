@@ -6,12 +6,20 @@
 // marcação)". A receção pesquisa o paciente, escolhe o ato (picker com lupa)
 // e, opcionalmente, o médico; a marcação nasce AGORA, já em 'checked-in',
 // com badge URG na agenda e na sala de espera.
-// Sem validação de slot — o encaixe é decisão da receção.
+// Sem validação de slot — o encaixe é decisão da receção: a urgência
+// regista-se a qualquer hora, mesmo por cima de outras marcações do médico.
+//
+// 02/12/2026 — o envio é feito no onSubmit, com os valores do estado, e NÃO
+// por <form action>. Com <form action>, o React repõe o formulário depois de
+// cada resposta do servidor, mesmo quando é um erro: o <select> do médico
+// voltava a "Sem médico atribuído" e a queixa apagava-se, com o estado ainda
+// a dizer o contrário. Era assim que a urgência de um médico ocupado acabava
+// registada sem médico (ou não saía do aviso).
 // =============================================================================
 
 'use client';
 
-import { useActionState, useState } from 'react';
+import { startTransition, useActionState, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { Siren } from 'lucide-react';
@@ -66,9 +74,7 @@ export function WalkInModal({
 
   const [treatmentId, setTreatmentId] = useState('');
   const [doctorId, setDoctorId] = useState('');
-  // Respostas de 25/11 (C4): o médico já tem alguém neste horário — a
-  // urgência só é registada depois de a receção confirmar
-  const [overlap, setOverlap] = useState<string | null>(null);
+  const [note, setNote] = useState('');
 
   // Efeitos do resultado (toast, fechar, refresh, reset) corridos no
   // próprio callback da action — sem useEffect a observar `state`
@@ -78,19 +84,21 @@ export function WalkInModal({
   >(async (prev, formData) => {
     const result = await createWalkInAction(prev, formData);
     if (result && 'error' in result) {
-      if (result.overlapWarning) setOverlap(result.overlapWarning);
-      else toast.error(result.error);
+      // o que a receção preencheu fica como está, para corrigir e reenviar
+      toast.error(result.error);
       return result;
     }
-    setOverlap(null);
     toast.success('Urgência registada — paciente em sala de espera.');
     router.refresh();
     onClose();
     resetPatient();
     setTreatmentId('');
     setDoctorId('');
+    setNote('');
     return result;
   }, undefined);
+
+  const canSubmit = Boolean(patient && treatmentId);
 
   return (
     <Modal
@@ -100,17 +108,25 @@ export function WalkInModal({
       maxWidth={560}
     >
       <form
-        action={formAction}
+        onSubmit={e => {
+          e.preventDefault();
+          if (!patient || !treatmentId || pending) return;
+          // Os valores saem do estado (o que está no ecrã), não do DOM
+          const fd = new FormData();
+          fd.set('clinicId', clinicId);
+          fd.set('patientId', patient.id);
+          fd.set('treatmentTypeId', treatmentId);
+          fd.set('doctorId', doctorId);
+          fd.set('note', note);
+          startTransition(() => formAction(fd));
+        }}
         style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
       >
-        <input type='hidden' name='clinicId' value={clinicId} />
-        <input type='hidden' name='patientId' value={patient?.id ?? ''} />
-        <input type='hidden' name='overlapOk' value={overlap ? '1' : ''} />
-
         <p style={{ margin: 0, fontSize: '13px', color: '#6A7186' }}>
           A marcação é criada <strong>agora</strong>, já com o paciente na sala
-          de espera. Se o médico já tiver alguém nesse horário, o sistema
-          avisa e pede confirmação — o encaixe é decisão da receção.
+          de espera. A urgência pode ser registada a qualquer hora, mesmo que
+          o médico já tenha marcações nesse horário — o encaixe é decisão da
+          receção.
         </p>
 
         {/* Paciente */}
@@ -171,10 +187,7 @@ export function WalkInModal({
           name='doctorId'
           label='Médico'
           value={doctorId}
-          onChange={e => {
-            setDoctorId(e.target.value);
-            setOverlap(null);
-          }}
+          onChange={e => setDoctorId(e.target.value)}
           help='Opcional — fica em "Sem médico" até ser atribuída'
         >
           <option value=''>— Sem médico atribuído —</option>
@@ -188,27 +201,12 @@ export function WalkInModal({
         <Textarea
           name='note'
           label='Queixa / observações'
+          value={note}
+          onChange={e => setNote(e.target.value)}
           rows={2}
           maxLength={500}
           placeholder='ex.: dor aguda no 36 desde ontem'
         />
-
-        {overlap && (
-          <div
-            role='alert'
-            style={{
-              border: '1px solid #F2C94C',
-              backgroundColor: '#FFF8E1',
-              borderRadius: '10px',
-              padding: '10px 14px',
-              fontSize: '13px',
-              color: '#5C4400',
-            }}
-          >
-            <strong>Atenção — marcação sobreposta.</strong> {overlap} Pode escolher
-            outro médico, ou confirmar para registar a urgência mesmo assim.
-          </div>
-        )}
 
         <div
           style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}
@@ -220,10 +218,10 @@ export function WalkInModal({
             type='submit'
             variant='danger'
             loading={pending}
-            disabled={!patient || !treatmentId}
+            disabled={!canSubmit}
           >
             <Siren size={15} style={{ marginRight: 6 }} />
-            {overlap ? 'Registar mesmo assim' : 'Registar urgência'}
+            Registar urgência
           </Button>
         </div>
       </form>
