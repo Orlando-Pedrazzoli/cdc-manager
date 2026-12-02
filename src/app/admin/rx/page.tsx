@@ -15,6 +15,11 @@
 // FASE 2 (ponte iRYS/CS Imaging): quando as imagens entrarem em imageRefs,
 // esta página ganha a coluna de miniaturas — o fluxo do operador não muda.
 // RBAC: layout /admin (admin + receção). force-dynamic (fila viva).
+//
+// 02/12/2026 (1.º dia, Victor): o operador clicava "Iniciar" à espera de que
+// o Kodak abrisse. "Iniciar" só muda o estado; os botões "Abrir no Kodak" e
+// "Abrir no iRYS" (os mesmos da ficha) passam a estar na própria linha de
+// cada pedido por captar, para não ter de ir à ficha do paciente.
 // =============================================================================
 
 import { defaultClinicForPost } from '@/lib/post-clinic';
@@ -34,6 +39,7 @@ import {
 } from '@/lib/domain';
 import { RxQueueActions } from '@/components/rx/RxQueueActions';
 import { RxAttachImage } from '@/components/rx/RxAttachImage';
+import { RxLaunchButtons } from '@/components/rx/RxLaunchButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -100,7 +106,7 @@ export default async function RxQueuePage({
   const doctorIds = [...new Set(all.map(r => String(r.doctorId)))];
   const [patients, doctors] = await Promise.all([
     Patient.find({ _id: { $in: patientIds } })
-      .select('name processNumber')
+      .select('name processNumber kodakFolder')
       .lean(),
     Doctor.find({ _id: { $in: doctorIds } })
       .select('name')
@@ -109,7 +115,12 @@ export default async function RxQueuePage({
   const patientById = new Map(
     patients.map(p => [
       String(p._id),
-      { name: p.name, proc: String(p.processNumber ?? '') },
+      {
+        name: p.name,
+        proc: String(p.processNumber ?? ''),
+        processNumber: (p.processNumber as number | null | undefined) ?? null,
+        kodakFolder: (p.kodakFolder as string | null | undefined) ?? null,
+      },
     ]),
   );
   const doctorById = new Map(doctors.map(d => [String(d._id), d.name]));
@@ -124,6 +135,8 @@ export default async function RxQueuePage({
     patient: patientById.get(String(r.patientId)) ?? {
       name: '(paciente)',
       proc: '',
+      processNumber: null,
+      kodakFolder: null,
     },
     patientId: String(r.patientId),
     doctorName: doctorById.get(String(r.doctorId)) ?? '(médico)',
@@ -225,6 +238,17 @@ export default async function RxQueuePage({
           >
             {row.imagesCount} imagem{row.imagesCount === 1 ? '' : 's'}
           </span>
+        )}
+        {/* Abrir o paciente no programa de imagem deste posto (só nos
+            pedidos por captar; cada botão só aparece se a ficha tiver os
+            dados — pasta do Kodak, n.º de processo para o iRYS) */}
+        {withActions && (
+          <RxLaunchButtons
+            processNumber={row.patient.processNumber}
+            kodakFolder={row.patient.kodakFolder}
+            name={row.patient.name}
+            size='sm'
+          />
         )}
         {row.status !== 'cancelled' && (
           <RxAttachImage requestId={row.id} patientId={row.patientId} />
