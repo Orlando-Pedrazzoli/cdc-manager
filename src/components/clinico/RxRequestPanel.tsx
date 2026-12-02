@@ -24,6 +24,7 @@ import {
 } from '@/actions/rx';
 import { RX_REPORT_MAX } from '@/lib/rx-report';
 import { SignaturePad } from '@/components/clinico/SignaturePad';
+import { ResetSafeSelect } from '@/components/ui/ResetSafeSelect';
 import { RxLaunchButtons } from '@/components/rx/RxLaunchButton';
 import {
   RX_MODALITIES_OFFERED,
@@ -357,7 +358,7 @@ export function RxRequestPanel({
             <span style={{ fontSize: '12px', color: '#6A7186' }}>
               Modalidade
             </span>
-            <select
+            <ResetSafeSelect
               name='modality'
               value={modality}
               onChange={e => setModality(e.target.value as RxModality)}
@@ -375,7 +376,7 @@ export function RxRequestPanel({
                   {RX_MODALITY_LABEL[mo]}
                 </option>
               ))}
-            </select>
+            </ResetSafeSelect>
           </label>
           {needsTeeth && (
             <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
