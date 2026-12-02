@@ -7,7 +7,8 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { FileBadge2, ExternalLink } from 'lucide-react';
+import { FileBadge2, ExternalLink, Printer } from 'lucide-react';
+import { invoicePdfUrl, printPdf } from '@/lib/print-pdf';
 import {
   emitInvoiceAction,
   moloniPdfLinkAction,
@@ -33,6 +34,7 @@ export function MoloniButtons({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [printing, setPrinting] = useState(false);
   // 5.ª ronda/05 (Victor): confirmação antes de emitir — um documento
   // certificado não se apaga, só se anula com nota de crédito
   const [confirming, setConfirming] = useState(false);
@@ -72,6 +74,19 @@ export function MoloniButtons({
     >
       <ExternalLink size={14} style={{ marginRight: 6 }} /> PDF certificado
       (Moloni)
+    </Button>
+    {/* 02/12/2026 (Victor): imprimir já em A5, sem descarregar */}
+    <Button
+      size='sm'
+      loading={printing}
+      onClick={async () => {
+        setPrinting(true);
+        const r = await printPdf(invoicePdfUrl(invoiceId, 'a5'));
+        setPrinting(false);
+        if (r.error) toast.error(r.error);
+      }}
+    >
+      <Printer size={14} style={{ marginRight: 6 }} /> Imprimir A5
     </Button>
     </>
   ) : (
