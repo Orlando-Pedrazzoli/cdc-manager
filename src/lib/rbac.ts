@@ -4,8 +4,8 @@
 // =============================================================================
 
 import { dbConnect } from '@/lib/mongodb';
-import Appointment from '@/models/Appointment';
 import { getVerifiedSession } from '@/lib/get-verified-session';
+import { doctorHasRelation } from '@/lib/patient-access-data';
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
@@ -22,10 +22,11 @@ export async function requireDoctorWithPatient(patientId: string) {
 
   await dbConnect();
 
-  const hasRelation = await Appointment.exists({
-    doctorId: session.user.doctorId,
+  // Marcação, ato ou orçamento do médico com o paciente (lib/patient-access-data)
+  const hasRelation = await doctorHasRelation(
+    String(session.user.doctorId),
     patientId,
-  });
+  );
   if (!hasRelation) throw new Error('Paciente não encontrado.');
 
   return { userId: session.user.id, doctorId: session.user.doctorId };

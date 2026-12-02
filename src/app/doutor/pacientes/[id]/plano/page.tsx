@@ -9,12 +9,14 @@
 // RBAC: relação médico↔paciente, como no resto da ficha.
 // =============================================================================
 
-import { logDoctorPatientView } from '@/lib/patient-access-data';
+import {
+  doctorHasRelation,
+  logDoctorPatientView,
+} from '@/lib/patient-access-data';
 import Link from 'next/link';
 import { ArrowLeft, FilePlus2 } from 'lucide-react';
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
-import Appointment from '@/models/Appointment';
 import Patient from '@/models/Patient';
 import TreatmentType from '@/models/TreatmentType';
 import TreatmentPlan from '@/models/TreatmentPlan';
@@ -105,7 +107,7 @@ export default async function PatientPlansPage({
   if (!doctorId || !/^[0-9a-fA-F]{24}$/.test(id)) return <NotFound />;
 
   await dbConnect();
-  const hasRelation = await Appointment.exists({ doctorId, patientId: id });
+  const hasRelation = await doctorHasRelation(doctorId, id);
   if (!hasRelation) return <NotFound />;
   // 9.ª ronda/08: registo de acessos
   await logDoctorPatientView({

@@ -8,6 +8,8 @@ import mongoose from 'mongoose';
 import AuditLog from '@/models/AuditLog';
 import Appointment from '@/models/Appointment';
 import Doctor from '@/models/Doctor';
+import Procedure from '@/models/Procedure';
+import TreatmentPlan from '@/models/TreatmentPlan';
 import User from '@/models/User';
 import { logAudit } from '@/lib/audit';
 import { lisbonToUtc, todayLisbon } from '@/lib/availability';
@@ -28,7 +30,21 @@ export async function doctorHasRelation(
   doctorId: string,
   patientId: string,
 ): Promise<boolean> {
-  return !!(await Appointment.exists({ doctorId, patientId }));
+  // Primeiro dia (Victor, 02/12/2026, ponto 12): "editar o odontograma não
+  // funciona". Contava só a marcação com o médico — e as urgências que
+  // ficaram em "Sem médico", ou pacientes que o médico tratou no Dentoral
+  // sem marcação importada em nome dele, ficavam só de leitura. Também é
+  // relação clínica legítima ter atos ou orçamentos dele com o paciente.
+  if (
+    !mongoose.Types.ObjectId.isValid(doctorId) ||
+    !mongoose.Types.ObjectId.isValid(patientId)
+  ) {
+    return false;
+  }
+  const filter = { doctorId, patientId };
+  if (await Appointment.exists(filter)) return true;
+  if (await Procedure.exists(filter)) return true;
+  return !!(await TreatmentPlan.exists(filter));
 }
 
 /**

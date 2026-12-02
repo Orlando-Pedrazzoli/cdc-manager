@@ -18,6 +18,7 @@ import { dbConnect } from '@/lib/mongodb';
 import { logAudit } from '@/lib/audit';
 import {
   cleanProcedureNote,
+  legacyFacesFromNote,
   procedureNoteAuditSummary,
   procedureNoteEditBlock,
 } from '@/lib/procedure-note';
@@ -49,7 +50,7 @@ export async function updateProcedureNoteAction(input: {
 
     const proc = await Procedure.findById(input.procedureId)
       .select(
-        'status doctorId legacyId notes nameSnapshot patientId clinicId appointmentId',
+        'status doctorId legacyId notes faces nameSnapshot patientId clinicId appointmentId',
       )
       .lean();
     if (!proc) return { error: 'Ato não encontrado.' };
@@ -68,12 +69,22 @@ export async function updateProcedureNoteAction(input: {
     const after = clean.text;
     if (before === after) return { success: true, notes: after }; // nada a gravar
 
+    // Primeiro dia/12: ato do Dentoral sem faces no campo próprio — as faces
+    // escritas no texto passam para o ato antes de o texto mudar, para o
+    // odontograma continuar pintado como estava
+    const currentFaces = ((proc.faces as string[] | undefined) ?? []).filter(Boolean);
+    const keepFaces =
+      currentFaces.length === 0 ? legacyFacesFromNote(proc.notes as string | null) : [];
+
     // Só grava se as observações ainda forem as que este utilizador viu:
     // duas pessoas a corrigir ao mesmo tempo não se atropelam
     const res = await Procedure.updateOne(
       { _id: proc._id, notes: proc.notes ?? null, status: { $ne: 'void' } },
       {
-        $set: { notes: after },
+        $set: {
+          notes: after,
+          ...(keepFaces.length ? { faces: keepFaces } : {}),
+        },
         $push: {
           notesHistory: {
             text: before,
