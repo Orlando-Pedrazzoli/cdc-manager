@@ -239,6 +239,19 @@ export function PatientQuickView({
               <p style={label}>Em dívida</p>
               <p style={{ margin: '2px 0 0', fontSize: '18px', fontWeight: 700, color: data.dueCents > 0 ? '#B3261E' : '#0F7B4D' }}>{formatCents(data.dueCents)}</p>
             </div>
+            {/* 02/12/2026: dívida que vinha do Dentoral (detalhe na conta-corrente) */}
+            {data.legacyDebtCents > 0 && (
+              <a
+                href={`/admin/pacientes/${data.id}?tab=conta`}
+                target="_blank"
+                rel="noreferrer"
+                title="Ver o detalhe na conta-corrente"
+                style={{ ...box, flex: '1 1 150px', textDecoration: 'none', border: '1px solid #F0D9A8', backgroundColor: '#FFFBF3' }}
+              >
+                <p style={{ ...label, color: '#8A5A00' }}>Dívida do Dentoral</p>
+                <p style={{ margin: '2px 0 0', fontSize: '18px', fontWeight: 700, color: '#B3261E' }}>{formatCents(data.legacyDebtCents)}</p>
+              </a>
+            )}
             <div style={{ ...box, flex: '1 1 150px' }}>
               <p style={label}>Por faturar</p>
               <p style={{ margin: '2px 0 0', fontSize: '18px', fontWeight: 700, color: data.unbilledCents > 0 ? '#B26A00' : '#1B2A6B' }}>
