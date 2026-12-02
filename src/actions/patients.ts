@@ -57,9 +57,8 @@ import {
   type CreatePatientInput,
 } from '@/lib/validations/patient';
 import {
-  PATIENT_SEARCH_SELECT,
+  findPatientsForSearch,
   patientSearchOr,
-  toPatientSearchHit,
   type PatientSearchHit,
 } from '@/lib/patient-search';
 
@@ -871,16 +870,8 @@ export async function quickSearchPatientsAction(
   if (or.length === 0) return [];
 
   await dbConnect();
-  const rows = await Patient.find({
-    status: { $ne: 'anonymized' },
-    $or: or,
-  })
-    .sort({ processNumber: -1 })
-    .limit(8)
-    .select(PATIENT_SEARCH_SELECT)
-    .lean();
-
-  return Promise.all(rows.map(toPatientSearchHit));
+  // 02/12/2026: as pré-marcações (1.ª vez) também aparecem
+  return findPatientsForSearch({ status: { $ne: 'anonymized' }, $or: or });
 }
 
 // -----------------------------------------------------------------------------

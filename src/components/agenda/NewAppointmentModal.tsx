@@ -93,6 +93,7 @@ export function NewAppointmentModal({
   promo = null,
   labEnabled = false,
   onCreatedWithLab,
+  initialPatient = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -117,6 +118,9 @@ export function NewAppointmentModal({
    * a agenda abre logo o pedido ao laboratório ligado a esta marcação
    */
   onCreatedWithLab?: (target: NewAppointmentLabTarget) => void;
+  /** 02/12/2026: paciente já escolhido (ex.: "Marcar próxima consulta"
+   *  depois de cobrar) */
+  initialPatient?: { id: string; label: string } | null;
 }) {
   const router = useRouter();
 
@@ -155,7 +159,7 @@ export function NewAppointmentModal({
     setPatient,
     patientResults,
     reset: resetPatient,
-  } = usePatientSearch();
+  } = usePatientSearch(initialPatient);
 
   // --- Ato / médico / slots --------------------------------------------------
   const [treatmentId, setTreatmentId] = useState('');
@@ -165,6 +169,7 @@ export function NewAppointmentModal({
     if (open) {
       setDate(initialDate);
       setDoctorId(initialDoctorId);
+      if (initialPatient) setPatient(initialPatient);
     }
   }
   const [channel, setChannel] = useState<'front-desk' | 'phone' | 'whatsapp'>(
@@ -249,7 +254,7 @@ export function NewAppointmentModal({
     doctorId && treatmentId && date ? `${doctorId}|${treatmentId}|${date}` : '';
   const [slotsResult, setSlotsResult] = useState<{
     key: string;
-    slots: { start: string }[];
+    slots: { start: string; encaixe?: boolean }[];
   } | null>(null);
   const [startSel, setStartSel] = useState<{ key: string; start: string }>({
     key: '',
@@ -825,14 +830,16 @@ export function NewAppointmentModal({
             <Select
               id='ap-start'
               name='start'
-              label={`Horário livre * ${slotsLoading ? '(a carregar…)' : ''}`}
+              label={`Horário * ${slotsLoading ? '(a carregar…)' : ''}`}
               value={start}
               onChange={e => setStart(e.target.value)}
               required
               disabled={!treatmentId || slotsLoading}
               help={
                 treatmentId && !slotsLoading && slots.length === 0
-                  ? 'Sem horários livres neste dia — escolha outra data.'
+                  ? 'Sem horários neste dia — escolha outra data.'
+                  : slots.find(sl => sl.start === start)?.encaixe
+                    ? 'Encaixe: o médico já tem marcação neste horário. Fica lado a lado na agenda.'
                   : preferredStart && doctorId === initialDoctorId && date === initialDate
                     ? !treatmentId
                       ? `Clicou nas ${preferredStart} — escolha o ato para ver os horários livres.`
@@ -840,8 +847,8 @@ export function NewAppointmentModal({
                         ? suggestedStart === preferredStart
                           ? `Horário das ${preferredStart}, escolhido na agenda.`
                           : suggestedStart
-                            ? `As ${preferredStart} não estão livres para este ato — sugerido o mais próximo.`
-                            : `As ${preferredStart} não estão livres para este ato — escolha outro horário.`
+                            ? `As ${preferredStart} não cabem no horário do médico para este ato — sugerido o mais próximo.`
+                            : `As ${preferredStart} não cabem no horário do médico para este ato — escolha outro horário.`
                         : undefined
                     : undefined
               }
@@ -849,7 +856,7 @@ export function NewAppointmentModal({
               <option value=''>— Selecionar —</option>
               {slots.map(s => (
                 <option key={s.start} value={s.start}>
-                  {s.start}
+                  {s.encaixe ? `${s.start} · encaixe` : s.start}
                 </option>
               ))}
             </Select>

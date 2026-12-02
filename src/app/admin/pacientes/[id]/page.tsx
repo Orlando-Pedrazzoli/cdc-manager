@@ -13,6 +13,7 @@
 //   documentos → placeholder (Sprint 3/5: RX, consentimentos, faturas)
 // =============================================================================
 
+import { ensureKodakFolder } from '@/lib/rx-folder';
 import { PatientBudgets } from '@/components/orcamentos/PatientBudgets';
 import { getOrganization } from '@/models/Organization';
 import { gdprConsentText } from '@/lib/domain';
@@ -145,7 +146,7 @@ export default async function PatientPage({
   const header: PatientHeaderData = {
     id,
     processNumber: patient.processNumber ?? null,
-    kodakFolder: patient.kodakFolder ?? null,
+    kodakFolder: await ensureKodakFolder(patient),
     name: patient.name,
     status: patient.status,
     birthDate: patient.birthDate ? patient.birthDate.toISOString() : null,

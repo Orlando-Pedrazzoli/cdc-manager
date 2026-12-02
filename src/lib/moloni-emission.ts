@@ -25,6 +25,7 @@
 import { dbConnect } from '@/lib/mongodb';
 import { logAudit } from '@/lib/audit';
 import Clinic from '@/models/Clinic';
+import Doctor from '@/models/Doctor';
 import Invoice, { type InvoiceDoc } from '@/models/Invoice';
 import Patient from '@/models/Patient';
 import Procedure from '@/models/Procedure';
@@ -38,7 +39,12 @@ import {
   insertCreditNote,
   type EmitLine,
 } from '@/lib/moloni';
-import { creditRequestFor } from '@/lib/moloni-payloads';
+import {
+  creditRequestFor,
+  doctorLabelForInvoice,
+  invoiceNotesWithDoctors,
+  type InvoiceDoctor,
+} from '@/lib/moloni-payloads';
 
 export const lisbonDate = (d: Date) =>
   new Intl.DateTimeFormat('en-CA', {
@@ -48,12 +54,26 @@ export const lisbonDate = (d: Date) =>
     day: '2-digit',
   }).format(d);
 
-async function linesFor(inv: Pick<InvoiceDoc, 'lines'>): Promise<EmitLine[]> {
+async function linesFor(
+  inv: Pick<InvoiceDoc, 'lines'>,
+): Promise<{ lines: EmitLine[]; doctors: InvoiceDoctor[] }> {
   const procs = await Procedure.find({
     _id: { $in: inv.lines.map(l => l.procedureId) },
   })
-    .select('treatmentTypeId')
+    .select('treatmentTypeId doctorId')
     .lean();
+  // 02/12/2026 (Victor): nome e OMD do médico que fez o ato
+  const docs = await Doctor.find({
+    _id: { $in: [...new Set(procs.map(p => String(p.doctorId)).filter(Boolean))] },
+  })
+    .select('name licenseNumber')
+    .lean();
+  const doctorOf = new Map<string, InvoiceDoctor>(
+    docs.map(d => [
+      String(d._id),
+      { name: d.name, licenseNumber: (d.licenseNumber as string | null) ?? null },
+    ]),
+  );
   const tts = await TreatmentType.find({
     _id: { $in: procs.map(p => p.treatmentTypeId) },
   })
@@ -62,14 +82,30 @@ async function linesFor(inv: Pick<InvoiceDoc, 'lines'>): Promise<EmitLine[]> {
   const codeOf = new Map(
     tts.map(t => [String(t._id), (t.dentoralCode as string | null) ?? null]),
   );
-  return inv.lines.map(l => {
+  const lineDoctors: (InvoiceDoctor | null)[] = inv.lines.map(l => {
+    const p = procs.find(x => String(x._id) === String(l.procedureId));
+    return p?.doctorId ? (doctorOf.get(String(p.doctorId)) ?? null) : null;
+  });
+  const doctors = lineDoctors.filter((d): d is InvoiceDoctor => !!d);
+  // Mais de um médico na mesma fatura: cada linha diz de quem é
+  const perLine = new Set(doctors.map(d => d.name)).size > 1;
+  const lines = inv.lines.map((l, i) => {
     const p = procs.find(x => String(x._id) === String(l.procedureId));
     const ref =
       (p && codeOf.get(String(p.treatmentTypeId))) ||
       `CDC-${String(p?.treatmentTypeId ?? l.procedureId).slice(-8)}`;
+    const d = lineDoctors[i];
     // Atos clínicos: isentos (M07)
-    return { reference: ref, name: l.description, priceCents: l.priceCents, qty: 1, vatRate: 0 };
+    return {
+      reference: ref,
+      name: l.description,
+      priceCents: l.priceCents,
+      qty: 1,
+      vatRate: 0,
+      ...(perLine && d ? { summary: doctorLabelForInvoice(d) } : {}),
+    };
   });
+  return { lines, doctors };
 }
 
 async function clinicSlugOf(clinicId: unknown): Promise<string> {
@@ -130,12 +166,13 @@ export async function emitInvoiceFor(
 
   const clinicSlug = await clinicSlugOf(inv.clinicId);
   const customerId = await customerFor(inv);
+  const { lines, doctors } = await linesFor(inv);
   const r = await insertInvoice({
     clinicSlug,
     customerId,
     date: lisbonDate(inv.createdAt),
-    lines: await linesFor(inv),
-    notes: insuranceNotes(inv),
+    lines,
+    notes: invoiceNotesWithDoctors(doctors, insuranceNotes(inv)),
   });
 
   inv.set('moloniDocumentId', r.documentId);

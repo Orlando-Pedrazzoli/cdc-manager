@@ -19,6 +19,7 @@
 //                    anti-no-show: não-resposta ao email ≠ confirmação.
 // =============================================================================
 
+import { previewUrl } from '@/lib/storage';
 import { defaultClinicForPost } from '@/lib/post-clinic';
 import { consultWindow, lateStartMinutes } from '@/lib/consult-window';
 import Link from 'next/link';
@@ -50,6 +51,8 @@ import {
   type LabCaseStatus,
 } from '@/lib/domain';
 import {
+  clinicOpenRangesForDate,
+  isFullDay,
   workingRangesForDate,
   lisbonToUtc,
   todayLisbon,
@@ -236,12 +239,18 @@ export default async function AgendaPage({
     active: true,
     'clinicSchedules.clinicId': clinic._id,
   });
-  const allColumns: AgendaDoctorColumn[] = allDoctors.map(d => ({
-    id: String(d._id),
-    name: d.name,
-    color: doctorColor(String(d._id), d.color),
-    ranges: workingRangesForDate(d, clinic, date),
-  }));
+  // 02/12/2026 (Victor): quem faz os dois turnos fica com "Dia todo"
+  const openMinRanges = clinicOpenRangesForDate(clinic, date);
+  const allColumns: AgendaDoctorColumn[] = allDoctors.map(d => {
+    const ranges = workingRangesForDate(d, clinic, date);
+    return {
+      id: String(d._id),
+      name: d.name,
+      color: doctorColor(String(d._id), d.color),
+      ranges,
+      fullDay: isFullDay(ranges, openMinRanges),
+    };
+  });
   // Escalados neste dia — são os que a receção pode marcar
   const doctorColumns: AgendaDoctorColumn[] = allColumns.filter(
     d => d.ranges.length > 0,
@@ -376,6 +385,15 @@ export default async function AgendaPage({
       date: d,
       ratio: available > 0 ? Math.min(1, b.min / available) : null,
       booked: b.n,
+      // 02/12/2026 (Victor): com um médico escolhido, os dias em que ele
+      // faz os dois turnos ficam assinalados ("dia todo")
+      fullDay:
+        calMedico && calDoctors.length === 1
+          ? isFullDay(
+              workingRangesForDate(calDoctors[0], clinic, d),
+              clinicOpenRangesForDate(clinic, d),
+            )
+          : false,
     });
   }
 
@@ -526,7 +544,7 @@ export default async function AgendaPage({
   const counterNotices = await loadCounterNotices(appts.map(a => a.patientId));
   const [patients, treatments, rooms] = await Promise.all([
     Patient.find({ _id: { $in: patientIds } })
-      .select('name processNumber phone provisional')
+      .select('name processNumber phone provisional photoPublicId')
       .lean(),
     TreatmentType.find().select('name category').sort({ name: 1 }).lean(),
     // Gabinetes da clínica (stock por local, set/2026): a receção atribui
@@ -537,6 +555,20 @@ export default async function AgendaPage({
       .lean(),
   ]);
   const patientById = new Map(patients.map(p => [String(p._id), p]));
+  // 02/12/2026 (Victor): "incluir foto do paciente" no painel da marcação.
+  // Miniatura assinada só para quem tem fotografia; uma falha não deita a
+  // agenda abaixo (fica sem foto).
+  const photoById = new Map<string, string>();
+  await Promise.all(
+    patients
+      .filter(p => p.photoPublicId)
+      .map(async p => {
+        const url = await previewUrl(p.photoPublicId as string, {
+          width: 192,
+        }).catch(() => null);
+        if (url) photoById.set(String(p._id), url);
+      }),
+  );
   const treatmentById = new Map(treatments.map(t => [String(t._id), t.name]));
 
   // 8.ª ronda/10: pedidos ativos de outro horário nesta clínica
@@ -590,6 +622,7 @@ export default async function AgendaPage({
       patientLabel: p ? `${p.name}` : '(paciente removido)',
       // 8.ª ronda/04: n.º do paciente no cartão e no painel
       processNumber: p?.processNumber ?? null,
+      photoUrl: photoById.get(String(a.patientId)) ?? null,
       // 8.ª ronda/11: faltas e cancelamentos em cima da hora (aviso no balcão)
       counterNotice: counterNotices.get(String(a.patientId)) ?? null,
       // 8.ª ronda/10: já está na lista de espera?
@@ -1222,6 +1255,9 @@ export default async function AgendaPage({
                 id: String(d._id),
                 name: d.name,
                 color: doctorColor(String(d._id), d.color),
+                fullDay:
+                  allColumns.find(c => c.id === String(d._id))?.fullDay ??
+                  false,
               }))
             : doctorColumns
           ).map(d => (
@@ -1241,6 +1277,23 @@ export default async function AgendaPage({
                 }}
               />
               {d.name}
+              {d.fullDay && (
+                <span
+                  title='Faz os dois turnos neste dia'
+                  style={{
+                    marginLeft: 2,
+                    padding: '0 6px',
+                    borderRadius: '999px',
+                    backgroundColor: '#1F7A4C',
+                    color: '#FFFFFF',
+                    fontSize: '10px',
+                    fontWeight: 800,
+                    lineHeight: '16px',
+                  }}
+                >
+                  Dia todo
+                </span>
+              )}
             </Link>
           ))}
         </div>

@@ -12,8 +12,10 @@
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import {
+  clinicOpenRangesForDate,
   computeFreeSlots,
-  minToHhmm,
+  doctorDayLabel,
+  STAFF_SLOT_GRID_MIN,
   workingRangesForDate,
 } from '@/lib/availability';
 import Appointment from '@/models/Appointment';
@@ -26,7 +28,7 @@ export async function getFreeSlotsAction(params: {
   doctorId: string;
   treatmentTypeId: string;
   date: string; // 'YYYY-MM-DD'
-}): Promise<{ start: string }[]> {
+}): Promise<{ start: string; encaixe: boolean }[]> {
   const session = await auth();
   const role = session?.user?.role;
   if (!session?.user?.id || (role !== 'admin' && role !== 'receptionist')) {
@@ -58,8 +60,11 @@ export async function getFreeSlotsAction(params: {
     dateFrom: params.date,
     dateTo: params.date,
     onlineRules: false, // balcão
+    // 02/12/2026: encaixes e grelha de 5 min no balcão
+    allowDoctorOverlap: true,
+    gridMin: STAFF_SLOT_GRID_MIN,
   });
-  return slots.map(s => ({ start: s.start }));
+  return slots.map(s => ({ start: s.start, encaixe: !!s.encaixe }));
 }
 
 /**
@@ -74,7 +79,7 @@ export async function getRescheduleSlotsAction(params: {
   clinicId: string;
   doctorId: string;
   date: string; // 'YYYY-MM-DD'
-}): Promise<{ start: string }[]> {
+}): Promise<{ start: string; encaixe: boolean }[]> {
   const session = await auth();
   const role = session?.user?.role;
   if (!session?.user?.id || (role !== 'admin' && role !== 'receptionist')) {
@@ -112,8 +117,10 @@ export async function getRescheduleSlotsAction(params: {
     dateTo: params.date,
     onlineRules: false,
     excludeAppointmentId: params.appointmentId,
+    allowDoctorOverlap: true,
+    gridMin: STAFF_SLOT_GRID_MIN,
   });
-  return slots.map(s => ({ start: s.start }));
+  return slots.map(s => ({ start: s.start, encaixe: !!s.encaixe }));
 }
 
 /**
@@ -158,15 +165,15 @@ export async function getWorkingDoctorsAction(params: {
   ]);
   if (!clinic || !clinic.isActive) return [];
 
+  // 02/12/2026 (Victor): quem faz os dois turnos aparece como "Dia todo"
+  const open = clinicOpenRangesForDate(clinic, params.date);
   return doctors
     .map(d => {
       const ranges = workingRangesForDate(d, clinic, params.date);
       return {
         id: String(d._id),
         name: d.name,
-        hours: ranges
-          .map(r => `${minToHhmm(r.start)}–${minToHhmm(r.end)}`)
-          .join(' · '),
+        hours: doctorDayLabel(ranges, open),
       };
     })
     .filter(d => d.hours !== '')

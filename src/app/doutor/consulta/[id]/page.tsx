@@ -15,6 +15,7 @@
 // vermelho permanente — o requisito de segurança clínica nº 1.
 // =============================================================================
 
+import { ensureKodakFolder } from '@/lib/rx-folder';
 import { logDoctorPatientView } from '@/lib/patient-access-data';
 import Link from 'next/link';
 import { ArrowLeft, TriangleAlert } from 'lucide-react';
@@ -55,6 +56,7 @@ import {
 import {
   StartConsultationButton,
   CloseConsultationModal,
+  MarkNoShowButton,
 } from '@/components/clinico/CloseConsultationModal';
 
 export const dynamic = 'force-dynamic';
@@ -193,6 +195,10 @@ export default async function ConsultationPage({
       .select('startAt')
       .lean(),
   ]);
+
+  const nowMs = new Date().getTime();
+  // Fichas de 1.ª vez: pasta Kodak nova (lib/rx-folder)
+  const kodakFolder = patient ? await ensureKodakFolder(patient) : null;
 
   const status = appt.status as AppointmentStatus;
   const st = STATUS_STYLE[status] ?? { bg: '#EAECF3', fg: '#3D4257' };
@@ -535,6 +541,14 @@ export default async function ConsultationPage({
             status === 'checked-in') && (
             <StartConsultationButton appointmentId={id} />
           )}
+          {/* 02/12/2026 (Victor): o médico marca a falta quando o paciente
+              não vem — só depois da hora marcada */}
+          {(status === 'pending' ||
+            status === 'confirmed' ||
+            status === 'checked-in') &&
+            appt.startAt.getTime() <= nowMs && (
+              <MarkNoShowButton appointmentId={id} />
+            )}
           {status === 'in-progress' && (
             <CloseConsultationModal
               appointmentId={id}
@@ -646,7 +660,7 @@ export default async function ConsultationPage({
                 patient
                   ? {
                       processNumber: patient.processNumber ?? null,
-                      kodakFolder: patient.kodakFolder ?? null,
+                      kodakFolder: kodakFolder,
                       name: patient.name,
                     }
                   : undefined
