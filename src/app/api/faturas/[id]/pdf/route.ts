@@ -3,7 +3,7 @@
 // CDC Clínicas — PDF certificado da fatura, para imprimir ou descarregar
 // (02/12/2026, pedido do Victor: imprimir na hora, em A5, ou digital no portal)
 // -----------------------------------------------------------------------------
-// GET /api/faturas/<id>/pdf?papel=a5|a4[&download=1]
+// GET /api/faturas/<id>/pdf?papel=a5|a4[&vias=1|2][&download=1]
 // · Receção / administração: faturas das clínicas em que operam.
 // · Paciente (portal): só as SUAS faturas.
 // O conteúdo é o PDF do Moloni (documento certificado); em A5 só é reduzido.
@@ -15,7 +15,7 @@ import { dbConnect } from '@/lib/mongodb';
 import Invoice from '@/models/Invoice';
 import User, { canOperateClinic } from '@/models/User';
 import { documentPdfLink } from '@/lib/moloni';
-import { fetchMoloniPdf, parsePaper, pdfToA5 } from '@/lib/invoice-pdf';
+import { fetchMoloniPdf, parseCopies, parsePaper, pdfToA5 } from '@/lib/invoice-pdf';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,8 +57,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const url = await documentPdfLink(inv.moloniDocumentId);
     if (!url) return text('O Moloni não devolveu o PDF.', 502);
     const original = await fetchMoloniPdf(url);
-    const paper = parsePaper(new URL(req.url).searchParams.get('papel'));
-    const bytes = paper === 'a5' ? await pdfToA5(original) : original;
+    const sp = new URL(req.url).searchParams;
+    const paper = parsePaper(sp.get('papel'));
+    // vias=1|2 (só em A5): 1 = só o original; sem o parâmetro, o PDF inteiro
+    const bytes = paper === 'a5' ? await pdfToA5(original, parseCopies(sp.get('vias'))) : original;
     const name = `${(inv.moloniDocumentNumber ?? 'fatura').replace(/[^\w.-]+/g, '_')}${paper === 'a5' ? '-A5' : ''}.pdf`;
     const download = new URL(req.url).searchParams.get('download') === '1';
     return new NextResponse(Buffer.from(bytes), {

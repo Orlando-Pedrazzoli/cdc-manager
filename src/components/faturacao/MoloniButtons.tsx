@@ -34,7 +34,7 @@ export function MoloniButtons({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [printing, setPrinting] = useState(false);
+  const [printing, setPrinting] = useState<1 | 2 | null>(null);
   // 5.ª ronda/05 (Victor): confirmação antes de emitir — um documento
   // certificado não se apaga, só se anula com nota de crédito
   const [confirming, setConfirming] = useState(false);
@@ -75,19 +75,24 @@ export function MoloniButtons({
       <ExternalLink size={14} style={{ marginRight: 6 }} /> PDF certificado
       (Moloni)
     </Button>
-    {/* 02/12/2026 (Victor): imprimir já em A5, sem descarregar */}
-    <Button
-      size='sm'
-      loading={printing}
-      onClick={async () => {
-        setPrinting(true);
-        const r = await printPdf(invoicePdfUrl(invoiceId, 'a5'));
-        setPrinting(false);
-        if (r.error) toast.error(r.error);
-      }}
-    >
-      <Printer size={14} style={{ marginRight: 6 }} /> Imprimir A5
-    </Button>
+    {/* 02/12/2026 (Victor): imprimir já em A5, 1 ou 2 vias, sem descarregar */}
+    {([1, 2] as const).map(copies => (
+      <Button
+        key={copies}
+        size='sm'
+        variant={copies === 1 ? 'primary' : 'outline'}
+        loading={printing === copies}
+        disabled={printing !== null}
+        onClick={async () => {
+          setPrinting(copies);
+          const r = await printPdf(invoicePdfUrl(invoiceId, 'a5', false, copies));
+          setPrinting(null);
+          if (r.error) toast.error(r.error);
+        }}
+      >
+        <Printer size={14} style={{ marginRight: 6 }} /> Imprimir A5 · {copies} via{copies > 1 ? 's' : ''}
+      </Button>
+    ))}
     </>
   ) : (
     <>

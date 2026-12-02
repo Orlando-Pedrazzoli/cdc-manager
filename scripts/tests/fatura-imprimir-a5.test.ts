@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PDFDocument, PageSizes, StandardFonts } from 'pdf-lib';
-import { findMoloniDownloadHref, parsePaper, pdfToA5 } from '../../src/lib/invoice-pdf';
+import { findMoloniDownloadHref, parseCopies, parsePaper, pdfToA5 } from '../../src/lib/invoice-pdf';
 import { requireDocumentId } from '../../src/lib/moloni';
 
 const read = (p: string) => readFileSync(join(__dirname, '../..', p), 'utf8');
@@ -31,6 +31,16 @@ async function main() {
     assert.ok(Math.abs(height - PageSizes.A5[1]) < 0.01, `altura A5 (${height})`);
   }
 
+  // 1 via = só a 1.ª página (original); 2 vias = as duas; sem parâmetro = todas
+  assert.equal(parseCopies('1'), 1);
+  assert.equal(parseCopies('2'), 2);
+  assert.equal(parseCopies(null), null);
+  assert.equal(parseCopies('3'), null);
+  const bytesA4 = await a4.save();
+  assert.equal((await PDFDocument.load(await pdfToA5(bytesA4, 1))).getPageCount(), 1);
+  assert.equal((await PDFDocument.load(await pdfToA5(bytesA4, 2))).getPageCount(), 2);
+  assert.equal((await PDFDocument.load(await pdfToA5(bytesA4, null))).getPageCount(), 2);
+
   // página de download do Moloni → link "Descarregar"
   const page = '<a href="https://www.moloni.pt/downloads/?h=x&amp;i=1">EN</a><a class="btn" href="https://www.moloni.pt/index.php?action=getDownload&amp;h=abc&amp;d=9&amp;e=a%40b.pt&amp;i=1">Descarregar</a>';
   assert.equal(
@@ -52,9 +62,10 @@ async function main() {
 
   // cobrança: escolha imprimir / digital, imprime só depois de emitida
   const modal = read('src/components/cobranca/CheckoutModal.tsx');
-  assert.match(modal, /Imprimir agora \(A5\)/);
+  assert.match(modal, /Imprimir 1 via \(A5\)/);
+  assert.match(modal, /Imprimir 2 vias \(A5\)/);
   assert.match(modal, /Só digital \(portal do paciente\)/);
-  assert.match(modal, /delivery === 'print' && result\.invoiceId/);
+  assert.match(modal, /delivery !== 'digital' && result\.invoiceId/);
   assert.match(read('src/actions/billing.ts'), /invoiceId: invoiceId \? String\(invoiceId\) : undefined/);
 
   // rota: paciente só as suas faturas; receção/gestão pela clínica
