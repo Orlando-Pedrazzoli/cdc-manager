@@ -14,9 +14,16 @@
 //   · Um ato anulado DENTRO do próprio mês não gera ajuste: sai da produção.
 //
 // Funções de aggregation ($match) e de decisão puras (sem I/O).
+//
+// 03/12/2026 (Victor): atos executados a partir de 03/12 passam a dar
+// comissão À MEDIDA QUE SÃO PAGOS (lib/commission-on-payment.ts). Esta regra
+// de fecho de mês continua a valer para a PRODUÇÃO de todos os atos e para a
+// COMISSÃO dos atos executados até 02/12. Nos atos novos não há estornos
+// (CommissionAdjustment): o estorno sai dos movimentos da própria fatura.
 // =============================================================================
 
 import { lisbonToUtc } from '@/lib/availability';
+import { COMMISSION_ON_PAYMENT_FROM } from '@/lib/commission-on-payment';
 
 /** "YYYY-MM" civil de Lisboa para um instante */
 export function lisbonMonthOf(d: Date): string {
@@ -65,6 +72,36 @@ export function producedProceduresMatch(
   };
 }
 
+/**
+ * Como producedProceduresMatch, mas só os atos da regra ANTIGA (executados
+ * antes de 03/12/2026): são os únicos cuja comissão conta no mês da execução.
+ */
+export function oldRuleCommissionMatch(
+  start: Date,
+  end: Date,
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const cap =
+    end.getTime() < COMMISSION_ON_PAYMENT_FROM.getTime()
+      ? end
+      : COMMISSION_ON_PAYMENT_FROM;
+  return {
+    ...producedProceduresMatch(start, end, extra),
+    executedAt: { $gte: start, $lt: cap },
+  };
+}
+
+/** Expressão de $group: comissão só dos atos da regra antiga */
+export const OLD_RULE_COMMISSION_SUM = {
+  $sum: {
+    $cond: [
+      { $lt: ['$executedAt', COMMISSION_ON_PAYMENT_FROM] },
+      '$commissionCents',
+      0,
+    ],
+  },
+};
+
 /** $match de ajustes (estornos) com efeito no intervalo */
 export function adjustmentsMatch(
   start: Date,
@@ -83,5 +120,8 @@ export function needsAdjustmentOnVoid(
   voidedAt: Date = new Date(),
 ): boolean {
   if (!executedAt) return false;
+  // Regra nova (03/12/2026): a comissão só se ganha com o pagamento e o
+  // estorno sai da própria fatura — nunca um estorno pela comissão inteira.
+  if (executedAt.getTime() >= COMMISSION_ON_PAYMENT_FROM.getTime()) return false;
   return lisbonMonthOf(executedAt) < lisbonMonthOf(voidedAt);
 }

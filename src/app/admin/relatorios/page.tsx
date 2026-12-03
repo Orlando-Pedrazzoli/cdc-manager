@@ -15,6 +15,11 @@
 // (regra em lib/commission-accounting.ts) + estornos (CommissionAdjustment)
 // com efeito no mês — Fase 1. "Cobrado" = cobranças do mês (por paidAt).
 // A listagem detalhada por médico (E7) vive em /admin/relatorios/comissoes.
+//
+// 03/12/2026 (Victor): a comissão dos atos executados a partir de 03/12 conta
+// no mês em que o paciente PAGA (lib/commission-on-payment.ts). A coluna
+// "Comissão" soma a regra antiga (atos até 02/12) e os pagamentos do mês; a
+// coluna "Por receber" é a comissão de atos já feitos que falta pagar (hoje).
 // =============================================================================
 
 import Link from 'next/link';
@@ -32,7 +37,13 @@ import {
   shiftMonth,
   producedProceduresMatch,
   adjustmentsMatch,
+  OLD_RULE_COMMISSION_SUM,
 } from '@/lib/commission-accounting';
+import {
+  loadPaidCommissionMovements,
+  loadPendingCommission,
+  sumByDoctor,
+} from '@/lib/commission-on-payment-data';
 import { getActiveClinics } from '@/models/Clinic';
 import { clinicsPostFirst } from '@/lib/post-clinic';
 import { clinicLabel } from '@/lib/branding';
@@ -120,7 +131,8 @@ export default async function RelatoriosPage({
           n: { $sum: 1 },
           producedCents: { $sum: '$priceCents' },
           costCents: { $sum: { $ifNull: ['$costCents', 0] } },
-          commissionCents: { $sum: '$commissionCents' },
+          // Só a regra antiga; os atos de 03/12 em diante contam ao receber
+          commissionCents: OLD_RULE_COMMISSION_SUM,
         },
       },
       { $sort: { producedCents: -1 } },
@@ -200,6 +212,18 @@ export default async function RelatoriosPage({
 
   const doctorById = new Map(doctors.map(d => [String(d._id), d]));
 
+  // Comissão ao receber (03/12/2026): pagamentos do mês e por receber hoje
+  const [paidMovements, pendingRows] = await Promise.all([
+    loadPaidCommissionMovements({ from: start, to: end }),
+    loadPendingCommission({}),
+  ]);
+  const paidByDoctor = sumByDoctor(paidMovements);
+  const pendingByDoctor = new Map<string, number>();
+  for (const p of pendingRows) {
+    const k = String(p.proc.doctorId);
+    pendingByDoctor.set(k, (pendingByDoctor.get(k) ?? 0) + p.pendingCents);
+  }
+
   // Junta produção + estornos por médico (um médico só com estornos no mês
   // também tem de aparecer — a negativo)
   const adjMap = new Map(adjByDoctor.map(a => [String(a._id), a]));
@@ -211,6 +235,7 @@ export default async function RelatoriosPage({
       adjN: a?.n ?? 0,
       adjCommissionCents: a?.commissionCents ?? 0,
       adjPriceCents: a?.priceCents ?? 0,
+      pendingCents: 0,
     };
   });
   for (const [id, a] of adjMap) {
@@ -223,8 +248,29 @@ export default async function RelatoriosPage({
       adjN: a.n,
       adjCommissionCents: a.commissionCents,
       adjPriceCents: a.priceCents,
+      pendingCents: 0,
     });
   }
+  // Quem só tem pagamentos ou comissão por receber também aparece
+  for (const id of new Set([...paidByDoctor.keys(), ...pendingByDoctor.keys()])) {
+    if (prodByDoctor.some(r => String(r._id) === id)) continue;
+    prodByDoctor.push({
+      _id: new mongoose.Types.ObjectId(id),
+      n: 0,
+      producedCents: 0,
+      costCents: 0,
+      commissionCents: 0,
+      adjN: 0,
+      adjCommissionCents: 0,
+      adjPriceCents: 0,
+      pendingCents: 0,
+    });
+  }
+  for (const r of prodByDoctor) {
+    r.commissionCents += paidByDoctor.get(String(r._id)) ?? 0;
+    r.pendingCents = pendingByDoctor.get(String(r._id)) ?? 0;
+  }
+  const totalPending = prodByDoctor.reduce((s, r) => s + r.pendingCents, 0);
   const clinicName = new Map(clinics.map(c => [String(c._id), clinicLabel(c)]));
   const prodClinic = new Map(prodByClinic.map(r => [String(r._id), r]));
   const invClinic = new Map(invByClinic.map(r => [String(r._id), r]));
@@ -413,6 +459,7 @@ export default async function RelatoriosPage({
                   'Estornos (€)',
                   'Comissão líquida (€)',
                   'Parte da clínica (€)',
+                  'Comissão por receber hoje (€)',
                 ]}
                 rows={prodByDoctor.map(r => {
                   const d = doctorById.get(String(r._id));
@@ -428,6 +475,7 @@ export default async function RelatoriosPage({
                     eur(r.adjCommissionCents),
                     eur(net),
                     eur(r.producedCents - r.costCents - net),
+                    eur(r.pendingCents),
                   ];
                 })}
               />
@@ -457,6 +505,7 @@ export default async function RelatoriosPage({
                     <th style={thNum}>Estornos</th>
                     <th style={thNum}>A pagar</th>
                     <th style={thNum}>Parte da clínica</th>
+                    <th style={thNum}>Por receber</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -515,6 +564,14 @@ export default async function RelatoriosPage({
                               (r.commissionCents + r.adjCommissionCents),
                           )}
                         </td>
+                        <td
+                          style={{
+                            ...tdNum,
+                            color: r.pendingCents > 0 ? '#B26A00' : '#9AA1B4',
+                          }}
+                        >
+                          {r.pendingCents > 0 ? formatCents(r.pendingCents) : '—'}
+                        </td>
                       </tr>
                     );
                   })}
@@ -553,6 +610,9 @@ export default async function RelatoriosPage({
                           totalCommission,
                       )}
                     </td>
+                    <td style={{ ...tdNum, fontWeight: 700, color: '#B26A00' }}>
+                      {totalPending > 0 ? formatCents(totalPending) : '—'}
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -568,9 +628,12 @@ export default async function RelatoriosPage({
             }}
           >
             Comissões congeladas na execução de cada ato (base = valor cobrado −
-            custo direto). O mês reflete o que estava válido no seu fecho;
-            anulações de meses já fechados aparecem como estornos no mês em que
-            foram feitas.
+            custo direto). Atos até 02/12/2026: a comissão conta no mês da
+            execução; anulações de meses já fechados aparecem como estornos no
+            mês em que foram feitas. Atos a partir de 03/12/2026: a comissão
+            conta no mês em que o paciente paga, na proporção do que pagou;
+            &quot;Por receber&quot; é a comissão de atos já feitos que ainda
+            falta pagar (hoje). A parte da clínica usa a produção do mês.
           </p>
         </div>
       )}
