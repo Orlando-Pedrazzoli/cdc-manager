@@ -44,6 +44,23 @@ async function main() {
   const apply = process.argv.includes('--apply');
   await mongoose.connect(uri);
 
+  // 03/12/2026: atos criados no CDC com `dentoralCode: null` gravado
+  // bloqueavam o índice único (só podia haver um). Retira o null (o campo
+  // fica ausente, que é o que o índice "sparse" ignora). Não toca nos atos
+  // do Dentoral, que têm código.
+  const withNull = await TreatmentType.collection.countDocuments({ dentoralCode: { $type: 'null' } });
+  if (withNull) {
+    if (apply) {
+      const r = await TreatmentType.collection.updateMany(
+        { dentoralCode: { $type: 'null' } },
+        { $unset: { dentoralCode: '' } },
+      );
+      console.log(`Corrigido o código vazio em ${r.modifiedCount} ato(s) criados no CDC.`);
+    } else {
+      console.log(`SIMULAÇÃO: ${withNull} ato(s) criados no CDC com código vazio seriam corrigidos.`);
+    }
+  }
+
   const existing = await TreatmentType.findOne({ slug: ENCAIXE.slug }).lean();
   if (existing) {
     console.log(

@@ -121,4 +121,11 @@ test('03/12: ato "Encaixe" e junção das fichas apagadas no Dentoral (scripts)'
   assert.ok(j.includes("status: 'inactive'"));
 });
 
+test('03/12: atos criados no CDC sem código do Dentoral não colidem no índice único', () => {
+  const m = read('src/models/TreatmentType.ts');
+  const block = m.slice(m.indexOf('dentoralCode: {'), m.indexOf('dentoralCode: {') + 200);
+  assert.ok(block.includes('sparse: true') && !block.includes('default: null'));
+  assert.ok(read('scripts/criar-ato-encaixe.ts').includes("{ $unset: { dentoralCode: '' } }"));
+});
+
 console.log(`\nprimeiro-dia-parte2: ${n} testes OK`);
