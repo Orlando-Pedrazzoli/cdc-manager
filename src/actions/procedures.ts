@@ -310,6 +310,7 @@ export async function addProcedureAction(
       faces: data.faces, // pintam o odontograma (restauração/selante/faceta)
       notes: data.notes,
       executedAt: now,
+      createdByUserId: userId, // auditoria 4: quem registou (≠ médico do ato)
     });
 
     const discountLabel =

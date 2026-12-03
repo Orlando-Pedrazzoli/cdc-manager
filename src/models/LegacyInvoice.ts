@@ -174,6 +174,13 @@ const LegacyInvoiceSchema = new Schema(
 LegacyInvoiceSchema.index({ patientId: 1, issuedAt: -1 });
 LegacyInvoiceSchema.index({ clinicId: 1, issuedAt: -1 });
 LegacyInvoiceSchema.index({ docTypeCode: 1, number: 1 });
+// Auditoria 4 (03/12/2026): pesquisa por número na Faturação ("FT CL/156",
+// "156"). A consulta é { clinicId, number } (+ série/tipo para afinar),
+// ordenada por issuedAt desc — sem regex em displayNumber. O issuedAt no fim
+// dá a ordem já no índice: sem ele, o explain de 03/12 mostrou o planeador a
+// preferir { clinicId, issuedAt } e a ler 330 mil documentos para achar 18.
+// Criado pelo Mongoose (autoIndex) no arranque.
+LegacyInvoiceSchema.index({ clinicId: 1, number: 1, issuedAt: -1 });
 
 export type LegacyInvoiceDoc = InferSchemaType<typeof LegacyInvoiceSchema> & {
   _id: mongoose.Types.ObjectId;

@@ -320,6 +320,7 @@ export async function approvePlanAction(
         toothNumbers: item.toothNumbers,
         notes: null,
         executedAt: null,
+        createdByUserId: userId, // auditoria 4: quem registou (≠ médico do ato)
       });
       item.procedureId = proc._id;
     }

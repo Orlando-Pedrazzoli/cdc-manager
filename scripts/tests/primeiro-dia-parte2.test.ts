@@ -58,8 +58,8 @@ test('01/02: faturação com filtros, colunas e pesquisa no CDC e no Dentoral', 
   const src = read('src/app/admin/faturacao/page.tsx');
   for (const k of ["name='medico'", "name='emitiu'", "name='dia'", "name='ano'", "name='q'"])
     assert.ok(src.includes(k), k);
-  assert.ok(src.includes("'Médico (lançou)'") && src.includes("'Faturou'"));
-  assert.ok(src.includes('LegacyInvoice.find({'));
+  assert.ok(src.includes("'Médico do ato'") && src.includes("'Faturou'"));
+  assert.ok(src.includes('LegacyInvoice.find(legacyFilter)'));
   assert.ok(src.includes('Recebeu:'));
   // nunca se emite nada de novo para a 2.ª via: só o PDF do Moloni
   assert.ok(!src.includes('emitInvoice') && !src.includes('createMoloni'));

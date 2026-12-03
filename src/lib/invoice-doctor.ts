@@ -55,3 +55,83 @@ export function billingPeriodDays(p: BillingPeriod): [string, string] {
   const [y, m] = p.month.split('-').map(Number);
   return [`${p.month}-01`, new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10)];
 }
+
+// -----------------------------------------------------------------------------
+// Auditoria 4 (03/12/2026): pesquisa dos documentos do Dentoral
+// -----------------------------------------------------------------------------
+// A coleção `legacyinvoices` tem centenas de milhares de documentos. Antes a
+// pesquisa usava uma regex SEM âncora em `displayNumber` ("FT CL/156"), que
+// não aproveita índice nenhum e lê a coleção da clínica inteira.
+// Agora o texto da pesquisa é desmontado nos campos que o documento já tem
+// separados (`kind` "FT", `series` "CL", `number` 156): a pesquisa vai ao
+// índice { clinicId, number } e afina pela série e pelo tipo. Nada é
+// acrescentado aos documentos do Dentoral (nenhuma migração).
+
+export interface LegacyDocQuery {
+  /** Número do documento (ccorrentes.DocPri) */
+  number: number;
+  /** Série, em maiúsculas (ex.: 'CL', 'BU1'), se foi escrita */
+  series: string | null;
+  /** Tipo (ex.: 'FT', 'FR', 'NC', 'RE'), se foi escrito */
+  kind: string | null;
+}
+
+/**
+ * "FT CL/156", "cl/156", "FT 156", "156" → { kind, series, number }.
+ * Sem número no fim → null (a pesquisa fica só pelo paciente).
+ */
+export function parseLegacyDocQuery(raw: string): LegacyDocQuery | null {
+  const t = raw.trim().toUpperCase().replace(/\s+/g, ' ');
+  const m = /^(?:([A-Z]{1,4})\s+)?(?:([A-Z0-9]{1,10})\s*\/\s*)?(\d{1,9})$/.exec(t);
+  if (!m) return null;
+  const number = Number(m[3]);
+  if (!Number.isSafeInteger(number) || number <= 0) return null;
+  return { kind: m[1] ?? null, series: m[2] ?? null, number };
+}
+
+/** Cêntimos das linhas de um médico num documento do Dentoral */
+export function legacyDoctorCents(
+  lines: readonly { doctorId?: unknown; patientCents?: number | null; voided?: boolean | null }[],
+  doctorId: string,
+): number {
+  return lines
+    .filter(l => !l.voided && l.doctorId != null && String(l.doctorId) === doctorId)
+    .reduce((s, l) => s + Math.max(0, Number(l.patientCents ?? 0)), 0);
+}
+
+/**
+ * Chave do médico no CDC para o operador que emitiu o documento no Dentoral
+ * (`issuedByLegacyOperator` = medicos.Codigo da instalação da clínica):
+ * Colombo 'dentoral:<n>', Buraca 'buraca:dentoral:<n>' (os da Buraca que já
+ * existiam no Colombo foram ligados pelo nome — legacyData.buraca.codigo).
+ */
+export function legacyOperatorKeys(
+  clinicSlug: string,
+  operator: string | number | null | undefined,
+): { legacyId: string; buracaCode: number | null } | null {
+  const n = Number(operator);
+  if (!Number.isInteger(n) || n <= 0) return null;
+  return clinicSlug === 'buraca'
+    ? { legacyId: `buraca:dentoral:${n}`, buracaCode: n }
+    : { legacyId: `dentoral:${n}`, buracaCode: null };
+}
+
+// -----------------------------------------------------------------------------
+// Paginação da faturação (auditoria 4): antes a lista cortava em 500/2000
+// documentos sem avisar, e os filtros de médico e de quem faturou eram
+// aplicados DEPOIS do corte — podiam esconder faturas.
+// -----------------------------------------------------------------------------
+export const BILLING_PAGE_SIZE = 200;
+export const LEGACY_PAGE_SIZE = 100;
+
+export function pageWindow(
+  total: number,
+  pageParam: unknown,
+  size: number,
+): { page: number; pages: number; skip: number; from: number; to: number } {
+  const pages = Math.max(1, Math.ceil(total / size));
+  const raw = Number(pageParam);
+  const page = Number.isInteger(raw) && raw >= 1 ? Math.min(raw, pages) : 1;
+  const skip = (page - 1) * size;
+  return { page, pages, skip, from: total ? skip + 1 : 0, to: Math.min(total, skip + size) };
+}
