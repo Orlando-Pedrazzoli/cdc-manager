@@ -47,9 +47,12 @@ export function slotStatus(day: DaySlotsLike, start: string): SlotStatus {
       text: `Livre (${minToHhmm(s)}–${minToHhmm(e)}).`,
     };
   }
+  // Parte 2 do primeiro dia (Victor, 02/12, ponto 04): o caso mais comum é
+  // a marcação passar do fim do turno (22:40 + 30 min > 23:00). Dizer a hora
+  // a que acabaria e lembrar que a duração se acerta aqui mesmo.
   return {
     kind: 'outside',
-    text: 'Fora do horário do médico para esta duração, ou clínica cheia.',
+    text: `Não cabe no horário do médico: ${minToHhmm(s)}–${minToHhmm(e)} (${Math.max(day.durationMin, 5)} min). Reduza a duração (−5 / −15) ou escolha outra hora. Se o horário estiver certo, a clínica pode estar cheia.`,
   };
 }
 

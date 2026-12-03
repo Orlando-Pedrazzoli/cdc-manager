@@ -68,14 +68,16 @@ export async function saveExpiryItemAction(
       return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' };
     }
     const d = parsed.data;
-    if (d.scope === 'doctor') {
-      if (!d.doctorId) return { error: 'Escolha o médico.' };
+    if (d.scope === 'doctor' && !d.doctorId) return { error: 'Escolha o médico.' };
+    // Parte 2/03 (03/12/2026): uma renovação de empresa parceira pode ficar
+    // ligada a um médico (opcional — sem médico é da clínica toda)
+    if (d.doctorId) {
       const exists = await Doctor.exists({ _id: d.doctorId });
       if (!exists) return { error: 'Médico não encontrado.' };
     }
     const fields = {
       scope: d.scope,
-      doctorId: d.scope === 'doctor' ? d.doctorId : null,
+      doctorId: d.doctorId,
       name: d.name,
       company: d.scope === 'partner' ? d.company : null,
       contact: d.scope === 'partner' ? d.contact : null,

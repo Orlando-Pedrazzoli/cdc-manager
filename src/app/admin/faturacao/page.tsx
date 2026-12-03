@@ -25,6 +25,15 @@ import Invoice, { INVOICE_STATUS, type InvoiceStatus } from '@/models/Invoice';
 import Patient from '@/models/Patient';
 import User from '@/models/User';
 import AuditLog from '@/models/AuditLog';
+import Doctor from '@/models/Doctor';
+import Procedure from '@/models/Procedure';
+import LegacyInvoice from '@/models/LegacyInvoice';
+import { patientSearchOr } from '@/lib/patient-search';
+import {
+  billingPeriodDays,
+  invoiceDoctorCents,
+  parseBillingPeriod,
+} from '@/lib/invoice-doctor';
 import { getActiveClinics } from '@/models/Clinic';
 import { lisbonToUtc } from '@/lib/availability';
 import { formatCents } from '@/lib/commissions';
@@ -75,13 +84,6 @@ function shiftMonth(mes: string, delta: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-function monthBoundsUtc(mes: string): [Date, Date] {
-  return [
-    lisbonToUtc(`${mes}-01`, 0),
-    lisbonToUtc(`${shiftMonth(mes, 1)}-01`, 0),
-  ];
-}
-
 function lisbonDateTime(d: Date): string {
   return new Intl.DateTimeFormat('pt-PT', {
     day: '2-digit',
@@ -96,18 +98,43 @@ function lisbonDateTime(d: Date): string {
 export default async function FaturacaoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mes?: string; clinic?: string; estado?: string }>;
+  searchParams: Promise<{
+    mes?: string;
+    clinic?: string;
+    estado?: string;
+    // Parte 2 do primeiro dia (Victor, 02/12/2026, pontos 01 e 02)
+    medico?: string;
+    emitiu?: string;
+    dia?: string;
+    ano?: string;
+    q?: string;
+  }>;
 }) {
-  const { mes: mesParam, clinic: clinicParam, estado } = await searchParams;
+  const sp = await searchParams;
+  const { mes: mesParam, clinic: clinicParam, estado } = sp;
   const session = await auth();
   if (!session?.user) return null;
 
   const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(mesParam ?? '')
     ? (mesParam as string)
-    : currentMesLisbon();
-  const [start, end] = monthBoundsUtc(mes);
+    : (sp.dia ?? '').slice(0, 7).match(/^\d{4}-\d{2}$/)
+      ? (sp.dia as string).slice(0, 7)
+      : currentMesLisbon();
+  // Parte 2/02: período por dia, mês ou ano
+  const period = parseBillingPeriod({ dia: sp.dia, mes, ano: sp.ano }, mes);
+  const [periodFrom, periodTo] = billingPeriodDays(period);
+  const start = lisbonToUtc(periodFrom, 0);
+  const end = lisbonToUtc(periodTo, 0);
   const [y, m] = mes.split('-').map(Number);
-  const mesLabel = `${MONTH_NAMES[m - 1].charAt(0).toUpperCase()}${MONTH_NAMES[m - 1].slice(1)} de ${y}`;
+  const monthText = `${MONTH_NAMES[m - 1].charAt(0).toUpperCase()}${MONTH_NAMES[m - 1].slice(1)} de ${y}`;
+  const mesLabel =
+    period.kind === 'day'
+      ? `Dia ${period.day.split('-').reverse().join('/')}`
+      : period.kind === 'year'
+        ? `Ano de ${period.year}`
+        : monthText;
+  // Parte 2/02: pesquisa de um documento (n.º ou paciente), em qualquer data
+  const searchTerm = (sp.q ?? '').trim().slice(0, 60);
 
   const statusFilter = (INVOICE_STATUS as readonly string[]).includes(
     estado ?? '',
@@ -143,10 +170,30 @@ export default async function FaturacaoPage({
           createdAt: monthRange,
           ...(statusFilter ? { status: statusFilter } : {}),
         };
-  const [invoices, otherClinicCounts] = await Promise.all([
-    Invoice.find({ clinicId: clinic._id, ...invoiceFilter } as unknown as InvoiceFilter)
+  // Parte 2/02: com pesquisa, procura em qualquer data (n.º do documento ou
+  // paciente), também nos documentos do Dentoral
+  const searchPatientIds = searchTerm
+    ? (
+        await Patient.find({ $or: patientSearchOr(searchTerm) })
+          .select('_id')
+          .limit(200)
+          .lean()
+      ).map(p => p._id)
+    : [];
+  const searchEsc = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const searchFilter: Record<string, unknown> | null = searchTerm
+    ? {
+        $or: [
+          { moloniDocumentNumber: { $regex: searchEsc, $options: 'i' } },
+          ...(searchPatientIds.length ? [{ patientId: { $in: searchPatientIds } }] : []),
+        ],
+        ...(statusFilter ? { status: statusFilter } : {}),
+      }
+    : null;
+  const [invoicesRaw, otherClinicCounts, legacyFound] = await Promise.all([
+    Invoice.find({ clinicId: clinic._id, ...(searchFilter ?? invoiceFilter) } as unknown as InvoiceFilter)
       .sort({ createdAt: -1 })
-      .limit(500)
+      .limit(period.kind === 'year' || searchTerm ? 2000 : 500)
       .lean(),
     Promise.all(
       clinics
@@ -156,14 +203,81 @@ export default async function FaturacaoPage({
           name: c.name,
           count: await Invoice.countDocuments({
             clinicId: c._id,
-            ...invoiceFilter,
+            ...(searchFilter ?? invoiceFilter),
           } as unknown as InvoiceFilter),
         })),
     ),
+    searchTerm
+      ? LegacyInvoice.find({
+          clinicId: clinic._id,
+          $or: [
+            { displayNumber: { $regex: searchEsc, $options: 'i' } },
+            ...(searchPatientIds.length ? [{ patientId: { $in: searchPatientIds } }] : []),
+          ],
+        })
+          .select('patientId displayNumber docTypeName kind issuedAt totalCents paidCents voided')
+          .sort({ issuedAt: -1 })
+          .limit(100)
+          .lean()
+      : Promise.resolve([]),
   ]);
+
+  // Parte 2/01 e 02: médico de cada ato faturado (o que lançou) — a fatura
+  // aparece no filtro de um médico se tiver pelo menos uma linha dele, e o
+  // "valor do médico" é a soma só dessas linhas
+  const procIdsAll = invoicesRaw.flatMap(i => (i.lines ?? []).map(l => l.procedureId));
+  const procDocs = procIdsAll.length
+    ? await Procedure.find({ _id: { $in: procIdsAll } }).select('doctorId').lean()
+    : [];
+  const doctorOfProcedure = new Map(
+    procDocs.map(pr => [String(pr._id), pr.doctorId ? String(pr.doctorId) : null]),
+  );
+  const doctorCentsByInvoice = new Map(
+    invoicesRaw.map(i => [String(i._id), invoiceDoctorCents(i.lines ?? [], doctorOfProcedure)]),
+  );
+  const [allDoctors, staffUsers] = await Promise.all([
+    Doctor.find({ active: true }).select('name').sort({ name: 1 }).lean(),
+    User.find({ role: { $in: ['admin', 'receptionist'] }, status: 'active' })
+      .select('name')
+      .sort({ name: 1 })
+      .lean(),
+  ]);
+  const doctorFilter = allDoctors.some(d => String(d._id) === sp.medico)
+    ? (sp.medico as string)
+    : null;
+  const issuerFilter = /^[0-9a-fA-F]{24}$/.test(sp.emitiu ?? '') ? (sp.emitiu as string) : null;
+  const invoices = invoicesRaw.filter(
+    i =>
+      (!doctorFilter || doctorCentsByInvoice.get(String(i._id))?.has(doctorFilter)) &&
+      (!issuerFilter || String(i.issuedByUserId) === issuerFilter),
+  );
+  const doctorNameById = new Map(allDoctors.map(d => [String(d._id), d.name]));
+  // Médicos fora da lista dos ativos (ex.: inativos) que aparecem nas faturas
+  const missingDoctorIds = [
+    ...new Set(
+      [...doctorOfProcedure.values()].filter(
+        (id): id is string => !!id && !doctorNameById.has(id),
+      ),
+    ),
+  ];
+  if (missingDoctorIds.length) {
+    for (const d of await Doctor.find({ _id: { $in: missingDoctorIds } }).select('name').lean())
+      doctorNameById.set(String(d._id), d.name);
+  }
+  const doctorsOf = (invId: string) =>
+    [...(doctorCentsByInvoice.get(invId)?.keys() ?? [])]
+      .map(id => (id ? (doctorNameById.get(id) ?? '—') : 'Sem médico'))
+      .join(' + ') || '—';
+  const doctorCentsOf = (invId: string) =>
+    doctorFilter ? (doctorCentsByInvoice.get(invId)?.get(doctorFilter) ?? 0) : 0;
   const otherClinicsWithDocs = otherClinicCounts.filter(c => c.count > 0);
 
-  const patientIds = [...new Set(invoices.map(i => String(i.patientId)))];
+  const patientIds = [
+    ...new Set([
+      ...invoices.map(i => String(i.patientId)),
+      ...legacyFound.map(l => String(l.patientId)),
+    ]),
+  ];
   const patients = patientIds.length
     ? await Patient.find({ _id: { $in: patientIds } })
         .select('name processNumber')
@@ -195,7 +309,11 @@ export default async function FaturacaoPage({
       : voidUserByInvoice.get(String(i._id)) || null;
   const userIds = [
     ...new Set(
-      invoices.flatMap(i => [String(i.issuedByUserId), voiderOf(i) ?? '']),
+      invoices.flatMap(i => [
+        String(i.issuedByUserId),
+        voiderOf(i) ?? '',
+        ...(i.payments ?? []).map(pm => String(pm.receivedByUserId ?? '')),
+      ]),
     ),
   ].filter(Boolean);
   const users = userIds.length
@@ -217,6 +335,12 @@ export default async function FaturacaoPage({
   const collectedCents = invoices
     .filter(i => i.status !== 'voided' && i.status !== 'pending')
     .reduce((acc, i) => acc + i.totalCents, 0);
+  // Parte 2/01: só as linhas do médico escolhido
+  const doctorCollectedCents = doctorFilter
+    ? invoices
+        .filter(i => i.status !== 'voided' && i.status !== 'pending')
+        .reduce((acc, i) => acc + doctorCentsOf(String(i._id)), 0)
+    : 0;
 
   const qs = (over: Partial<{ mes: string; estado: string | null }>) => {
     const params = new URLSearchParams();
@@ -224,7 +348,26 @@ export default async function FaturacaoPage({
     params.set('mes', over.mes ?? mes);
     const e = over.estado === undefined ? statusFilter : over.estado;
     if (e) params.set('estado', e);
+    // os filtros de médico e de quem faturou acompanham a navegação; o dia,
+    // o ano e a pesquisa não (mudar de mês volta à vista do mês)
+    if (doctorFilter) params.set('medico', doctorFilter);
+    if (issuerFilter) params.set('emitiu', issuerFilter);
+    if (over.mes === undefined && period.kind === 'day') params.set('dia', period.day);
+    if (over.mes === undefined && period.kind === 'year') params.set('ano', period.year);
+    if (over.mes === undefined && searchTerm) params.set('q', searchTerm);
     return `/admin/faturacao?${params.toString()}`;
+  };
+  const yearOptions = Array.from(
+    { length: Number(currentMesLisbon().slice(0, 4)) - 2025 },
+    (_, i) => String(2026 + i),
+  );
+  const filterField: React.CSSProperties = {
+    border: '1px solid #D8DEEF',
+    borderRadius: 8,
+    padding: '6px 8px',
+    fontSize: '13px',
+    color: '#1B2A6B',
+    backgroundColor: '#FFFFFF',
   };
 
   const pillStyle = (active: boolean) =>
@@ -320,6 +463,101 @@ export default async function FaturacaoPage({
         </div>
       </div>
 
+      {/* Parte 2 (Victor, 02/12/2026, pontos 01 e 02): filtros por médico,
+          dia, ano, quem faturou, e pesquisa de um documento em qualquer data
+          (CDC e Dentoral) para a 2.ª via */}
+      <form
+        method='get'
+        action='/admin/faturacao'
+        style={{
+          backgroundColor: '#FFFFFF',
+          border: '1px solid #EEF1F8',
+          borderRadius: '14px',
+          padding: '12px 16px',
+          display: 'flex',
+          gap: 12,
+          flexWrap: 'wrap',
+          alignItems: 'flex-end',
+        }}
+      >
+        <input type='hidden' name='clinic' value={clinic.slug} />
+        <input type='hidden' name='mes' value={mes} />
+        {statusFilter && <input type='hidden' name='estado' value={statusFilter} />}
+        <label style={{ fontSize: '12px', color: '#6A7186' }}>
+          Médico (quem lançou)
+          <br />
+          <select name='medico' defaultValue={doctorFilter ?? ''} style={{ ...filterField, minWidth: 200 }}>
+            <option value=''>Todos</option>
+            {allDoctors.map(d => (
+              <option key={String(d._id)} value={String(d._id)}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={{ fontSize: '12px', color: '#6A7186' }}>
+          Faturou
+          <br />
+          <select name='emitiu' defaultValue={issuerFilter ?? ''} style={{ ...filterField, minWidth: 160 }}>
+            <option value=''>Todos</option>
+            {staffUsers.map(u => (
+              <option key={String(u._id)} value={String(u._id)}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={{ fontSize: '12px', color: '#6A7186' }}>
+          Dia
+          <br />
+          <input type='date' name='dia' defaultValue={period.kind === 'day' ? period.day : ''} style={filterField} />
+        </label>
+        <label style={{ fontSize: '12px', color: '#6A7186' }}>
+          Ano inteiro
+          <br />
+          <select name='ano' defaultValue={period.kind === 'year' ? period.year : ''} style={filterField}>
+            <option value=''>—</option>
+            {yearOptions.map(yy => (
+              <option key={yy} value={yy}>
+                {yy}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={{ fontSize: '12px', color: '#6A7186' }}>
+          Procurar documento (n.º ou paciente, qualquer data)
+          <br />
+          <input
+            type='search'
+            name='q'
+            defaultValue={searchTerm}
+            placeholder='Ex.: COL2026/15 ou nome / n.º do paciente'
+            style={{ ...filterField, minWidth: 260 }}
+          />
+        </label>
+        <button
+          type='submit'
+          style={{ ...filterField, backgroundColor: '#2743A6', color: '#FFFFFF', fontWeight: 700, border: 'none', cursor: 'pointer' }}
+        >
+          Filtrar
+        </button>
+        {(doctorFilter || issuerFilter || period.kind !== 'month' || searchTerm) && (
+          <Link
+            href={`/admin/faturacao?clinic=${clinic.slug}&mes=${mes}`}
+            style={{ fontSize: '13px', color: '#2743A6', fontWeight: 600, alignSelf: 'center' }}
+          >
+            Limpar
+          </Link>
+        )}
+      </form>
+      {searchTerm && (
+        <p style={{ margin: 0, fontSize: '13px', color: '#6A7186' }}>
+          Pesquisa «{searchTerm}» em todas as datas desta clínica. Para a 2.ª via
+          de um documento do CDC, abra o documento e use «Imprimir» (é o mesmo PDF
+          certificado do Moloni, não se emite nada de novo).
+        </p>
+      )}
+
       {otherClinicsWithDocs.length > 0 && (
         <p
           style={{
@@ -372,6 +610,27 @@ export default async function FaturacaoPage({
             {formatCents(collectedCents)}
           </p>
         </div>
+        {doctorFilter && (
+          <div
+            style={{
+              backgroundColor: '#F5F8FF',
+              border: '1px solid #C9D4FF',
+              borderRadius: '14px',
+              padding: '14px 18px',
+              minWidth: 200,
+            }}
+          >
+            <p style={{ margin: 0, fontSize: '12px', color: '#2743A6' }}>
+              Do médico ({doctorNameById.get(doctorFilter)})
+            </p>
+            <p style={{ margin: '2px 0 0', fontSize: '20px', fontWeight: 700, color: '#1B2A6B' }}>
+              {formatCents(doctorCollectedCents)}
+            </p>
+            <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#6A7186' }}>
+              Só as linhas dos atos dele, tal como foram faturadas
+            </p>
+          </div>
+        )}
         {[...byStatus.entries()].map(([s, v]) => (
           <div
             key={s}
@@ -417,7 +676,8 @@ export default async function FaturacaoPage({
                   'Data',
                   'Documento',
                   'Paciente',
-                  'Utilizador',
+                  'Médico (lançou)',
+                  'Faturou',
                   'Meio',
                   'Total',
                   'Estado',
@@ -425,7 +685,7 @@ export default async function FaturacaoPage({
                   <th
                     key={i}
                     style={{
-                      textAlign: i >= 5 ? 'right' : 'left',
+                      textAlign: i >= 6 ? 'right' : 'left',
                       padding: '10px 14px',
                       fontSize: '12px',
                       fontWeight: 700,
@@ -444,7 +704,7 @@ export default async function FaturacaoPage({
               {invoices.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     style={{
                       padding: '28px 14px',
                       textAlign: 'center',
@@ -504,7 +764,32 @@ export default async function FaturacaoPage({
                         color: '#454C63',
                       }}
                     >
+                      {doctorsOf(String(inv._id))}
+                    </td>
+                    <td
+                      style={{
+                        padding: '10px 14px',
+                        fontSize: '13px',
+                        color: '#454C63',
+                      }}
+                    >
                       {userName.get(String(inv.issuedByUserId)) ?? '—'}
+                      {(() => {
+                        // Quem recebeu cada pagamento, quando não foi quem faturou
+                        const issuer = String(inv.issuedByUserId);
+                        const others = [
+                          ...new Set(
+                            (inv.payments ?? [])
+                              .map(pm => String(pm.receivedByUserId ?? ''))
+                              .filter(id => id && id !== issuer),
+                          ),
+                        ];
+                        return others.length ? (
+                          <span style={{ display: 'block', fontSize: '11px', color: '#6A7186' }}>
+                            Recebeu: {others.map(id => userName.get(id) ?? '—').join(', ')}
+                          </span>
+                        ) : null;
+                      })()}
                       {inv.status === 'voided' && (
                         <span
                           style={{
@@ -555,6 +840,19 @@ export default async function FaturacaoPage({
                       }}
                     >
                       {formatCents(inv.totalCents)}
+                      {doctorFilter &&
+                        doctorCentsOf(String(inv._id)) !== inv.totalCents && (
+                          <span
+                            style={{
+                              display: 'block',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              color: '#2743A6',
+                            }}
+                          >
+                            do médico {formatCents(doctorCentsOf(String(inv._id)))}
+                          </span>
+                        )}
                       {/* Fase 5C: saldo em dívida (pagamento parcial) */}
                       {invoiceDueCents(inv) > 0 &&
                         inv.paidCents != null && (
@@ -583,6 +881,78 @@ export default async function FaturacaoPage({
           </table>
         </div>
       </div>
+
+      {/* Parte 2/02: documentos do Dentoral encontrados pela pesquisa */}
+      {searchTerm && (
+        <div
+          style={{
+            backgroundColor: '#FFFFFF',
+            border: '1px solid #EEF1F8',
+            borderRadius: '14px',
+            padding: '14px 18px',
+          }}
+        >
+          <p style={{ margin: '0 0 6px', fontSize: '14px', fontWeight: 700, color: '#1B2A6B' }}>
+            Documentos do Dentoral (até 01/12/2026)
+          </p>
+          <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#6A7186' }}>
+            Foram emitidos pelo Dentoral, por isso a 2.ª via certificada imprime-se no
+            Dentoral. Aqui fica o número, a data e o valor para o encontrar lá; o
+            detalhe está na ficha do paciente → Conta-corrente → Histórico Dentoral.
+          </p>
+          {legacyFound.length === 0 ? (
+            <p style={{ margin: 0, fontSize: '13px', color: '#6A7186' }}>Nenhum documento do Dentoral encontrado.</p>
+          ) : (
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr>
+                  {['Data', 'Documento', 'Paciente', 'Total'].map((h, i) => (
+                    <th
+                      key={h}
+                      style={{
+                        textAlign: i === 3 ? 'right' : 'left',
+                        padding: '6px 10px',
+                        fontSize: '12px',
+                        color: '#6A7186',
+                        borderBottom: '1px solid #EEF1F8',
+                      }}
+                    >
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {legacyFound.map(l => {
+                  const lp = patientById.get(String(l.patientId));
+                  return (
+                    <tr key={String(l._id)} style={{ borderBottom: '1px solid #F4F6FB' }}>
+                      <td style={{ padding: '6px 10px', fontSize: '13px', whiteSpace: 'nowrap' }}>
+                        {lisbonDateTime(l.issuedAt as Date)}
+                      </td>
+                      <td style={{ padding: '6px 10px', fontSize: '13px' }}>
+                        {l.docTypeName} {l.displayNumber}
+                        {l.voided ? ' · anulado' : ''}
+                      </td>
+                      <td style={{ padding: '6px 10px', fontSize: '13px' }}>
+                        <Link
+                          href={`/admin/pacientes/${String(l.patientId)}?tab=conta`}
+                          style={{ color: '#2743A6', textDecoration: 'none' }}
+                        >
+                          {lp?.name ?? '—'}
+                        </Link>
+                      </td>
+                      <td style={{ padding: '6px 10px', fontSize: '13px', textAlign: 'right' }}>
+                        {formatCents(l.totalCents)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
     </div>
   );
 }

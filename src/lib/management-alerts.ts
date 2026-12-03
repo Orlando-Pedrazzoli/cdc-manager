@@ -39,7 +39,8 @@ export interface ManagementAlert {
   days: number;
   /** Para onde levar quem clica */
   href: string | null;
-  /** Só nos documentos dos médicos: para o médico ver os seus */
+  /** Médico a que o aviso diz respeito (documentos, aniversário, acessos e
+   *  renovações ligadas a um médico) — filtro por médico dos Prazos */
   doctorId?: string | null;
 }
 
@@ -134,6 +135,9 @@ export function birthdayAlerts(
         p.type === 'doctor'
           ? `/admin/medicos/${p.id}`
           : `/admin/colaboradores/${p.id}`,
+      // Parte 2/03 (03/12/2026): o filtro por médico dos Prazos também
+      // apanha o aniversário do médico
+      ...(p.type === 'doctor' ? { doctorId: p.id } : {}),
     });
   }
   return out;
@@ -143,7 +147,8 @@ export interface AlertExpiry {
   id: string;
   scope: 'doctor' | 'partner';
   name: string;
-  /** Médico (scope doctor) ou empresa (scope partner) */
+  /** Médico (scope doctor) ou empresa (scope partner; com o médico, se
+   *  a renovação estiver ligada a um) */
   owner: string | null;
   doctorId: string | null;
   expiresIso: string;
@@ -223,4 +228,19 @@ export function sortAlerts(alerts: ManagementAlert[]): ManagementAlert[] {
       a.days - b.days ||
       a.subject.localeCompare(b.subject, 'pt'),
   );
+}
+
+/**
+ * Parte 2 do primeiro dia (Victor, 02/12/2026, ponto 03): filtro por médico
+ * em "Prazos e avisos". Com um médico escolhido ficam só os avisos desse
+ * médico (documentos, aniversário, acessos a fichas e renovações ligadas a
+ * ele); sem médico ("Todos"), fica tudo, incluindo as renovações gerais da
+ * clínica e os avisos dos colaboradores.
+ */
+export function filterAlertsByDoctor(
+  alerts: ManagementAlert[],
+  doctorId: string | null,
+): ManagementAlert[] {
+  if (!doctorId) return alerts;
+  return alerts.filter(a => a.doctorId === doctorId);
 }

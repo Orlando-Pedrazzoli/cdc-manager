@@ -135,6 +135,11 @@ export function ExpiryManager({
                       ) : (
                         <>
                           {r.company ?? '—'}
+                          {r.doctorName && (
+                            <div style={{ fontSize: '12px', color: '#2743A6', fontWeight: 600 }}>
+                              {r.doctorName}
+                            </div>
+                          )}
                           {(r.contact || r.phone || r.email) && (
                             <div style={{ fontSize: '12px', color: '#6A7186' }}>
                               {[r.contact, r.phone, r.email].filter(Boolean).join(' · ')}
@@ -211,9 +216,23 @@ export function ExpiryManager({
               gap: 12,
             }}
           >
-            {isDoctor && (
+            {isDoctor ? (
               <Select name='doctorId' label='Médico *' defaultValue={current?.doctorId ?? ''} required>
                 <option value=''>— Escolher —</option>
+                {doctors.map(d => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <Select
+                name='doctorId'
+                label='Médico (opcional)'
+                defaultValue={current?.doctorId ?? ''}
+                help='Só se a renovação for de um médico. Sem médico é da clínica toda.'
+              >
+                <option value=''>— Da clínica (sem médico) —</option>
                 {doctors.map(d => (
                   <option key={d.id} value={d.id}>
                     {d.name}

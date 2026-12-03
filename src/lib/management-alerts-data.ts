@@ -67,7 +67,10 @@ const toAlertExpiry = (
     id: r.id,
     scope: r.scope,
     name: r.name,
-    owner: r.scope === 'doctor' ? r.doctorName : r.company,
+    owner:
+      r.scope === 'doctor'
+        ? r.doctorName
+        : [r.company, r.doctorName].filter(Boolean).join(' · ') || null,
     doctorId: r.doctorId,
     expiresIso: r.expiresIso,
   }));
