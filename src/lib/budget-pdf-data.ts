@@ -3,21 +3,24 @@
 // CDC Clínicas — Carrega um orçamento e devolve o PDF A4 (27/11/2026)
 // Usado pelas duas rotas de impressão:
 //   /admin/orcamentos/[id]/pdf   — gestão e receção
-//   /doutor/orcamentos/[id]/pdf  — médico com consultas com esse paciente
-//                                  (a mesma regra da página de planos)
+//   /doutor/orcamentos/[id]/pdf  — médico com relação com esse paciente
+//                                  (marcação, ato ou orçamento — doctorHasRelation)
+//   /conta/orcamentos/[id]/pdf   — o próprio paciente, no portal (auditoria
+//                                  3, 03/12/2026): só os SEUS orçamentos já
+//                                  apresentados (nem rascunhos nem inativos)
 // A sessão é validada por quem chama; aqui confirma-se só o acesso do médico
 // ao paciente do orçamento.
 // =============================================================================
 
 import mongoose from 'mongoose';
 import { dbConnect } from '@/lib/mongodb';
-import Appointment from '@/models/Appointment';
 import Clinic from '@/models/Clinic';
 import Doctor from '@/models/Doctor';
 import Patient from '@/models/Patient';
 import TreatmentPlan from '@/models/TreatmentPlan';
 import { logAudit } from '@/lib/audit';
-import { budgetNumberLabel } from '@/lib/budgets';
+import { doctorHasRelation } from '@/lib/patient-access-data';
+import { budgetNumberLabel, isPlanVisibleToPatient } from '@/lib/budgets';
 import { documentLogoDataUrl } from '@/lib/document-logo';
 import {
   longDatePt,
@@ -34,8 +37,10 @@ import { renderBudgetPdf } from '@/lib/budget-pdf';
 export async function budgetPdfResponse(params: {
   planId: string;
   userId: string;
-  /** Só para o médico: o seu perfil (tem de ter consultas com o paciente) */
+  /** Só para o médico: o seu perfil (tem de ter relação com o paciente) */
   doctorId?: string | null;
+  /** Só para o portal: o paciente da sessão (tem de ser o do orçamento) */
+  patientId?: string | null;
 }): Promise<Response> {
   if (!mongoose.isValidObjectId(params.planId))
     return new Response('Orçamento inválido.', { status: 400 });
@@ -44,14 +49,22 @@ export async function budgetPdfResponse(params: {
   if (!plan) return new Response('Orçamento não encontrado.', { status: 404 });
 
   if (params.doctorId !== undefined) {
+    // Auditoria 3 (03/12/2026): a mesma regra da ficha (ponto 12) —
+    // marcação, ato OU orçamento do médico com o paciente. Antes só contava
+    // a marcação, e o médico que fez o orçamento sem marcação não o via.
     const related =
-      params.doctorId &&
-      (await Appointment.exists({
-        doctorId: params.doctorId,
-        patientId: plan.patientId,
-      }));
+      !!params.doctorId &&
+      (await doctorHasRelation(params.doctorId, String(plan.patientId)));
     // sem relação com o paciente: responde como se não existisse
     if (!related)
+      return new Response('Orçamento não encontrado.', { status: 404 });
+  }
+  if (params.patientId !== undefined) {
+    if (
+      !params.patientId ||
+      String(plan.patientId) !== params.patientId ||
+      !isPlanVisibleToPatient(plan)
+    )
       return new Response('Orçamento não encontrado.', { status: 404 });
   }
 
@@ -101,7 +114,10 @@ export async function budgetPdfResponse(params: {
     entityType: 'TreatmentPlan',
     entityId: String(plan._id),
     patientId: String(plan.patientId),
-    summary: `Orçamento impresso (PDF): ${budgetNumberLabel(plan.number)} — ${plan.title}`,
+    summary:
+      params.patientId !== undefined
+        ? `Orçamento visto pelo próprio paciente no portal (PDF): ${budgetNumberLabel(plan.number)} — ${plan.title}`
+        : `Orçamento impresso (PDF): ${budgetNumberLabel(plan.number)} — ${plan.title}`,
   });
 
   return new Response(new Uint8Array(pdf), {
@@ -113,3 +129,4 @@ export async function budgetPdfResponse(params: {
     },
   });
 }
+

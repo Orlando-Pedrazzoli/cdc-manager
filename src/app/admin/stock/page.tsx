@@ -8,7 +8,7 @@
 // clínica (central + gabinetes…). O detalhe por local vive em /locais.
 // =============================================================================
 
-import { postClinicSlug } from '@/lib/post-clinic';
+import { clinicsPostFirst, postClinicSlug } from '@/lib/post-clinic';
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import Product from '@/models/Product';
@@ -37,7 +37,9 @@ export default async function StockPage() {
     Product.find({}).sort({ family: 1, name: 1 }).lean(),
   ]);
 
-  const clinics: StockClinic[] = clinicsRaw.map(c => ({
+  // Auditoria 3 (03/12/2026, ponto 11): a clínica do posto (ou o Colombo)
+  // vem primeiro — tudo o que abre na primeira opção fica na clínica certa
+  const clinics: StockClinic[] = (await clinicsPostFirst(clinicsRaw)).map(c => ({
     id: String(c._id),
     slug: c.slug,
     name: c.name,
@@ -115,7 +117,7 @@ export default async function StockPage() {
         products={rows}
         clinics={clinics}
         families={families}
-        defaultClinicId={clinics.find(c => c.slug === postSlug)?.id}
+        defaultClinicId={(clinics.find(c => c.slug === postSlug) ?? clinics[0])?.id}
       />
     </div>
   );

@@ -52,6 +52,11 @@ import {
   type DoctorDaySlots,
 } from '@/actions/agenda';
 import { nextFreeFrom, slotStatus } from '@/lib/slot-status';
+import {
+  durationLabel,
+  stepBookingDuration,
+  validBookingDuration,
+} from '@/lib/booking-duration';
 import { clearDraft, readDraft, writeDraft } from '@/lib/appointment-draft';
 import {
   getPatientApprovedBudgetsAction,
@@ -90,6 +95,7 @@ export function NewAppointmentModal({
   initialDate,
   initialDoctorId = '',
   preferredStart = '',
+  preferredDurationMin = null,
   doctors,
   treatments,
   rooms = [],
@@ -109,6 +115,8 @@ export function NewAppointmentModal({
   initialDoctorId?: string;
   /** 4.ª ronda/03: hora clicada na grelha ('HH:mm') */
   preferredStart?: string;
+  /** Auditoria 3 (ponto 09): duração arrastada na grelha (min) */
+  preferredDurationMin?: number | null;
   doctors: { id: string; name: string }[];
   /** Gabinetes ativos da clínica (Warehouse kind 'operatory') */
   rooms?: { id: string; name: string }[];
@@ -181,11 +189,18 @@ export function NewAppointmentModal({
   // perdiam-se) e rascunho recuperado ao reabrir
   const [note, setNote] = useState('');
   const [restoredAt, setRestoredAt] = useState<number | null>(null);
+  // Auditoria 3 (03/12/2026, pontos 07 e 09): duração escolhida nesta
+  // marcação — arrastada na grelha, vinda da linha do orçamento ou acertada
+  // de 5 em 5. null = a do catálogo do ato.
+  const [durationOverride, setDurationOverride] = useState<number | null>(
+    validBookingDuration(preferredDurationMin),
+  );
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
       setDate(initialDate);
       setDoctorId(initialDoctorId);
+      setDurationOverride(validBookingDuration(preferredDurationMin));
       if (initialPatient) setPatient(initialPatient);
       const draft =
         restoreDraft && !initialPatient && typeof window !== 'undefined'
@@ -289,7 +304,9 @@ export function NewAppointmentModal({
   // chave — mudar de médico/ato/dia invalida-os de imediato sem setState em
   // effect. O effect só dispara o pedido ao servidor.
   const slotsKey =
-    doctorId && treatmentId && date ? `${doctorId}|${treatmentId}|${date}` : '';
+    doctorId && treatmentId && date
+      ? `${doctorId}|${treatmentId}|${date}|${durationOverride ?? ''}`
+      : '';
   const [slotsResult, setSlotsResult] = useState<{
     key: string;
     day: DoctorDaySlots | null;
@@ -303,6 +320,7 @@ export function NewAppointmentModal({
       doctorId,
       treatmentTypeId: treatmentId,
       date,
+      durationMin: durationOverride,
     })
       .then(day => {
         if (!cancelled) setSlotsResult({ key: slotsKey, day });
@@ -313,7 +331,7 @@ export function NewAppointmentModal({
     return () => {
       cancelled = true;
     };
-  }, [slotsKey, clinicId, doctorId, treatmentId, date]);
+  }, [slotsKey, clinicId, doctorId, treatmentId, date, durationOverride]);
 
   const daySlots = slotsResult?.key === slotsKey ? slotsResult.day : null;
   const slotsLoading = !!slotsKey && slotsResult?.key !== slotsKey;
@@ -412,6 +430,7 @@ export function NewAppointmentModal({
     setTreatmentId('');
     setDoctorId('');
     setStartSel({ key: '', start: '' });
+    setDurationOverride(null);
     setChannel('front-desk');
     setNewMode(false);
     setNewFirst('');
@@ -776,6 +795,9 @@ export function NewAppointmentModal({
                           <span style={{ flex: 1, minWidth: 160 }}>
                             Fase {i.phase} · {i.name}
                             {i.teeth ? ` · dente(s) ${i.teeth}` : ''}
+                            {i.durationMin
+                              ? ` · ${durationLabel(i.durationMin)}`
+                              : ''}
                           </span>
                           {inCatalog && (
                             <button
@@ -783,6 +805,10 @@ export function NewAppointmentModal({
                               onClick={() => {
                                 setTreatmentId(i.treatmentTypeId);
                                 setDoctorId(b.doctorId);
+                                // Auditoria 3 (ponto 07): o tempo da linha
+                                setDurationOverride(
+                                  validBookingDuration(i.durationMin),
+                                );
                               }}
                               style={{
                                 border: '1px solid #1F7A4C',
@@ -975,6 +1001,63 @@ export function NewAppointmentModal({
               help='Escolha primeiro o médico — toda a marcação fica num médico.'
             />
           )}
+          {/* Auditoria 3 (pontos 07 e 09): duração desta marcação */}
+          <input
+            type='hidden'
+            name='durationMin'
+            value={durationOverride ?? ''}
+          />
+          {treatmentId && (daySlots?.durationMin || durationOverride) ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: '13px', color: '#3D4257' }}>
+              <span style={{ fontWeight: 600 }}>
+                Duração:{' '}
+                {durationLabel(durationOverride ?? daySlots?.durationMin ?? 0)}
+              </span>
+              {[-15, -5, 5, 15].map(d => (
+                <button
+                  key={d}
+                  type='button'
+                  onClick={() =>
+                    setDurationOverride(
+                      stepBookingDuration(
+                        durationOverride ?? daySlots?.durationMin ?? 30,
+                        d,
+                      ),
+                    )
+                  }
+                  style={{
+                    border: '1px solid #D8DEEF',
+                    borderRadius: 8,
+                    padding: '2px 8px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: '#1B2A6B',
+                    backgroundColor: '#FFFFFF',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {d > 0 ? `+${d}` : `−${-d}`}
+                </button>
+              ))}
+              {durationOverride != null && (
+                <button
+                  type='button'
+                  onClick={() => setDurationOverride(null)}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#2743A6',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  Usar a duração do ato
+                </button>
+              )}
+            </div>
+          ) : null}
         </div>
 
         </div>

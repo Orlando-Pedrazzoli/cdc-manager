@@ -167,7 +167,7 @@ export default async function ConsultationPage({
     lastCompleted,
   ] = await Promise.all([
     Patient.findById(appt.patientId)
-      .select('name processNumber birthDate kodakFolder')
+      .select('name processNumber birthDate kodakFolder photoPublicId')
       .lean(),
     getClinicById(String(appt.clinicId)),
     TreatmentType.find({ active: true })
@@ -194,7 +194,14 @@ export default async function ConsultationPage({
       .sort({ startAt: -1 })
       .select('startAt')
       .lean(),
-  ]);
+  ]);  // Primeiro dia/19 (auditoria 3, 03/12/2026): foto do paciente também na
+  // consulta do médico (já estava na ficha e no painel da marcação)
+  const photoUrl = patient?.photoPublicId
+    ? await previewUrl(patient.photoPublicId as string, { width: 192 }).catch(
+        () => null,
+      )
+    : null;
+
 
   const nowMs = new Date().getTime();
   // Fichas de 1.ª vez: pasta Kodak nova (lib/rx-folder)
@@ -386,6 +393,43 @@ export default async function ConsultationPage({
           flexWrap: 'wrap',
         }}
       >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        {photoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={photoUrl}
+            alt=''
+            width={64}
+            height={64}
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: '50%',
+              objectFit: 'cover',
+              border: '2px solid #EEF1F8',
+              flexShrink: 0,
+            }}
+          />
+        ) : (
+          <div
+            aria-hidden
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: '50%',
+              backgroundColor: '#EEF1F8',
+              color: '#6A7186',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '22px',
+              fontWeight: 700,
+              flexShrink: 0,
+            }}
+          >
+            {(patient?.name ?? '?').trim().charAt(0).toUpperCase()}
+          </div>
+        )}
         <div>
           <h1
             style={{
@@ -521,6 +565,7 @@ export default async function ConsultationPage({
               </Link>
             ))}
           </p>
+        </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <span

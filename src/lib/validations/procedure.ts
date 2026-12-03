@@ -278,6 +278,21 @@ const planItemSchema = z
     note: optionalText(300),
     toothNumbers: toothNumbersField,
     phase: z.coerce.number().int().min(1).max(20).default(1),
+    // Auditoria 3 (ponto 07): duração da linha em minutos, de 5 em 5
+    durationMin: z.preprocess(
+      v =>
+        v == null || (typeof v === 'string' && v.trim() === '')
+          ? null
+          : Number(v),
+      z
+        .number()
+        .int('Duração inválida')
+        .min(5, 'Duração mínima: 5 min')
+        .max(480, 'Duração máxima: 8 h')
+        .multipleOf(5, 'A duração vai de 5 em 5 minutos')
+        .nullable()
+        .default(null),
+    ),
   })
   .superRefine((d, ctx) => {
     if (d.discountMode === 'percent' && d.discountPct == null) {

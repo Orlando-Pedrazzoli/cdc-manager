@@ -34,6 +34,7 @@ import {
   adjustmentsMatch,
 } from '@/lib/commission-accounting';
 import { getActiveClinics } from '@/models/Clinic';
+import { clinicsPostFirst } from '@/lib/post-clinic';
 import { clinicLabel } from '@/lib/branding';
 import { formatCents } from '@/lib/commissions';
 import { ExportCsvButton } from '@/components/relatorios/ExportCsvButton';
@@ -102,7 +103,8 @@ export default async function RelatoriosPage({
     activityByClinic,
     doctors,
   ] = await Promise.all([
-    getActiveClinics(),
+    // Auditoria 3 (03/12, ponto 11): clínica do posto (ou Colombo) primeiro
+    getActiveClinics().then(clinicsPostFirst),
     // 1. Produção + comissões por profissional (snapshots, regra de fecho)
     Procedure.aggregate<{
       _id: mongoose.Types.ObjectId;

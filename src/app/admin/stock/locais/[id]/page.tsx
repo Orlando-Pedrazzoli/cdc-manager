@@ -13,6 +13,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { getActiveClinics } from '@/models/Clinic';
+import { clinicsPostFirst } from '@/lib/post-clinic';
 import User from '@/models/User';
 import {
   getLocationDetail,
@@ -70,7 +71,7 @@ export default async function StockLocationPage({
     detail;
 
   const [clinicsRaw, staff, cards] = await Promise.all([
-    getActiveClinics(),
+    getActiveClinics().then(clinicsPostFirst), // auditoria 3: posto/Colombo primeiro
     User.find({ role: { $in: ['admin', 'receptionist'] }, status: 'active' })
       .select('name')
       .sort({ name: 1 })

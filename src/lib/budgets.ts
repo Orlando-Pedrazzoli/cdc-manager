@@ -266,3 +266,43 @@ export function planStatusLabel(
   if (canReactivatePlan(plan)) return 'Inativo';
   return labels[plan.status ?? ''] ?? plan.status ?? '—';
 }
+
+// -----------------------------------------------------------------------------
+// Auditoria 3 (03/12/2026, primeiro dia/20): "corrigir o orçamento no próprio
+// dia". O médico (ou a gestão) altera ou apaga:
+//   · um rascunho, a qualquer altura;
+//   · um orçamento APRESENTADO no próprio dia (data de Lisboa), enquanto o
+//     paciente ainda não respondeu — sem aprovação, sem atos gerados.
+// Depois desse dia, ou depois de aprovado/recusado, fica como está (o que o
+// paciente levou para casa não muda); para tirar, a gestão inativa-o.
+// -----------------------------------------------------------------------------
+export function canEditPlanSameDay(
+  plan: {
+    status?: string | null;
+    proposedAt?: Date | null;
+    approvedAt?: Date | null;
+    items?: { procedureId?: unknown }[] | null;
+  },
+  todayLisbonStr: string,
+): boolean {
+  if ((plan.items ?? []).some(i => i.procedureId != null)) return false;
+  if (plan.status === 'draft') return true;
+  if (plan.status !== 'proposed' || plan.approvedAt) return false;
+  if (!plan.proposedAt) return false;
+  const proposedDay = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Lisbon',
+  }).format(plan.proposedAt);
+  return proposedDay === todayLisbonStr;
+}
+
+/**
+ * Portal do paciente (auditoria 3, 03/12/2026): orçamentos que o paciente
+ * pode ver — já apresentados (não rascunho) e não postos inativos pela gestão
+ * ("orçamento inativo só para a gestão", 30/11/2026).
+ */
+export function isPlanVisibleToPatient(plan: {
+  status?: string | null;
+  inactivatedAt?: Date | null;
+}): boolean {
+  return plan.status !== 'draft' && plan.inactivatedAt == null;
+}

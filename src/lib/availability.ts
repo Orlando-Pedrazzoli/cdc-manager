@@ -523,6 +523,44 @@ export function bookingLockKeys(params: {
   ];
 }
 
+// Auditoria 3 (03/12/2026): a PRIMEIRA reserva de um médico/clínica. Se o
+// documento de fecho ainda não existe, duas transações em simultâneo podem
+// tentar criá-lo ao mesmo tempo. Conforme o momento, o MongoDB responde com
+// WriteConflict (repetido pelo withTransaction) ou com chave duplicada E11000
+// — e este NÃO é repetido sozinho: a receção veria um erro inesperado.
+// Duas defesas:
+//   1. o documento é criado FORA da transação, antes do fecho, de forma
+//      idempotente ($setOnInsert; uma E11000 aqui só quer dizer que outra
+//      receção o criou primeiro). Assim o fecho dentro da transação é quase
+//      sempre uma atualização simples a um documento que já existe;
+//   2. se mesmo assim aparecer uma E11000 dentro da transação (snapshot
+//      anterior à criação), é marcada como TransientTransactionError para o
+//      withTransaction repetir — na repetição o documento já existe.
+const createdLockKeys = new Set<string>();
+
+export function isDuplicateKeyError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 11000
+  );
+}
+
+/** Marca o erro como transitório para o withTransaction repetir a transação */
+export function markTransient(err: unknown): unknown {
+  const e = err as {
+    addErrorLabel?: (label: string) => void;
+    errorLabels?: string[];
+  };
+  if (typeof e.addErrorLabel === 'function') {
+    e.addErrorLabel('TransientTransactionError');
+  } else if (typeof err === 'object' && err !== null) {
+    e.errorLabels = [...(e.errorLabels ?? []), 'TransientTransactionError'];
+  }
+  return err;
+}
+
 export async function lockBookingResources(params: {
   doctorId: string | null;
   clinicId: string;
@@ -534,12 +572,33 @@ export async function lockBookingResources(params: {
   const col = db.collection<{ _id: string; seq: number; at: Date }>(
     LOCK_COLLECTION,
   );
-  for (const key of bookingLockKeys(params)) {
-    await col.updateOne(
-      { _id: key },
-      { $inc: { seq: 1 }, $set: { at: new Date() } },
-      { upsert: true, session: params.session },
-    );
+  const keys = bookingLockKeys(params);
+  // 1. Garantir que os documentos existem (fora da transação, sem sessão)
+  for (const key of keys) {
+    if (createdLockKeys.has(key)) continue;
+    try {
+      await col.updateOne(
+        { _id: key },
+        { $setOnInsert: { seq: 0, at: new Date() } },
+        { upsert: true },
+      );
+    } catch (err) {
+      if (!isDuplicateKeyError(err)) throw err; // outra receção criou-o
+    }
+    createdLockKeys.add(key);
+  }
+  // 2. O fecho propriamente dito, dentro da transação
+  for (const key of keys) {
+    try {
+      await col.updateOne(
+        { _id: key },
+        { $inc: { seq: 1 }, $set: { at: new Date() } },
+        { upsert: true, session: params.session },
+      );
+    } catch (err) {
+      if (isDuplicateKeyError(err)) throw markTransient(err);
+      throw err;
+    }
   }
 }
 
