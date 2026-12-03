@@ -50,7 +50,9 @@ pertencer a outra pessoa na Buraca. Por isso:
   `$env:CDC_RX_CLINICA = 'buraca'`. Na Buraca a raiz do Kodak é `C:\Users\Public\Documents\Carestream\DB`
   (o `Z:` da Buraca é um arquivo antigo parado e nunca é usado).
 - Num posto da Buraca o lançador usa **só** `bpatid` / `bdir` (recusa se faltarem) e chama o Kodak como o
-  Dentoral da Buraca: `-P<pasta> -N<nome próprio> -F<apelido>`. No Colombo nada muda (`clinica` em falta = Colombo).
+  Dentoral da Buraca: `-P<pasta> -N<nome próprio> -F<apelido> -B01011900`. Para um paciente novo o Kodak
+  6.14.7 só cria a pasta com `-B` e com a pasta da inicial (`<raiz>\O.RVG`) já existente; o lançador v4 cria-a
+  quando falta (ensaio de 03/12/2026). Se o Kodak já estiver aberto noutro paciente, ignora o pedido: fechar primeiro. No Colombo nada muda (`clinica` em falta = Colombo).
 
 ## Configuração do posto (`cdc-rx.config.json`, gerada pelo instalador)
 
