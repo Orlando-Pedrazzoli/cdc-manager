@@ -336,6 +336,38 @@ export default async function AgendaPage({
   };
 
   // ---------------------------------------------------------------------------
+  // Auditoria 3 (03/12/2026, ponto 21): marcações a partir de hoje ainda sem
+  // médico (vindas do Dentoral/antes de o médico ser obrigatório). A coluna
+  // "Sem médico" só desaparece quando todas tiverem médico — este aviso diz
+  // em que dias estão, para a receção as atribuir de uma vez.
+  // ---------------------------------------------------------------------------
+  const unassignedByDay = await Appointment.aggregate<{ _id: string; n: number }>([
+    {
+      $match: {
+        clinicId: clinic._id,
+        doctorId: null,
+        status: { $in: BLOCKING_STATUS },
+        startAt: { $gte: lisbonToUtc(todayLisbon(), 0) },
+      },
+    },
+    {
+      $group: {
+        _id: {
+          $dateToString: {
+            format: '%Y-%m-%d',
+            date: '$startAt',
+            timezone: 'Europe/Lisbon',
+          },
+        },
+        n: { $sum: 1 },
+      },
+    },
+    { $sort: { _id: 1 } },
+    { $limit: 60 },
+  ]).catch(() => [] as { _id: string; n: number }[]);
+  const unassignedTotal = unassignedByDay.reduce((s, r) => s + r.n, 0);
+
+  // ---------------------------------------------------------------------------
   // CALENDÁRIO DE OCUPAÇÃO (P4) — mês visível: minutos marcados / minutos de
   // horário (médicos da clínica, ou só o escolhido no seletor do calendário).
   // Marcações que bloqueiam slot (BLOCKING_STATUS) contam; canceladas/faltas
@@ -869,6 +901,38 @@ export default async function AgendaPage({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {unassignedTotal > 0 && (
+        <div
+          style={{
+            padding: '8px 12px',
+            borderRadius: 10,
+            backgroundColor: '#FFF8E6',
+            border: '1px solid #F2D48A',
+            fontSize: '13px',
+            color: '#7A5A00',
+            lineHeight: 1.6,
+          }}
+        >
+          <strong>
+            {unassignedTotal}{' '}
+            {unassignedTotal === 1 ? 'marcação' : 'marcações'} sem médico
+          </strong>{' '}
+          a partir de hoje nesta clínica. Abra o dia, carregue na marcação e use
+          «Atribuir médico»; a coluna «Sem médico» desaparece quando não houver
+          nenhuma:{' '}
+          {unassignedByDay.map((r, i) => (
+            <span key={r._id}>
+              {i > 0 ? ' · ' : ''}
+              <Link
+                href={buildHref({ date: r._id, view: 'dia', medico: null })}
+                style={{ color: '#2743A6', fontWeight: 700 }}
+              >
+                {r._id.split('-').reverse().slice(0, 2).join('/')} ({r.n})
+              </Link>
+            </span>
+          ))}
+        </div>
+      )}
       {/* Cabeçalho + navegação — 2 linhas:
           1) título · clínica · vista        2) data · histórico · ações
           Cada grupo faz wrap sozinho (mobile) sem cortar botões. */}

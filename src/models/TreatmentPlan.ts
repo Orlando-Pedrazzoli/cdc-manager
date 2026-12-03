@@ -61,6 +61,11 @@ const PlanItemSchema = new Schema(
     },
     // Ordem clínica de execução (fase 1, fase 2...)
     phase: { type: Number, min: 1, default: 1 },
+    // Auditoria 3 (03/12/2026, primeiro dia/07): "tempo em cada linha do
+    // orçamento". Minutos de cadeira desta linha (de 5 em 5); nasce com a
+    // duração do catálogo e o médico acerta-a. A nova marcação usa-a no
+    // "Marcar este". null = linhas antigas (vale o catálogo).
+    durationMin: { type: Number, min: 5, max: 480, default: null },
     // Procedure gerado quando o plano é aprovado (null até lá)
     procedureId: {
       type: Schema.Types.ObjectId,

@@ -9,6 +9,7 @@ import { notFound } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import { getActiveClinics } from '@/models/Clinic';
+import { defaultClinicForPost } from '@/lib/post-clinic';
 import {
   LISTINGS,
   runListing,
@@ -58,6 +59,7 @@ export default async function ListagemPage({
 
   await dbConnect();
   const clinics = await getActiveClinics();
+  const postClinic = await defaultClinicForPost(clinics);
   const today = todayLisbon();
   const p: ListingParams = {
     mes: /^\d{4}-\d{2}$/.test(sp.mes ?? '')
@@ -67,9 +69,15 @@ export default async function ListagemPage({
       ? (sp.from as string)
       : `${today.slice(0, 7)}-01`,
     to: /^\d{4}-\d{2}-\d{2}$/.test(sp.to ?? '') ? (sp.to as string) : today,
+    // Auditoria 3 (03/12/2026, ponto 11): sem escolha, abre na clínica do
+    // posto (ou no Colombo); "Ambas" passa a ser escolha explícita
     clinicId: clinics.some(c => String(c._id) === sp.clinica)
       ? (sp.clinica as string)
-      : null,
+      : sp.clinica === 'ambas'
+        ? null
+        : postClinic && def.filters.includes('clinica')
+          ? String(postClinic._id)
+          : null,
     ageMin: sp.idadeMin ? Number(sp.idadeMin) : null,
     ageMax: sp.idadeMax ? Number(sp.idadeMax) : null,
     inactiveMonths: sp.inativo ? Number(sp.inativo) : null,
@@ -218,10 +226,10 @@ export default async function ListagemPage({
               <br />
               <select
                 name='clinica'
-                defaultValue={p.clinicId ?? ''}
+                defaultValue={p.clinicId ?? 'ambas'}
                 style={field}
               >
-                <option value=''>Ambas</option>
+                <option value='ambas'>Ambas</option>
                 {clinics.map(c => (
                   <option key={String(c._id)} value={String(c._id)}>
                     {c.name}

@@ -19,6 +19,7 @@ import Patient from '@/models/Patient';
 import Doctor from '@/models/Doctor';
 import Appointment from '@/models/Appointment';
 import { getActiveClinics } from '@/models/Clinic';
+import { clinicsPostFirst } from '@/lib/post-clinic';
 import { lisbonToUtc, todayLisbon } from '@/lib/availability';
 import {
   labWorkLabel,
@@ -110,7 +111,8 @@ export default async function ProtesesPage({
     .lean();
 
   const [clinics, patients, doctors] = await Promise.all([
-    getActiveClinics(),
+    // Auditoria 3 (03/12, ponto 11): clínica do posto (ou Colombo) primeiro
+    getActiveClinics().then(clinicsPostFirst),
     Patient.find({ _id: { $in: cases.map(c => c.patientId) } })
       .select('name processNumber phone')
       .lean(),

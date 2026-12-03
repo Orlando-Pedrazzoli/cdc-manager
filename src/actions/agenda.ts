@@ -12,6 +12,7 @@
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import mongoose from 'mongoose';
+import { validBookingDuration } from '@/lib/booking-duration';
 import {
   clinicOpenRangesForDate,
   computeFreeSlots,
@@ -105,7 +106,14 @@ export async function getFreeSlotsAction(params: {
   doctorId: string;
   treatmentTypeId: string;
   date: string; // 'YYYY-MM-DD'
+  /**
+   * Auditoria 3 (03/12/2026, pontos 07 e 09): duração escolhida na própria
+   * marcação (arrastada na grelha, vinda da linha do orçamento ou acertada
+   * de 5 em 5). Sem ela vale a do catálogo do ato.
+   */
+  durationMin?: number | null;
 }): Promise<DoctorDaySlots> {
+  const override = validBookingDuration(params.durationMin);
   const ok =
     /^[0-9a-fA-F]{24}$/.test(params.clinicId) &&
     /^[0-9a-fA-F]{24}$/.test(params.doctorId) &&
@@ -127,15 +135,16 @@ export async function getFreeSlotsAction(params: {
       onlineRules: false, // balcão
       allowDoctorOverlap: false,
       gridMin: STAFF_SLOT_GRID_MIN,
+      ...(override ? { durationMin: override } : {}),
     }),
     doctorBusyForDay(params.doctorId, params.date),
   ]);
   return {
     free: slots.map(s => s.start),
     busy,
-    durationMin: treatment
-      ? treatment.durationMin + (treatment.bufferMin ?? 0)
-      : 0,
+    durationMin:
+      override ??
+      (treatment ? treatment.durationMin + (treatment.bufferMin ?? 0) : 0),
   };
 }
 

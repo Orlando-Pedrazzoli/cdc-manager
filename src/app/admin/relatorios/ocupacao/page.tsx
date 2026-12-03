@@ -23,6 +23,7 @@ import {
 } from '@/lib/occupancy';
 import Appointment from '@/models/Appointment';
 import { getActiveClinics } from '@/models/Clinic';
+import { clinicsPostFirst } from '@/lib/post-clinic';
 import Doctor from '@/models/Doctor';
 
 export const dynamic = 'force-dynamic';
@@ -126,7 +127,8 @@ export default async function OcupacaoPage({
 
   await dbConnect();
   const [clinics, doctors] = await Promise.all([
-    getActiveClinics(),
+    // Auditoria 3 (03/12, ponto 11): clínica do posto (ou Colombo) primeiro
+    getActiveClinics().then(clinicsPostFirst),
     Doctor.find({ active: true }).sort({ name: 1 }),
   ]);
   const appts = isFuture

@@ -11,6 +11,11 @@
 //                 odontograma (`initialTeeth`).
 //   PlanActions — botões do ciclo de vida conforme o estado + execução
 //                 faseada por item (fase a fase, como no consultório)
+//   Auditoria 3 (03/12/2026, primeiro dia):
+//     07 — cada linha tem o seu tempo (min), com a duração do ato por
+//          omissão; a nova marcação usa-o no "Marcar este";
+//     20 — o mesmo editor corrige um orçamento no próprio dia (`editing`),
+//          e PlanSameDayButtons tem "Corrigir" e "Apagar".
 // =============================================================================
 
 'use client';
@@ -25,9 +30,11 @@ import {
 } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Plus, Trash2, Send, Check, X, Play } from 'lucide-react';
+import { Plus, Trash2, Send, Check, X, Play, Pencil } from 'lucide-react';
 import {
   createPlanAction,
+  updatePlanAction,
+  deletePlanAction,
   proposePlanAction,
   approvePlanAction,
   declinePlanAction,
@@ -45,6 +52,8 @@ export interface TreatmentOption {
   category?: string | null;
   code?: string | null;
   priceCents: number;
+  /** Duração do ato no catálogo (ato + intervalo), em minutos */
+  durationMin?: number | null;
 }
 
 export interface ClinicOption {
@@ -62,6 +71,8 @@ interface ItemRow {
   note: string;
   toothNumbers: string;
   phase: string;
+  /** Auditoria 3 (ponto 07): tempo da linha em minutos */
+  durationMin: string;
 }
 const emptyRow = (key: number, teeth = ''): ItemRow => ({
   key,
@@ -70,7 +81,27 @@ const emptyRow = (key: number, teeth = ''): ItemRow => ({
   note: '',
   toothNumbers: teeth,
   phase: '1',
+  durationMin: '',
 });
+
+/** Orçamento a corrigir no próprio dia (auditoria 3, ponto 20) */
+export interface PlanEditing {
+  planId: string;
+  title: string;
+  clinicId: string;
+  notes: string;
+  numberLabel: string | null;
+  items: {
+    treatmentTypeId: string;
+    priceCents: number;
+    note: string;
+    toothNumbers: string;
+    phase: number;
+    durationMin: number | null;
+  }[];
+}
+
+const roundTo5 = (n: number) => Math.round(n / 5) * 5;
 
 /** 9.ª ronda/13: o odontograma acrescenta linhas ao orçamento */
 export interface PlanEditorHandle {
@@ -85,10 +116,13 @@ export function PlanEditor({
   initialTeeth = '',
   ref,
   onCancel,
+  editing,
 }: {
   patientId: string;
   treatments: TreatmentOption[];
   clinics: ClinicOption[];
+  /** Corrigir um orçamento existente (no próprio dia) em vez de criar */
+  editing?: PlanEditing;
   /** Vindo do odontograma: "26" ou "26, 27" — pré-preenche a 1.ª linha */
   initialTeeth?: string;
   ref?: React.Ref<PlanEditorHandle>;
@@ -96,8 +130,21 @@ export function PlanEditor({
   onCancel?: () => void;
 }) {
   const router = useRouter();
-  const nextKey = useRef(1);
-  const [rows, setRows] = useState<ItemRow[]>([emptyRow(0, initialTeeth)]);
+  // Chaves das linhas: as do orçamento em correção usam 1…n
+  const nextKey = useRef(editing ? editing.items.length + 1 : 1);
+  const [rows, setRows] = useState<ItemRow[]>(() =>
+    editing && editing.items.length > 0
+      ? editing.items.map((i, idx) => ({
+          key: idx + 1,
+          treatmentTypeId: i.treatmentTypeId,
+          priceEuros: (i.priceCents / 100).toFixed(2).replace('.', ','),
+          note: i.note,
+          toothNumbers: i.toothNumbers,
+          phase: String(i.phase),
+          durationMin: i.durationMin != null ? String(i.durationMin) : '',
+        }))
+      : [emptyRow(0, initialTeeth)],
+  );
 
   useImperativeHandle(
     ref,
@@ -118,7 +165,7 @@ export function PlanEditor({
   );
 
   const [state, action, pending] = useActionState<PlanActionState, FormData>(
-    createPlanAction,
+    editing ? updatePlanAction : createPlanAction,
     undefined,
   );
   const handled = useRef<PlanActionState>(undefined);
@@ -128,12 +175,12 @@ export function PlanEditor({
     handled.current = state;
     if ('error' in state) toast.error(state.error);
     if ('success' in state) {
-      toast.success('Plano criado (rascunho)');
+      toast.success(editing ? 'Orçamento corrigido' : 'Plano criado (rascunho)');
       // Form de página inteira → fechar e voltar à lista de planos
       router.push(`/doutor/pacientes/${patientId}/plano`);
       router.refresh();
     }
-  }, [state, router, patientId]);
+  }, [state, router, patientId, editing]);
 
   const setRow = (key: number, patch: Partial<ItemRow>) =>
     setRows(prev => prev.map(r => (r.key === key ? { ...r, ...patch } : r)));
@@ -143,6 +190,10 @@ export function PlanEditor({
     setRow(key, {
       treatmentTypeId: id,
       priceEuros: t ? (t.priceCents / 100).toFixed(2).replace('.', ',') : '',
+      durationMin:
+        t?.durationMin && t.durationMin >= 5
+          ? String(Math.min(480, roundTo5(t.durationMin)))
+          : '',
     });
   };
 
@@ -164,6 +215,7 @@ export function PlanEditor({
         note: r.note,
         toothNumbers: r.toothNumbers,
         phase: r.phase || '1',
+        durationMin: r.durationMin.trim(),
       })),
   );
 
@@ -181,6 +233,25 @@ export function PlanEditor({
     >
       <input type='hidden' name='patientId' value={patientId} />
       <input type='hidden' name='items' value={itemsJson} />
+      {editing && <input type='hidden' name='planId' value={editing.planId} />}
+      {editing && (
+        <p
+          style={{
+            margin: 0,
+            padding: '8px 12px',
+            borderRadius: 10,
+            backgroundColor: '#FFF8E6',
+            border: '1px solid #F2D48A',
+            fontSize: '13px',
+            color: '#7A5A00',
+          }}
+        >
+          A corrigir o orçamento{editing.numberLabel ? ` ${editing.numberLabel}` : ''}.
+          {editing.numberLabel
+            ? ' O número mantém-se; se já o imprimiu, volte a imprimir depois de gravar.'
+            : ''}
+        </p>
+      )}
 
       <div
         style={{
@@ -195,12 +266,13 @@ export function PlanEditor({
           label='Título do plano *'
           required
           placeholder='ex.: Reabilitação do 1º quadrante'
+          defaultValue={editing?.title}
         />
         <Select
           name='clinicId'
           label='Clínica *'
           required
-          defaultValue={clinics[0]?.id ?? ''}
+          defaultValue={editing?.clinicId ?? clinics[0]?.id ?? ''}
         >
           {clinics.map(c => (
             <option key={c.id} value={c.id}>
@@ -240,7 +312,7 @@ export function PlanEditor({
               key={r.key}
               style={{
                 display: 'grid',
-                gridTemplateColumns: '3fr 1fr 1fr 64px 34px',
+                gridTemplateColumns: '3fr 1fr 1fr 64px 88px 34px',
                 gap: '8px',
                 alignItems: 'end',
                 padding: '10px',
@@ -293,6 +365,22 @@ export function PlanEditor({
                 inputMode='numeric'
                 onChange={e => setRow(r.key, { phase: e.target.value })}
               />
+              <Input
+                label='Tempo (min)'
+                value={r.durationMin}
+                inputMode='numeric'
+                placeholder='30'
+                title='Tempo de cadeira desta linha, de 5 em 5 minutos — a receção usa-o ao marcar'
+                onChange={e => setRow(r.key, { durationMin: e.target.value })}
+                onBlur={e => {
+                  const n = Number(e.target.value.trim());
+                  if (e.target.value.trim() && Number.isFinite(n)) {
+                    setRow(r.key, {
+                      durationMin: String(Math.min(480, Math.max(5, roundTo5(n)))),
+                    });
+                  }
+                }}
+              />
               <button
                 type='button'
                 aria-label='Remover linha'
@@ -310,7 +398,7 @@ export function PlanEditor({
               >
                 <Trash2 size={16} />
               </button>
-              <div style={{ gridColumn: '1 / span 5' }}>
+              <div style={{ gridColumn: '1 / span 6' }}>
                 <input
                   className='cdc-field'
                   value={r.note}
@@ -346,7 +434,12 @@ export function PlanEditor({
           gap: '12px',
         }}
       >
-        <Textarea name='notes' label='Notas do plano' rows={2} />
+        <Textarea
+          name='notes'
+          label='Notas do plano'
+          rows={2}
+          defaultValue={editing?.notes}
+        />
         <p
           style={{
             margin: 0,
@@ -371,7 +464,13 @@ export function PlanEditor({
           Cancelar
         </Button>
         <Button type='submit' disabled={pending}>
-          {pending ? 'A criar…' : 'Criar plano (rascunho)'}
+          {editing
+            ? pending
+              ? 'A gravar…'
+              : 'Gravar correção'
+            : pending
+              ? 'A criar…'
+              : 'Criar plano (rascunho)'}
         </Button>
       </div>
     </form>
@@ -466,6 +565,68 @@ export function PlanLifecycleButtons({
     );
   }
   return null;
+}
+
+/**
+ * Auditoria 3 (03/12/2026, primeiro dia/20): "Corrigir" e "Apagar" um
+ * orçamento no próprio dia (a página só os mostra quando a regra deixa; o
+ * servidor volta a verificar).
+ */
+export function PlanSameDayButtons({
+  planId,
+  editHref,
+  isDraft,
+}: {
+  planId: string;
+  editHref: string;
+  isDraft: boolean;
+}) {
+  const router = useRouter();
+  const [state, action, pending] = useActionState<PlanActionState, FormData>(
+    deletePlanAction,
+    undefined,
+  );
+  const handled = useRef<PlanActionState>(undefined);
+  useEffect(() => {
+    if (!state || handled.current === state) return;
+    handled.current = state;
+    if ('error' in state) toast.error(state.error);
+    if ('success' in state) {
+      toast.success('Orçamento apagado');
+      router.refresh();
+    }
+  }, [state, router]);
+  return (
+    <span style={{ display: 'inline-flex', gap: 8 }}>
+      <Button
+        type='button'
+        variant='secondary'
+        onClick={() => router.push(editHref)}
+        title='Corrigir este orçamento (só hoje e antes da resposta do paciente)'
+      >
+        <Pencil size={14} style={{ marginRight: 5 }} />
+        Corrigir
+      </Button>
+      <form
+        action={action}
+        onSubmit={e => {
+          const ok = window.confirm(
+            isDraft
+              ? 'Apagar este rascunho?'
+              : 'Apagar este orçamento? Sai da lista do médico e do paciente; a gestão continua a vê-lo como inativo.',
+          );
+          if (!ok) e.preventDefault();
+        }}
+        style={{ display: 'inline-block' }}
+      >
+        <input type='hidden' name='planId' value={planId} />
+        <Button type='submit' variant='danger' disabled={pending}>
+          <Trash2 size={14} style={{ marginRight: 5 }} />
+          {pending ? 'A apagar…' : 'Apagar'}
+        </Button>
+      </form>
+    </span>
+  );
 }
 
 export function ExecuteItemButton({ procedureId }: { procedureId: string }) {

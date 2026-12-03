@@ -247,13 +247,19 @@ export default async function DoctorDashboardPage() {
       },
       { $group: { _id: null, cents: { $sum: '$priceCents' } } },
     ]),
-    // Produção diária dos últimos 30 dias (sparkline, dia civil Lisboa)
+    // Produção diária (dia civil Lisboa): últimos 30 dias para o gráfico E
+    // o mês inteiro para a lista "Produção por dia". Auditoria 3 (03/12): a
+    // 31 de um mês, o dia 1 ficava fora dos 30 dias e desaparecia da lista,
+    // embora continuasse no total do mês — começa no que vier primeiro.
     Procedure.aggregate<{ _id: string; cents: number; n: number }>([
       {
         $match: {
           doctorId: new mongoose.Types.ObjectId(doctorId),
           status: { $in: ['completed', 'invoiced'] },
-          executedAt: { $gte: spark30Start, $lt: dayEndUtc },
+          executedAt: {
+            $gte: monthStart < spark30Start ? monthStart : spark30Start,
+            $lt: dayEndUtc,
+          },
         },
       },
       {

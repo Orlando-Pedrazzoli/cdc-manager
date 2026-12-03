@@ -33,6 +33,7 @@
 import { randomBytes } from 'crypto';
 import { revalidatePath } from 'next/cache';
 import mongoose from 'mongoose';
+import { validBookingDuration } from '@/lib/booking-duration';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
@@ -353,6 +354,22 @@ const createSchema = z.object({
   channel: z.enum(STAFF_BOOKING_CHANNELS).default('front-desk'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida'),
   start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida'),
+  // Auditoria 3 (03/12/2026, pontos 07 e 09): duração escolhida na marcação
+  // (arrasto na grelha, linha do orçamento ou ±5). Vazio = a do catálogo.
+  durationMin: z
+    .preprocess(
+      v =>
+        v == null || (typeof v === 'string' && v.trim() === '')
+          ? null
+          : Number(v),
+      z
+        .number()
+        .refine(v => validBookingDuration(v) !== null, {
+          message: 'Duração inválida (de 5 em 5 minutos, até 8 horas).',
+        })
+        .nullable(),
+    )
+    .optional(),
   note: z.preprocess(
     v => (typeof v === 'string' && v.trim() === '' ? null : v),
     z.string().trim().max(500).nullable(),
@@ -434,7 +451,8 @@ export async function createAppointmentAction(
     }
   }
 
-  const totalMin = treatment.durationMin + (treatment.bufferMin ?? 0);
+  const totalMin =
+    data.durationMin ?? treatment.durationMin + (treatment.bufferMin ?? 0);
   const startMin = hhmmToMin(data.start);
   const startAt = lisbonToUtc(data.date, startMin);
   const endAt = new Date(startAt.getTime() + totalMin * 60_000);

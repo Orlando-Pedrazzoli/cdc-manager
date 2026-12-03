@@ -44,6 +44,7 @@ import {
   Settings,
   Stethoscope,
   ReceiptEuro,
+  Wallet,
   Users,
   FlaskConical,
   Armchair,
@@ -106,6 +107,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
     section: 'Financeiro',
     items: [
       { href: '/admin/cobranca', label: 'Cobranças', icon: ReceiptEuro },
+      // Auditoria 3 (primeiro dia/14): fecho de caixa por turno, com PDF
+      { href: '/admin/caixa', label: 'Fecho de caixa', icon: Wallet },
       { href: '/admin/faturacao', label: 'Faturação', icon: FileText },
     ],
   },

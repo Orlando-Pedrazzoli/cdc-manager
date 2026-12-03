@@ -7,6 +7,9 @@
 // apresenta. O download pede a URL assinada à action do portal (que re-valida
 // tudo no servidor: nunca confiar no que o client mostra).
 // Mesmo padrão do DocumentsTab de staff: window.location.href com attachment.
+// Auditoria 3 (03/12/2026, ponto 23): PDF e imagens têm também "Ver", que
+// abre o documento no browser (rota /conta/documentos/[id]/ver, re-valida
+// tudo no servidor) sem o transferir.
 // =============================================================================
 
 'use client';
@@ -21,6 +24,8 @@ export type MyDocumentItem = {
   categoryLabel: string;
   createdAtLabel: string; // já formatado no servidor (tz Lisboa)
   format: string | null;
+  /** PDF ou imagem: abre-se no browser ("Ver") */
+  viewable: boolean;
 };
 
 export default function MyDocumentsList({
@@ -91,6 +96,26 @@ export default function MyDocumentsList({
               {doc.format ? ` · ${doc.format.toUpperCase()}` : ''}
             </p>
           </div>
+          <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+          {doc.viewable && (
+            <a
+              href={`/conta/documentos/${doc.id}/ver`}
+              target='_blank'
+              rel='noopener noreferrer'
+              style={{
+                borderRadius: '10px',
+                border: '1px solid #C9D4FF',
+                backgroundColor: '#FFFFFF',
+                color: '#1B2A6B',
+                padding: '8px 14px',
+                fontSize: '13px',
+                fontWeight: 600,
+                textDecoration: 'none',
+              }}
+            >
+              Ver
+            </a>
+          )}
           <button
             type='button'
             onClick={() => download(doc)}
@@ -110,6 +135,7 @@ export default function MyDocumentsList({
           >
             {downloadingId === doc.id ? 'A preparar…' : 'Transferir'}
           </button>
+          </div>
         </div>
       ))}
     </div>

@@ -10,6 +10,7 @@
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import { getActiveClinics } from '@/models/Clinic';
+import { clinicsPostFirst } from '@/lib/post-clinic';
 import User from '@/models/User';
 import {
   getLocationsOverview,
@@ -38,7 +39,7 @@ export default async function StockLocationsPage() {
 
   await dbConnect();
   const [clinicsRaw, cards, staff, expiring] = await Promise.all([
-    getActiveClinics(),
+    getActiveClinics().then(clinicsPostFirst), // auditoria 3: posto/Colombo primeiro
     getLocationsOverview(),
     User.find({ role: { $in: ['admin', 'receptionist'] }, status: 'active' })
       .select('name')

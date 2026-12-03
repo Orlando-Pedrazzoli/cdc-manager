@@ -33,10 +33,15 @@ import {
   createPlanSchema,
   planIdSchema,
   executePlanItemSchema,
+  type CreatePlanInput,
 } from '@/lib/validations/procedure';
 import { requireDoctorWithPatient } from '@/lib/rbac';
 import { getVerifiedSession } from '@/lib/get-verified-session';
-import { canInactivatePlan, canReactivatePlan } from '@/lib/budgets';
+import {
+  canEditPlanSameDay,
+  canInactivatePlan,
+  canReactivatePlan,
+} from '@/lib/budgets';
 import { executionClinicId } from '@/lib/plan-execution';
 import { lisbonToUtc, todayLisbon } from '@/lib/availability';
 import Appointment from '@/models/Appointment';
@@ -81,6 +86,47 @@ async function requireOwnPlan(planId: string) {
 }
 
 // -----------------------------------------------------------------------------
+// Linhas do plano a partir do formulário (criar e corrigir)
+// -----------------------------------------------------------------------------
+// 9.ª ronda (ponto 11): o médico não aplica descontos, nem por linha nem ao
+// plano. O valor ao paciente é o PVP aplicado (editável); campos de desconto
+// que cheguem no pedido são ignorados.
+// Auditoria 3 (ponto 07): cada linha leva o seu tempo (min); sem tempo
+// escrito, fica o do catálogo do ato (duração + intervalo).
+async function buildPlanItems(dataItems: CreatePlanInput['items']) {
+  const treatments = await TreatmentType.find({
+    _id: { $in: dataItems.map(i => i.treatmentTypeId) },
+  })
+    .select('name priceCents durationMin bufferMin')
+    .lean();
+  const catalog = new Map(treatments.map(t => [String(t._id), t]));
+  return dataItems.map(i => {
+    const cat = catalog.get(i.treatmentTypeId);
+    const catalogMin = cat
+      ? Number(cat.durationMin ?? 0) + Number(cat.bufferMin ?? 0)
+      : 0;
+    return {
+      treatmentTypeId: i.treatmentTypeId,
+      nameSnapshot: cat?.name ?? '(ato removido)',
+      catalogPriceCents: cat?.priceCents ?? null,
+      listPriceCents: i.priceEuros,
+      priceEdited: cat != null && cat.priceCents !== i.priceEuros,
+      discountMode: null,
+      discountPct: null,
+      discountCents: 0,
+      priceCents: i.priceEuros,
+      note: i.note,
+      toothNumbers: i.toothNumbers,
+      phase: i.phase,
+      durationMin:
+        i.durationMin ??
+        (catalogMin >= 5 ? Math.min(480, Math.round(catalogMin / 5) * 5) : null),
+      procedureId: null,
+    };
+  });
+}
+
+// -----------------------------------------------------------------------------
 // CRIAR (draft) — snapshots de nome+preço congelados já aqui
 // -----------------------------------------------------------------------------
 export async function createPlanAction(
@@ -103,34 +149,7 @@ export async function createPlanAction(
 
     const { userId, doctorId } = await requireDoctorWithPatient(data.patientId);
 
-    const treatments = await TreatmentType.find({
-      _id: { $in: data.items.map(i => i.treatmentTypeId) },
-    })
-      .select('name priceCents')
-      .lean();
-    const catalog = new Map(treatments.map(t => [String(t._id), t]));
-
-    // 9.ª ronda (ponto 11): o médico não aplica descontos, nem por linha
-    // nem ao plano. O valor ao paciente é o PVP aplicado (editável); campos
-    // de desconto que cheguem no pedido são ignorados.
-    const items = data.items.map(i => {
-      const cat = catalog.get(i.treatmentTypeId);
-      return {
-        treatmentTypeId: i.treatmentTypeId,
-        nameSnapshot: cat?.name ?? '(ato removido)',
-        catalogPriceCents: cat?.priceCents ?? null,
-        listPriceCents: i.priceEuros,
-        priceEdited: cat != null && cat.priceCents !== i.priceEuros,
-        discountMode: null,
-        discountPct: null,
-        discountCents: 0,
-        priceCents: i.priceEuros,
-        note: i.note,
-        toothNumbers: i.toothNumbers,
-        phase: i.phase,
-        procedureId: null,
-      };
-    });
+    const items = await buildPlanItems(data.items);
     const totalCents = items.reduce((s, i) => s + i.priceCents, 0);
     const editedCount = items.filter(i => i.priceEdited).length;
     const plan = await TreatmentPlan.create({
@@ -322,6 +341,119 @@ export async function approvePlanAction(
     });
 
     revalidatePath(`/doutor/pacientes/${String(plan.patientId)}/plano`);
+    return { success: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// CORRIGIR / APAGAR no próprio dia (auditoria 3, 03/12/2026, primeiro dia/20)
+// -----------------------------------------------------------------------------
+// Regra em lib/budgets.ts (canEditPlanSameDay): rascunho, ou apresentado HOJE
+// e ainda sem resposta do paciente. O número do orçamento mantém-se ao
+// corrigir. Só o médico que fez o orçamento. Tudo fica na auditoria.
+export async function updatePlanAction(
+  _prev: PlanActionState,
+  formData: FormData,
+): Promise<PlanActionState> {
+  try {
+    const planId = String(formData.get('planId') ?? '');
+    if (!planIdSchema.safeParse({ planId }).success) {
+      return { error: 'Plano inválido.' };
+    }
+    const { plan, userId } = await requireOwnPlan(planId);
+    const parsed = createPlanSchema.safeParse({
+      patientId: String(plan.patientId),
+      clinicId: formData.get('clinicId'),
+      title: formData.get('title'),
+      items: formData.get('items'),
+      discountEuros: null,
+      notes: formData.get('notes'),
+    });
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' };
+    }
+    if (!canEditPlanSameDay(plan, todayLisbon())) {
+      return {
+        error:
+          'Este orçamento já não pode ser alterado: só no dia em que foi apresentado e antes da resposta do paciente.',
+      };
+    }
+    const data = parsed.data;
+    const before = `${plan.title} · ${(plan.items ?? []).length} ato(s) · ${((plan.totalCents ?? 0) / 100).toFixed(2)} €`;
+    const items = await buildPlanItems(data.items);
+    const totalCents = items.reduce((s, i) => s + i.priceCents, 0);
+    plan.set('title', data.title);
+    plan.set('clinicId', data.clinicId);
+    plan.set('notes', data.notes);
+    plan.set('items', items);
+    plan.set('totalCents', totalCents);
+    await plan.save();
+
+    await logAudit({
+      userId,
+      action: 'update',
+      entityType: 'TreatmentPlan',
+      entityId: String(plan._id),
+      patientId: String(plan.patientId),
+      clinicId: data.clinicId,
+      summary: `Orçamento corrigido no próprio dia (${plan.number != null ? `n.º ${plan.number}` : 'rascunho'}). Antes: ${before}. Agora: ${data.title} · ${items.length} ato(s) · ${(totalCents / 100).toFixed(2)} €`,
+    });
+
+    revalidatePath(`/doutor/pacientes/${String(plan.patientId)}/plano`);
+    revalidatePath('/admin/orcamentos');
+    return { success: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deletePlanAction(
+  _prev: PlanActionState,
+  formData: FormData,
+): Promise<PlanActionState> {
+  try {
+    const parsed = planIdSchema.safeParse({ planId: formData.get('planId') });
+    if (!parsed.success) return { error: 'Plano inválido.' };
+    const { plan, userId } = await requireOwnPlan(parsed.data.planId);
+    if (!canEditPlanSameDay(plan, todayLisbon())) {
+      return {
+        error:
+          'Este orçamento já não pode ser apagado: só no dia em que foi apresentado e antes da resposta do paciente. A gestão pode deixá-lo inativo.',
+      };
+    }
+    const summary = `Orçamento apagado no próprio dia (${plan.number != null ? `n.º ${plan.number}` : 'rascunho'}): ${plan.title} · ${(plan.items ?? []).length} ato(s) · ${((plan.totalCents ?? 0) / 100).toFixed(2)} €`;
+    const patientId = String(plan.patientId);
+    const clinicId = String(plan.clinicId);
+    if (plan.status === 'draft') {
+      // Rascunho: nunca foi entregue ao paciente nem tem número
+      await TreatmentPlan.deleteOne({ _id: plan._id });
+    } else {
+      // Apresentado hoje: já tem número e pode ter sido impresso. Não se
+      // apaga do registo — sai das listas do médico e do paciente como
+      // "Inativo", com o motivo, e a gestão continua a vê-lo.
+      const now = new Date();
+      plan.set('status', 'declined');
+      plan.set('declinedAt', now);
+      plan.set('inactivatedAt', now);
+      plan.set('inactivatedByUserId', userId);
+      plan.set('inactiveReason', 'Apagado pelo médico no próprio dia');
+      await plan.save();
+    }
+
+    await logAudit({
+      userId,
+      action: 'delete',
+      entityType: 'TreatmentPlan',
+      entityId: String(plan._id),
+      patientId,
+      clinicId,
+      summary,
+    });
+
+    revalidatePath(`/doutor/pacientes/${patientId}/plano`);
+    revalidatePath('/admin/orcamentos');
     return { success: true };
   } catch (e) {
     return fail(e);

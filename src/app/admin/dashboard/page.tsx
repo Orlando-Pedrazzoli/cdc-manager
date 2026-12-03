@@ -87,6 +87,7 @@ import {
   type Tone,
 } from '@/components/dashboard/ui';
 import { getActiveClinics } from '@/models/Clinic';
+import { clinicsPostFirst } from '@/lib/post-clinic';
 import {
   lisbonToUtc,
   todayLisbon,
@@ -178,7 +179,7 @@ export default async function AdminDashboardPage() {
     labDueRaw,
     doctorGoalAgg,
   ] = await Promise.all([
-    getActiveClinics(),
+    getActiveClinics().then(clinicsPostFirst), // auditoria 3: posto/Colombo primeiro
     // Marcações de hoje agrupadas por clínica × estado
     Appointment.aggregate<{
       _id: { clinicId: mongoose.Types.ObjectId; status: string };

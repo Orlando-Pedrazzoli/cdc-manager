@@ -97,6 +97,7 @@ import {
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { AssignDoctorBox } from '@/components/agenda/AssignDoctorBox';
+import { dragSelection, durationLabel } from '@/lib/booking-duration';
 import {
   NewLabCaseModal,
   type LabOption,
@@ -448,9 +449,20 @@ export function AgendaGrid({
   const [busy, setBusy] = useState(false);
   // 4.ª ronda/03: horário livre sob o rato + nova marcação a partir dele
   const [hover, setHover] = useState<{ col: string; min: number } | null>(null);
+  // Auditoria 3 (03/12/2026, primeiro dia/09): arrastar na coluna do médico
+  // escolhe a hora de início e a duração da nova marcação
+  const [drag, setDrag] = useState<{
+    col: string;
+    doctorId: string;
+    fromMin: number;
+    toMin: number;
+  } | null>(null);
+  const dragJustEnded = useRef(false);
   const [slot, setSlot] = useState<{
     doctorId: string;
     start: string;
+    /** Auditoria 3 (ponto 09): duração arrastada (min) */
+    durationMin?: number;
     /** Primeiro dia/05: "Marcar próxima consulta" já com o paciente */
     patient?: { id: string; label: string };
   } | null>(null);
@@ -966,9 +978,60 @@ export function AgendaGrid({
                           ? 'copy'
                           : 'default',
                 }}
+                onMouseDown={
+                  clickable && col.id !== null
+                    ? e => {
+                        if (e.button !== 0 || e.target !== e.currentTarget) return;
+                        const min = minuteAt(e);
+                        if (!inShift(col, min)) return;
+                        e.preventDefault(); // sem selecionar texto ao arrastar
+                        setDrag({
+                          col: col.id ?? 'unassigned',
+                          doctorId: col.id ?? '',
+                          fromMin: min,
+                          toMin: min,
+                        });
+                      }
+                    : undefined
+                }
+                onMouseUp={
+                  clickable
+                    ? () => {
+                        if (!drag) return;
+                        const sel = dragSelection(drag.fromMin, drag.toMin, CLICK_STEP_MIN);
+                        setDrag(null);
+                        if (!sel) return; // foi um clique: o onClick trata
+                        // a seleção tem de caber no turno do médico
+                        const lastMin = sel.startMin + sel.durationMin - CLICK_STEP_MIN;
+                        if (!inShift(col, sel.startMin) || !inShift(col, lastMin)) {
+                          dragJustEnded.current = true;
+                          toast('A seleção passa para fora do turno do médico.', { icon: '🔒' });
+                          return;
+                        }
+                        dragJustEnded.current = true;
+                        setHover(null);
+                        setSlot({
+                          doctorId: drag.doctorId,
+                          start: hhmm(sel.startMin),
+                          durationMin: sel.durationMin,
+                        });
+                      }
+                    : undefined
+                }
                 onMouseMove={
                   clickable
                     ? e => {
+                        if (drag && drag.col === (col.id ?? 'unassigned')) {
+                          // a medir também por cima de cartões (posição na coluna)
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const raw = gridStart + (e.clientY - rect.top) / pxPerMin;
+                          const m = Math.min(
+                            Math.max(Math.floor(raw / CLICK_STEP_MIN) * CLICK_STEP_MIN, gridStart),
+                            gridEnd - CLICK_STEP_MIN,
+                          );
+                          if (m !== drag.toMin) setDrag({ ...drag, toMin: m });
+                          return;
+                        }
                         // só sobre o fundo da coluna (não sobre um cartão)
                         if (e.target !== e.currentTarget) {
                           if (hover) setHover(null);
@@ -984,10 +1047,21 @@ export function AgendaGrid({
                       }
                     : undefined
                 }
-                onMouseLeave={clickable ? () => setHover(null) : undefined}
+                onMouseLeave={
+                  clickable
+                    ? () => {
+                        setHover(null);
+                        if (drag) setDrag(null);
+                      }
+                    : undefined
+                }
                 onClick={
                   clickable
                     ? e => {
+                        if (dragJustEnded.current) {
+                          dragJustEnded.current = false;
+                          return;
+                        }
                         if (e.target !== e.currentTarget) return;
                         const min = minuteAt(e);
                         if (!inShift(col, min)) {
@@ -1035,7 +1109,7 @@ export function AgendaGrid({
                   />
                 ))}
                 {/* 4.ª ronda/03: horário livre sob o rato */}
-                {hover && hover.col === (col.id ?? 'unassigned') && (
+                {hover && !drag && hover.col === (col.id ?? 'unassigned') && (
                   <div
                     style={{
                       position: 'absolute',
@@ -1060,6 +1134,33 @@ export function AgendaGrid({
                     <Plus size={13} /> {hhmm(hover.min)}
                   </div>
                 )}
+                {/* Auditoria 3 (ponto 09): seleção a ser arrastada */}
+                {drag && drag.col === (col.id ?? 'unassigned') && (() => {
+                  const a = Math.min(drag.fromMin, drag.toMin);
+                  const b = Math.max(drag.fromMin, drag.toMin) + CLICK_STEP_MIN;
+                  return (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: (a - gridStart) * pxPerMin,
+                        height: (b - a) * pxPerMin,
+                        left: 3,
+                        right: 3,
+                        borderRadius: '8px',
+                        border: `2px solid ${colColor}`,
+                        backgroundColor: tint(colColor, 0.18),
+                        color: colColor,
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        pointerEvents: 'none',
+                        zIndex: 4,
+                      }}
+                    >
+                      {hhmm(a)}–{hhmm(b)} · {durationLabel(b - a)}
+                    </div>
+                  );
+                })()}
                 {/* Marcações */}
                 {colAppts.map(a => {
                   const isCancelled = a.status === 'cancelled';
@@ -1297,6 +1398,7 @@ export function AgendaGrid({
           initialDate={newAppointment.date}
           initialDoctorId={slot?.doctorId ?? ''}
           preferredStart={slot?.start ?? ''}
+          preferredDurationMin={slot?.durationMin ?? null}
           initialPatient={slot?.patient ?? null}
           doctors={newAppointment.doctors}
           treatments={newAppointment.treatments}

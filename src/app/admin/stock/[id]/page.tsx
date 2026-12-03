@@ -18,6 +18,7 @@ import StockMovement from '@/models/StockMovement';
 import Warehouse from '@/models/Warehouse';
 import User from '@/models/User';
 import { getActiveClinics } from '@/models/Clinic';
+import { clinicsPostFirst } from '@/lib/post-clinic';
 import { previewUrl } from '@/lib/storage';
 import {
   PRODUCT_UNIT_LABEL,
@@ -58,7 +59,7 @@ export default async function ProductLedgerPage({
   if (!product) notFound();
 
   const [clinics, warehouses, movements] = await Promise.all([
-    getActiveClinics(),
+    getActiveClinics().then(clinicsPostFirst), // auditoria 3: posto/Colombo primeiro
     Warehouse.find({}).select('clinicId name').lean(),
     StockMovement.find({ productId: id })
       .sort({ createdAt: -1 })

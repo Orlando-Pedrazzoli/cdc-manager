@@ -25,9 +25,14 @@ import { getActiveClinics } from '@/models/Clinic';
 import { clinicsPostFirst } from '@/lib/post-clinic';
 import { formatCents } from '@/lib/commissions';
 import { PrintBudgetLink } from '@/components/orcamentos/PrintBudgetLink';
+import Doctor from '@/models/Doctor';
+import { canEditPlanSameDay } from '@/lib/budgets';
+import { todayLisbon } from '@/lib/availability';
+import { durationLabel } from '@/lib/booking-duration';
 import {
   PlanEditor,
   PlanLifecycleButtons,
+  PlanSameDayButtons,
   ExecuteItemButton,
 } from '@/components/clinico/PlanEditor';
 
@@ -90,10 +95,10 @@ export default async function PatientPlansPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ novo?: string; dentes?: string }>;
+  searchParams: Promise<{ novo?: string; dentes?: string; editar?: string }>;
 }) {
   const { id } = await params;
-  const { novo, dentes } = await searchParams;
+  const { novo, dentes, editar } = await searchParams;
   const creating = novo === '1';
   // Fase 4C: vindo do odontograma ("?novo=1&dentes=26,27") — só FDI válidos
   const initialTeeth = (dentes ?? '')
@@ -120,9 +125,12 @@ export default async function PatientPlansPage({
 
   const [patient, plans, treatments, clinics] = await Promise.all([
     Patient.findById(id).select('name processNumber').lean(),
-    TreatmentPlan.find({ patientId: id }).sort({ createdAt: -1 }).lean(),
+    // "Orçamento inativo só para a gestão" (30/11): fora da lista do médico
+    TreatmentPlan.find({ patientId: id, inactivatedAt: null })
+      .sort({ createdAt: -1 })
+      .lean(),
     TreatmentType.find({ active: true })
-      .select('name category dentoralCode priceCents')
+      .select('name category dentoralCode priceCents durationMin bufferMin')
       .sort({ category: 1, name: 1 })
       .lean(),
     getActiveClinics(),
@@ -141,6 +149,30 @@ export default async function PatientPlansPage({
     : [];
   const procById = new Map(procs.map(p => [String(p._id), p]));
   const clinicName = new Map(clinics.map(c => [String(c._id), c.name]));
+  // Auditoria 3 (primeiro dia/20): quem fez cada orçamento
+  const planDoctors = await Doctor.find({
+    _id: { $in: [...new Set(plans.map(p => String(p.doctorId)))] },
+  })
+    .select('name')
+    .lean();
+  const doctorName = new Map(planDoctors.map(d => [String(d._id), d.name]));
+  // Auditoria 3 (primeiro dia/20): corrigir/apagar no próprio dia — só o
+  // médico que o fez, rascunho ou apresentado hoje sem resposta
+  const today = todayLisbon();
+  const editablePlan = (p: (typeof plans)[number]) =>
+    String(p.doctorId) === doctorId && canEditPlanSameDay(p, today);
+  const editing =
+    editar && /^[0-9a-fA-F]{24}$/.test(editar)
+      ? plans.find(p => String(p._id) === editar && editablePlan(p))
+      : undefined;
+  const treatmentOptions = treatments.map(t => ({
+    id: String(t._id),
+    name: t.name,
+    category: t.category ?? null,
+    code: (t.dentoralCode as string | null) ?? null,
+    priceCents: t.priceCents,
+    durationMin: Number(t.durationMin ?? 0) + Number(t.bufferMin ?? 0),
+  }));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -189,7 +221,7 @@ export default async function PatientPlansPage({
             {patient.name} · Proc. {String(patient.processNumber ?? '—')}
           </span>
         </h1>
-        {!creating && (
+        {!creating && !editing && (
           <Link href={`/doutor/pacientes/${id}/plano?novo=1`}>
             <span
               style={{
@@ -211,16 +243,32 @@ export default async function PatientPlansPage({
         )}
       </div>
 
-      {creating ? (
+      {editing ? (
+        <PlanEditor
+          key={String(editing._id)}
+          patientId={id}
+          treatments={treatmentOptions}
+          clinics={(await clinicsPostFirst(clinics)).map(c => ({ id: String(c._id), name: c.name }))}
+          editing={{
+            planId: String(editing._id),
+            title: editing.title,
+            clinicId: String(editing.clinicId),
+            notes: editing.notes ?? '',
+            numberLabel: editing.number != null ? `n.º ${editing.number}` : null,
+            items: editing.items.map(i => ({
+              treatmentTypeId: String(i.treatmentTypeId),
+              priceCents: i.priceCents,
+              note: i.note ?? '',
+              toothNumbers: (i.toothNumbers ?? []).join(', '),
+              phase: i.phase ?? 1,
+              durationMin: typeof i.durationMin === 'number' ? i.durationMin : null,
+            })),
+          }}
+        />
+      ) : creating ? (
         <PlanEditor
           patientId={id}
-          treatments={treatments.map(t => ({
-            id: String(t._id),
-            name: t.name,
-            category: t.category ?? null,
-            code: (t.dentoralCode as string | null) ?? null,
-            priceCents: t.priceCents,
-          }))}
+          treatments={treatmentOptions}
           clinics={(await clinicsPostFirst(clinics)).map(c => ({ id: String(c._id), name: c.name }))}
           initialTeeth={initialTeeth}
         />
@@ -295,8 +343,11 @@ export default async function PatientPlansPage({
                       color: '#6A7186',
                     }}
                   >
-                    {clinicName.get(String(plan.clinicId)) ?? '—'} · criado{' '}
-                    {plan.createdAt ? lisbonDate(plan.createdAt) : '—'}
+                    {clinicName.get(String(plan.clinicId)) ?? '—'} · feito por{' '}
+                    <strong style={{ color: '#3D4257' }}>
+                      {doctorName.get(String(plan.doctorId)) ?? '—'}
+                    </strong>{' '}
+                    · criado {plan.createdAt ? lisbonDate(plan.createdAt) : '—'}
                     {plan.validUntil && plan.status === 'proposed'
                       ? ` · válido até ${lisbonDate(plan.validUntil)}`
                       : ''}
@@ -328,6 +379,13 @@ export default async function PatientPlansPage({
                     planId={String(plan._id)}
                     status={plan.status}
                   />
+                  {editablePlan(plan) && (
+                    <PlanSameDayButtons
+                      planId={String(plan._id)}
+                      editHref={`/doutor/pacientes/${id}/plano?editar=${String(plan._id)}`}
+                      isDraft={plan.status === 'draft'}
+                    />
+                  )}
                 </div>
               </div>
 
@@ -383,6 +441,18 @@ export default async function PatientPlansPage({
                               }}
                             >
                               Dentes {item.toothNumbers.join(', ')}
+                            </span>
+                          )}
+                          {typeof item.durationMin === 'number' && (
+                            <span
+                              style={{
+                                marginLeft: 8,
+                                fontSize: '12px',
+                                fontWeight: 500,
+                                color: '#6A7186',
+                              }}
+                            >
+                              · {durationLabel(item.durationMin)}
                             </span>
                           )}
                         </p>

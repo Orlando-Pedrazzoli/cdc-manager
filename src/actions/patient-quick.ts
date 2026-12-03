@@ -147,6 +147,8 @@ export type ApprovedBudget = {
     name: string;
     teeth: string;
     phase: number;
+    /** Auditoria 3 (ponto 07): duração da linha do orçamento (min) */
+    durationMin: number | null;
   }[];
 };
 
@@ -209,6 +211,8 @@ export async function getPatientApprovedBudgetsAction(
             name: i.nameSnapshot,
             teeth: (i.toothNumbers ?? []).join(', '),
             phase: i.phase ?? 1,
+            durationMin:
+              typeof i.durationMin === 'number' ? i.durationMin : null,
           }))
           .sort((a, b) => a.phase - b.phase),
       };
