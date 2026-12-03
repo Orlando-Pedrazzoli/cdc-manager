@@ -1,8 +1,11 @@
 // 📄 scripts/criar-indices-03-12.ts
 // =============================================================================
-// Índices novos de 03/12/2026. Nesta aplicação o Mongoose NÃO cria os índices
-// sozinho ao arrancar (a ligação usa bufferCommands: false), por isso cada
-// índice novo é criado por um script — como os fix-*-index.ts anteriores.
+// Índices novos de 03/12/2026. O Mongoose tenta criar os índices em segundo
+// plano quando o modelo é usado, mas numa função serverless (Vercel) isso não
+// é garantido — sobretudo num índice grande, que pode não chegar ao fim antes
+// de a função parar. Em 03/12 o índice pequeno do fecho de caixa apareceu
+// sozinho e o do Dentoral (360 mil documentos) não. Por isso cada índice novo
+// cria-se por script — como os fix-*-index.ts anteriores.
 //
 //   1. legacyinvoices { clinicId: 1, number: 1, issuedAt: -1 }
 //      Pesquisa dos documentos do Dentoral por número na Faturação

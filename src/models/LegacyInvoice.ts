@@ -179,8 +179,8 @@ LegacyInvoiceSchema.index({ docTypeCode: 1, number: 1 });
 // ordenada por issuedAt desc — sem regex em displayNumber. O issuedAt no fim
 // dá a ordem já no índice: sem ele, o explain de 03/12 mostrou o planeador a
 // preferir { clinicId, issuedAt } e a ler 330 mil documentos para achar 18.
-// Criado na base por scripts/criar-indices-03-12.ts (nesta aplicação o
-// Mongoose não cria índices ao arrancar: bufferCommands: false).
+// Criado na base por scripts/criar-indices-03-12.ts (03/12/2026). Num índice
+// desta dimensão, a criação automática do Mongoose na Vercel não é fiável.
 LegacyInvoiceSchema.index({ clinicId: 1, number: 1, issuedAt: -1 });
 
 export type LegacyInvoiceDoc = InferSchemaType<typeof LegacyInvoiceSchema> & {
