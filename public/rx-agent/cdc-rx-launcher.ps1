@@ -1,4 +1,4 @@
-# CDC-RX-LAUNCHER v3
+# CDC-RX-LAUNCHER v4
 # =============================================================================
 # CDC Clinicas - Raio-X: lancador do posto (protocolo cdcrx://)
 # -----------------------------------------------------------------------------
@@ -26,7 +26,14 @@
 # do Colombo podem ser de OUTRA pessoa la. Num posto da Buraca o lancador usa
 # SO os codigos da Buraca que o endereco traz (bpatid / bdir) e recusa se nao
 # vierem; o Kodak e chamado como o Dentoral da Buraca o chamava
-# (-P<pasta> -N<nome proprio> -F<apelido>). No Colombo nada muda.
+# (-P<pasta> -N<nome proprio> -F<apelido> -B01011900). No Colombo nada muda.
+#
+# v4 (ensaio na Buraca, 03/12/2026, Dental Imaging Software 6.14.7): para um
+# paciente novo o Kodak so cria a pasta e o registo se receber -B (data de
+# nascimento; o Dentoral da Buraca mandava sempre 01011900) e se a pasta da
+# inicial (<raiz>\O.RVG) ja existir - sem ela da "Nao e possivel criar
+# directorio do paciente". Na Buraca o lancador cria a pasta da inicial
+# quando falta (so com pastas novas permitidas e novo=1).
 #
 # Ficheiro so com ASCII, sem BOM: e servido em /rx-agent/ e descarregado
 # pelo instalar.ps1.
@@ -64,18 +71,22 @@ try {
     if (-not $exe) { throw 'Este posto nao tem o Kodak (CS Imaging) configurado.' }
     if (-not $cfg.kodakRaiz -or -not (Test-Path -LiteralPath $cfg.kodakRaiz)) { throw ('O arquivo de imagens do Kodak nao esta acessivel neste posto: ' + $cfg.kodakRaiz) }
     $pasta = Join-Path $cfg.kodakRaiz $dir
+    $criarInicial = $null
     if (-not (Test-Path -LiteralPath $pasta)) {
       if (-not ($q['novo'] -eq '1' -and $cfg.kodakCriar -eq $true)) { throw ('A pasta de imagens deste paciente nao existe: ' + $dir) }
+      $inicial = Join-Path $cfg.kodakRaiz ($dir.Split('\')[0])
+      if ($buraca -and -not (Test-Path -LiteralPath $inicial)) { $criarInicial = $inicial }
     }
     if ($buraca) {
       # Dentoral da Buraca (captura de 30/11/2026): -N nome proprio, -F apelido
       $p = @($q['name'].Split(' ') | Where-Object { $_ })
-      $arg = '-P{0} -N{1} -F{2}' -f $pasta, $p[0], $p[$p.Count - 1]
+      $arg = '-P{0} -N{1} -F{2} -B01011900' -f $pasta, $p[0], $p[$p.Count - 1]
     } else {
       $arg = '-P{0} -N{1}' -f $pasta, $q['name']
     }
   }
   if (-not (Test-Path -LiteralPath $exe)) { throw ('Programa nao encontrado neste posto: ' + $exe) }
   if ($cfg.simular -eq $true) { Aviso ("SIMULACAO (" + $clinica + ") - nada foi aberto.`n`n" + $exe + "`n" + $arg); return }
+  if ($criarInicial) { New-Item -ItemType Directory -Path $criarInicial -Force | Out-Null }
   Start-Process -FilePath $exe -ArgumentList $arg
 } catch { Aviso ("Nao foi possivel abrir o programa de imagem.`n`n" + $_.Exception.Message) }
