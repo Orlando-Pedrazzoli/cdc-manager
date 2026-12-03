@@ -38,7 +38,7 @@ test('1. a página usa { clinicId, number } com índice — sem regex em display
   const src = read('src/app/admin/faturacao/page.tsx');
   assert.ok(!/displayNumber:\s*\{\s*\$regex/.test(src));
   assert.ok(src.includes('number: legacyQuery.number'));
-  assert.ok(read('src/models/LegacyInvoice.ts').includes('LegacyInvoiceSchema.index({ clinicId: 1, number: 1 });'));
+  assert.ok(read('src/models/LegacyInvoice.ts').includes('LegacyInvoiceSchema.index({ clinicId: 1, number: 1, issuedAt: -1 });'));
 });
 
 test('2/3. Dentoral por médico: só as linhas dele, mesmo com vários médicos', () => {

@@ -8,7 +8,7 @@
 //   npx tsx --env-file=.env.local scripts/integracao/explain-pesquisa-faturas.ts 156
 //   npx tsx --env-file=.env.local scripts/integracao/explain-pesquisa-faturas.ts "FT CL/156" colombo
 //
-// O índice { clinicId: 1, number: 1 } é criado pelo Mongoose ao arrancar a
+// O índice { clinicId: 1, number: 1, issuedAt: -1 } é criado pelo Mongoose ao arrancar a
 // versão nova da aplicação (autoIndex). Antes disso, este script avisa.
 // =============================================================================
 
@@ -37,9 +37,9 @@ async function main() {
   const col = db.collection('legacyinvoices');
 
   const indexes = await col.indexes();
-  const has = indexes.some(i => JSON.stringify(i.key) === JSON.stringify({ clinicId: 1, number: 1 }));
+  const has = indexes.some(i => JSON.stringify(i.key) === JSON.stringify({ clinicId: 1, number: 1, issuedAt: -1 }));
   console.log(`Documentos do Dentoral: ${await col.estimatedDocumentCount()}`);
-  console.log(`Índice { clinicId, number }: ${has ? 'existe' : 'AINDA NÃO EXISTE (é criado ao arrancar a versão nova)'}\n`);
+  console.log(`Índice { clinicId, number, issuedAt }: ${has ? 'existe' : 'AINDA NÃO EXISTE (é criado ao arrancar a versão nova)'}\n`);
 
   const q = parseLegacyDocQuery(term);
   if (!q) throw new Error(`"${term}" não tem número de documento.`);
