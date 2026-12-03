@@ -29,10 +29,17 @@ import Doctor from '@/models/Doctor';
 import Procedure from '@/models/Procedure';
 import LegacyInvoice from '@/models/LegacyInvoice';
 import { patientSearchOr } from '@/lib/patient-search';
+import mongoose from 'mongoose';
 import {
+  BILLING_PAGE_SIZE,
+  LEGACY_PAGE_SIZE,
   billingPeriodDays,
   invoiceDoctorCents,
+  legacyDoctorCents,
+  legacyOperatorKeys,
+  pageWindow,
   parseBillingPeriod,
+  parseLegacyDocQuery,
 } from '@/lib/invoice-doctor';
 import { getActiveClinics } from '@/models/Clinic';
 import { lisbonToUtc } from '@/lib/availability';
@@ -108,6 +115,9 @@ export default async function FaturacaoPage({
     dia?: string;
     ano?: string;
     q?: string;
+    // Auditoria 4 (03/12): páginas das faturas do CDC e do Dentoral
+    pagina?: string;
+    lpagina?: string;
   }>;
 }) {
   const sp = await searchParams;
@@ -170,71 +180,10 @@ export default async function FaturacaoPage({
           createdAt: monthRange,
           ...(statusFilter ? { status: statusFilter } : {}),
         };
-  // Parte 2/02: com pesquisa, procura em qualquer data (n.º do documento ou
-  // paciente), também nos documentos do Dentoral
-  const searchPatientIds = searchTerm
-    ? (
-        await Patient.find({ $or: patientSearchOr(searchTerm) })
-          .select('_id')
-          .limit(200)
-          .lean()
-      ).map(p => p._id)
-    : [];
-  const searchEsc = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const searchFilter: Record<string, unknown> | null = searchTerm
-    ? {
-        $or: [
-          { moloniDocumentNumber: { $regex: searchEsc, $options: 'i' } },
-          ...(searchPatientIds.length ? [{ patientId: { $in: searchPatientIds } }] : []),
-        ],
-        ...(statusFilter ? { status: statusFilter } : {}),
-      }
-    : null;
-  const [invoicesRaw, otherClinicCounts, legacyFound] = await Promise.all([
-    Invoice.find({ clinicId: clinic._id, ...(searchFilter ?? invoiceFilter) } as unknown as InvoiceFilter)
-      .sort({ createdAt: -1 })
-      .limit(period.kind === 'year' || searchTerm ? 2000 : 500)
-      .lean(),
-    Promise.all(
-      clinics
-        .filter(c => String(c._id) !== String(clinic._id))
-        .map(async c => ({
-          slug: c.slug,
-          name: c.name,
-          count: await Invoice.countDocuments({
-            clinicId: c._id,
-            ...(searchFilter ?? invoiceFilter),
-          } as unknown as InvoiceFilter),
-        })),
-    ),
-    searchTerm
-      ? LegacyInvoice.find({
-          clinicId: clinic._id,
-          $or: [
-            { displayNumber: { $regex: searchEsc, $options: 'i' } },
-            ...(searchPatientIds.length ? [{ patientId: { $in: searchPatientIds } }] : []),
-          ],
-        })
-          .select('patientId displayNumber docTypeName kind issuedAt totalCents paidCents voided')
-          .sort({ issuedAt: -1 })
-          .limit(100)
-          .lean()
-      : Promise.resolve([]),
-  ]);
-
-  // Parte 2/01 e 02: médico de cada ato faturado (o que lançou) — a fatura
-  // aparece no filtro de um médico se tiver pelo menos uma linha dele, e o
-  // "valor do médico" é a soma só dessas linhas
-  const procIdsAll = invoicesRaw.flatMap(i => (i.lines ?? []).map(l => l.procedureId));
-  const procDocs = procIdsAll.length
-    ? await Procedure.find({ _id: { $in: procIdsAll } }).select('doctorId').lean()
-    : [];
-  const doctorOfProcedure = new Map(
-    procDocs.map(pr => [String(pr._id), pr.doctorId ? String(pr.doctorId) : null]),
-  );
-  const doctorCentsByInvoice = new Map(
-    invoicesRaw.map(i => [String(i._id), invoiceDoctorCents(i.lines ?? [], doctorOfProcedure)]),
-  );
+  // Filtros de médico e de quem faturou (parte 2, 02/12) — auditoria 4
+  // (03/12): passam a ir na PRÓPRIA consulta à base, antes da paginação.
+  // Antes eram aplicados em memória depois de um corte de 500/2000 faturas e
+  // podiam esconder documentos.
   const [allDoctors, staffUsers] = await Promise.all([
     Doctor.find({ active: true }).select('name').sort({ name: 1 }).lean(),
     User.find({ role: { $in: ['admin', 'receptionist'] }, status: 'active' })
@@ -246,16 +195,175 @@ export default async function FaturacaoPage({
     ? (sp.medico as string)
     : null;
   const issuerFilter = /^[0-9a-fA-F]{24}$/.test(sp.emitiu ?? '') ? (sp.emitiu as string) : null;
-  const invoices = invoicesRaw.filter(
-    i =>
-      (!doctorFilter || doctorCentsByInvoice.get(String(i._id))?.has(doctorFilter)) &&
-      (!issuerFilter || String(i.issuedByUserId) === issuerFilter),
+  // Atos faturados do médico (só os do CDC têm fatura: o volume é pequeno)
+  const doctorProcIds = doctorFilter
+    ? (
+        await Procedure.find({
+          doctorId: doctorFilter,
+          invoiceId: { $ne: null },
+        })
+          .select('_id')
+          .lean()
+      ).map(p => p._id)
+    : [];
+
+  // Parte 2/02: com pesquisa, procura em qualquer data (n.º do documento ou
+  // paciente), também nos documentos do Dentoral
+  const searchPatientIds = searchTerm
+    ? (
+        await Patient.find({ $or: patientSearchOr(searchTerm) })
+          .select('_id')
+          .limit(200)
+          .lean()
+      ).map(p => p._id)
+    : [];
+  const searchEsc = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Faturas do CDC: coleção pequena (desde 02/12); o n.º do Moloni procura-se
+  // pelo início ("COL2026/1…") ou por qualquer parte, com índice de clínica
+  const searchFilter: Record<string, unknown> | null = searchTerm
+    ? {
+        $or: [
+          { moloniDocumentNumber: { $regex: searchEsc, $options: 'i' } },
+          ...(searchPatientIds.length ? [{ patientId: { $in: searchPatientIds } }] : []),
+        ],
+        ...(statusFilter ? { status: statusFilter } : {}),
+      }
+    : null;
+  const extraFilter: Record<string, unknown> = {
+    ...(issuerFilter ? { issuedByUserId: new mongoose.Types.ObjectId(issuerFilter) } : {}),
+    ...(doctorFilter ? { 'lines.procedureId': { $in: doctorProcIds } } : {}),
+  };
+  const fullFilter = (clinicId: unknown): Record<string, unknown> => {
+    const base = searchFilter ?? invoiceFilter;
+    // `base` pode ter o seu próprio $or (anuladas, pesquisa): junta-se com $and
+    return Object.keys(extraFilter).length
+      ? { clinicId, $and: [base, extraFilter] }
+      : { clinicId, ...base };
+  };
+
+  // Documentos do Dentoral (só com pesquisa): número → { clinicId, number }
+  // (+ série/tipo), paciente → { patientId }; nunca regex em displayNumber
+  const legacyQuery = searchTerm ? parseLegacyDocQuery(searchTerm) : null;
+  const legacyOr: Record<string, unknown>[] = [
+    ...(legacyQuery
+      ? [
+          {
+            number: legacyQuery.number,
+            ...(legacyQuery.series ? { series: legacyQuery.series } : {}),
+          },
+        ]
+      : []),
+    ...(searchPatientIds.length ? [{ patientId: { $in: searchPatientIds } }] : []),
+  ];
+  const legacyFilter: Record<string, unknown> | null =
+    searchTerm && legacyOr.length
+      ? {
+          clinicId: clinic._id,
+          $or: legacyOr,
+          ...(doctorFilter
+            ? { 'lines.doctorId': new mongoose.Types.ObjectId(doctorFilter) }
+            : {}),
+        }
+      : null;
+
+  const [totalCount, statusAgg, doctorAgg, otherClinicCounts, legacyTotal] = await Promise.all([
+    Invoice.countDocuments(fullFilter(clinic._id) as unknown as InvoiceFilter),
+    // Totais por estado de TODO o conjunto filtrado (não só da página)
+    Invoice.aggregate<{ _id: InvoiceStatus; count: number; cents: number }>([
+      { $match: fullFilter(clinic._id) },
+      { $group: { _id: '$status', count: { $sum: 1 }, cents: { $sum: '$totalCents' } } },
+    ]),
+    // Só as linhas do médico escolhido, tal como foram faturadas
+    doctorFilter
+      ? Invoice.aggregate<{ _id: null; cents: number }>([
+          { $match: { ...fullFilter(clinic._id), status: { $nin: ['voided', 'pending'] } } },
+          { $unwind: '$lines' },
+          { $match: { 'lines.procedureId': { $in: doctorProcIds } } },
+          { $group: { _id: null, cents: { $sum: '$lines.priceCents' } } },
+        ])
+      : Promise.resolve([] as { _id: null; cents: number }[]),
+    Promise.all(
+      clinics
+        .filter(c => String(c._id) !== String(clinic._id))
+        .map(async c => ({
+          slug: c.slug,
+          name: c.name,
+          count: await Invoice.countDocuments(fullFilter(c._id) as unknown as InvoiceFilter),
+        })),
+    ),
+    legacyFilter ? LegacyInvoice.countDocuments(legacyFilter) : Promise.resolve(0),
+  ]);
+  const pg = pageWindow(totalCount, sp.pagina, BILLING_PAGE_SIZE);
+  const lpg = pageWindow(legacyTotal, sp.lpagina, LEGACY_PAGE_SIZE);
+  const [invoices, legacyFoundRaw] = await Promise.all([
+    Invoice.find(fullFilter(clinic._id) as unknown as InvoiceFilter)
+      .sort({ createdAt: -1 })
+      .skip(pg.skip)
+      .limit(BILLING_PAGE_SIZE)
+      .lean(),
+    legacyFilter
+      ? LegacyInvoice.find(legacyFilter)
+          .select('patientId displayNumber docTypeName kind series number issuedAt totalCents paidCents voided lines issuedByLegacyOperator')
+          .sort({ issuedAt: -1 })
+          .skip(lpg.skip)
+          .limit(LEGACY_PAGE_SIZE)
+          .lean()
+      : Promise.resolve([]),
+  ]);
+  // O tipo escrito ("FT 156") afina por cima do número
+  const legacyFound = legacyQuery?.kind
+    ? legacyFoundRaw.filter(
+        l =>
+          l.number !== legacyQuery.number ||
+          l.displayNumber.toUpperCase().startsWith(`${legacyQuery.kind} `),
+      )
+    : legacyFoundRaw;
+
+  // Parte 2/01 e 02: médico de cada ato faturado — a fatura aparece no
+  // filtro de um médico se tiver pelo menos uma linha dele, e o "valor do
+  // médico" é a soma só dessas linhas
+  const procIdsAll = invoices.flatMap(i => (i.lines ?? []).map(l => l.procedureId));
+  const procDocs = procIdsAll.length
+    ? await Procedure.find({ _id: { $in: procIdsAll } }).select('doctorId createdByUserId').lean()
+    : [];
+  const doctorOfProcedure = new Map(
+    procDocs.map(pr => [String(pr._id), pr.doctorId ? String(pr.doctorId) : null]),
   );
+  const doctorCentsByInvoice = new Map(
+    invoices.map(i => [String(i._id), invoiceDoctorCents(i.lines ?? [], doctorOfProcedure)]),
+  );
+  // Auditoria 4: quem REGISTOU cada ato (utilizador), quando não foi a conta
+  // do próprio médico do ato. Atos antigos não têm este dado: não se mostra.
+  const creatorIds = [
+    ...new Set(procDocs.map(p => (p.createdByUserId ? String(p.createdByUserId) : '')).filter(Boolean)),
+  ];
+  const creators = creatorIds.length
+    ? await User.find({ _id: { $in: creatorIds } }).select('name doctorId').lean()
+    : [];
+  const creatorById = new Map(creators.map(u => [String(u._id), u]));
+  const procById = new Map(procDocs.map(p => [String(p._id), p]));
+  const otherRegistrarsOf = (inv: { lines?: { procedureId: unknown }[] | null }) => [
+    ...new Set(
+      (inv.lines ?? [])
+        .map(l => procById.get(String(l.procedureId)))
+        .filter(p => p?.createdByUserId)
+        .map(p => {
+          const u = creatorById.get(String(p!.createdByUserId));
+          if (!u) return '';
+          return u.doctorId && String(u.doctorId) === String(p!.doctorId) ? '' : (u.name as string);
+        })
+        .filter(Boolean),
+    ),
+  ];
   const doctorNameById = new Map(allDoctors.map(d => [String(d._id), d.name]));
-  // Médicos fora da lista dos ativos (ex.: inativos) que aparecem nas faturas
+  // Médicos fora da lista dos ativos (ex.: inativos) nas faturas do CDC e
+  // nas linhas dos documentos do Dentoral; operadores do Dentoral
+  const legacyLineDoctorIds = legacyFound.flatMap(l =>
+    (l.lines ?? []).map(x => (x.doctorId ? String(x.doctorId) : '')).filter(Boolean),
+  );
   const missingDoctorIds = [
     ...new Set(
-      [...doctorOfProcedure.values()].filter(
+      [...doctorOfProcedure.values(), ...legacyLineDoctorIds].filter(
         (id): id is string => !!id && !doctorNameById.has(id),
       ),
     ),
@@ -264,6 +372,37 @@ export default async function FaturacaoPage({
     for (const d of await Doctor.find({ _id: { $in: missingDoctorIds } }).select('name').lean())
       doctorNameById.set(String(d._id), d.name);
   }
+  const operatorKeys = legacyFound
+    .map(l => legacyOperatorKeys(clinic.slug, l.issuedByLegacyOperator))
+    .filter((k): k is NonNullable<typeof k> => k != null);
+  const operatorDoctors = operatorKeys.length
+    ? await Doctor.find({
+        $or: [
+          { legacyId: { $in: operatorKeys.map(k => k.legacyId) } },
+          ...(clinic.slug === 'buraca'
+            ? [{ 'legacyData.buraca.codigo': { $in: operatorKeys.map(k => k.buracaCode) } }]
+            : []),
+        ],
+      })
+        .select('name legacyId legacyData')
+        .lean()
+    : [];
+  const operatorLabel = (op: unknown): string | null => {
+    const k = legacyOperatorKeys(clinic.slug, op as string | null);
+    if (!k) return null;
+    const d = operatorDoctors.find(
+      x =>
+        x.legacyId === k.legacyId ||
+        (k.buracaCode != null &&
+          Number((x.legacyData as { buraca?: { codigo?: unknown } } | null)?.buraca?.codigo) === k.buracaCode),
+    );
+    // Sem correspondência: fica o código do Dentoral, sem inventar nome
+    return d ? d.name : `operador n.º ${String(op)} do Dentoral`;
+  };
+  const legacyDoctorsOf = (l: (typeof legacyFound)[number]) =>
+    [...new Set((l.lines ?? []).map(x => (x.doctorId ? String(x.doctorId) : '')))]
+      .map(id => (id ? (doctorNameById.get(id) ?? '—') : 'Sem médico'))
+      .join(' + ') || '—';
   const doctorsOf = (invId: string) =>
     [...(doctorCentsByInvoice.get(invId)?.keys() ?? [])]
       .map(id => (id ? (doctorNameById.get(id) ?? '—') : 'Sem médico'))
@@ -325,22 +464,14 @@ export default async function FaturacaoPage({
 
   // Totais do conjunto filtrado + repartição por estado (anuladas fora do
   // total cobrado — dinheiro devolvido não é receita)
-  const byStatus = new Map<InvoiceStatus, { count: number; cents: number }>();
-  for (const inv of invoices) {
-    const cur = byStatus.get(inv.status) ?? { count: 0, cents: 0 };
-    cur.count += 1;
-    cur.cents += inv.totalCents;
-    byStatus.set(inv.status, cur);
-  }
-  const collectedCents = invoices
-    .filter(i => i.status !== 'voided' && i.status !== 'pending')
-    .reduce((acc, i) => acc + i.totalCents, 0);
-  // Parte 2/01: só as linhas do médico escolhido
-  const doctorCollectedCents = doctorFilter
-    ? invoices
-        .filter(i => i.status !== 'voided' && i.status !== 'pending')
-        .reduce((acc, i) => acc + doctorCentsOf(String(i._id)), 0)
-    : 0;
+  const byStatus = new Map<InvoiceStatus, { count: number; cents: number }>(
+    statusAgg.map(r => [r._id, { count: r.count, cents: r.cents }]),
+  );
+  const collectedCents = statusAgg
+    .filter(r => r._id !== 'voided' && r._id !== 'pending')
+    .reduce((acc, r) => acc + r.cents, 0);
+  // Parte 2/01: só as linhas do médico escolhido (todo o conjunto filtrado)
+  const doctorCollectedCents = doctorAgg[0]?.cents ?? 0;
 
   const qs = (over: Partial<{ mes: string; estado: string | null }>) => {
     const params = new URLSearchParams();
@@ -356,6 +487,23 @@ export default async function FaturacaoPage({
     if (over.mes === undefined && period.kind === 'year') params.set('ano', period.year);
     if (over.mes === undefined && searchTerm) params.set('q', searchTerm);
     return `/admin/faturacao?${params.toString()}`;
+  };
+  // Auditoria 4: ligações de página mantêm todos os filtros atuais
+  const pageHref = (key: 'pagina' | 'lpagina', n: number) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(sp)) if (typeof v === 'string' && v) params.set(k, v);
+    params.set('clinic', clinic.slug);
+    params.set(key, String(n));
+    return `/admin/faturacao?${params.toString()}`;
+  };
+  const pagerStyle: React.CSSProperties = {
+    display: 'flex',
+    gap: 12,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    padding: '10px 14px',
+    fontSize: '13px',
+    color: '#6A7186',
   };
   const yearOptions = Array.from(
     { length: Number(currentMesLisbon().slice(0, 4)) - 2025 },
@@ -484,7 +632,7 @@ export default async function FaturacaoPage({
         <input type='hidden' name='mes' value={mes} />
         {statusFilter && <input type='hidden' name='estado' value={statusFilter} />}
         <label style={{ fontSize: '12px', color: '#6A7186' }}>
-          Médico (quem lançou)
+          Médico do ato
           <br />
           <select name='medico' defaultValue={doctorFilter ?? ''} style={{ ...filterField, minWidth: 200 }}>
             <option value=''>Todos</option>
@@ -676,7 +824,7 @@ export default async function FaturacaoPage({
                   'Data',
                   'Documento',
                   'Paciente',
-                  'Médico (lançou)',
+                  'Médico do ato',
                   'Faturou',
                   'Meio',
                   'Total',
@@ -765,6 +913,11 @@ export default async function FaturacaoPage({
                       }}
                     >
                       {doctorsOf(String(inv._id))}
+                      {otherRegistrarsOf(inv).length > 0 && (
+                        <span style={{ display: 'block', fontSize: '11px', color: '#6A7186' }}>
+                          Registado por: {otherRegistrarsOf(inv).join(', ')}
+                        </span>
+                      )}
                     </td>
                     <td
                       style={{
@@ -882,6 +1035,25 @@ export default async function FaturacaoPage({
         </div>
       </div>
 
+      {/* Auditoria 4: paginação (antes cortava em 500/2000 sem avisar) */}
+      {totalCount > 0 && (
+        <div style={pagerStyle}>
+          <span>
+            {pg.from}–{pg.to} de {totalCount} {totalCount === 1 ? 'documento' : 'documentos'}
+          </span>
+          {pg.page > 1 && (
+            <Link href={pageHref('pagina', pg.page - 1)} style={{ color: '#2743A6', fontWeight: 600 }}>
+              ← Anteriores
+            </Link>
+          )}
+          {pg.page < pg.pages && (
+            <Link href={pageHref('pagina', pg.page + 1)} style={{ color: '#2743A6', fontWeight: 600 }}>
+              Seguintes →
+            </Link>
+          )}
+        </div>
+      )}
+
       {/* Parte 2/02: documentos do Dentoral encontrados pela pesquisa */}
       {searchTerm && (
         <div
@@ -899,6 +1071,9 @@ export default async function FaturacaoPage({
             Foram emitidos pelo Dentoral, por isso a 2.ª via certificada imprime-se no
             Dentoral. Aqui fica o número, a data e o valor para o encontrar lá; o
             detalhe está na ficha do paciente → Conta-corrente → Histórico Dentoral.
+            {doctorFilter
+              ? ` Só os documentos com linhas de ${doctorNameById.get(doctorFilter) ?? 'este médico'}.`
+              : ''}
           </p>
           {legacyFound.length === 0 ? (
             <p style={{ margin: 0, fontSize: '13px', color: '#6A7186' }}>Nenhum documento do Dentoral encontrado.</p>
@@ -906,11 +1081,11 @@ export default async function FaturacaoPage({
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  {['Data', 'Documento', 'Paciente', 'Total'].map((h, i) => (
+                  {['Data', 'Documento', 'Paciente', 'Médico do ato', 'Emitido por (Dentoral)', 'Total'].map((h, i) => (
                     <th
                       key={h}
                       style={{
-                        textAlign: i === 3 ? 'right' : 'left',
+                        textAlign: i === 5 ? 'right' : 'left',
                         padding: '6px 10px',
                         fontSize: '12px',
                         color: '#6A7186',
@@ -942,14 +1117,48 @@ export default async function FaturacaoPage({
                           {lp?.name ?? '—'}
                         </Link>
                       </td>
+                      <td style={{ padding: '6px 10px', fontSize: '13px' }}>
+                        {legacyDoctorsOf(l)}
+                      </td>
+                      <td style={{ padding: '6px 10px', fontSize: '13px', color: '#454C63' }}>
+                        {/* Só o que o Dentoral guardou; sem dado fica "—" */}
+                        {operatorLabel(l.issuedByLegacyOperator) ?? '—'}
+                      </td>
                       <td style={{ padding: '6px 10px', fontSize: '13px', textAlign: 'right' }}>
                         {formatCents(l.totalCents)}
+                        {doctorFilter && (
+                          <span style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#2743A6' }}>
+                            do médico {formatCents(legacyDoctorCents(l.lines ?? [], doctorFilter))}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+          )}
+          {legacyTotal > LEGACY_PAGE_SIZE && (
+            <div style={pagerStyle}>
+              <span>
+                {lpg.from}–{lpg.to} de {legacyTotal} documentos do Dentoral
+              </span>
+              {lpg.page > 1 && (
+                <Link href={pageHref('lpagina', lpg.page - 1)} style={{ color: '#2743A6', fontWeight: 600 }}>
+                  ← Anteriores
+                </Link>
+              )}
+              {lpg.page < lpg.pages && (
+                <Link href={pageHref('lpagina', lpg.page + 1)} style={{ color: '#2743A6', fontWeight: 600 }}>
+                  Seguintes →
+                </Link>
+              )}
+            </div>
+          )}
+          {searchTerm && !legacyQuery && searchPatientIds.length === 0 && (
+            <p style={{ margin: '8px 0 0', fontSize: '12px', color: '#6A7186' }}>
+              Para os documentos do Dentoral, escreva o número (ex.: «FT CL/156» ou «156») ou o nome / n.º do paciente.
+            </p>
           )}
         </div>
       )}

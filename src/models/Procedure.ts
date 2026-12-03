@@ -211,6 +211,17 @@ const ProcedureSchema = new Schema(
       type: Date,
       default: null, // preenchido quando status passa a 'completed'
     },
+    // Auditoria 4 (03/12/2026): QUEM registou o ato no sistema (utilizador),
+    // separado de `doctorId` (o médico responsável pelo ato). Hoje só o
+    // próprio médico lança atos (consulta e aprovação do plano), por isso
+    // costuma ser a conta dele — mas são informações diferentes e não se
+    // substituem. null nos atos antigos e nos migrados do Dentoral: não se
+    // inventa quem os registou.
+    createdByUserId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
     // --- Cobrança / stock ---------------------------------------------------
     invoiceId: {
       type: Schema.Types.ObjectId,
