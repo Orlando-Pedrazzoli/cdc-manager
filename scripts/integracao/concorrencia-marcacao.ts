@@ -5,11 +5,13 @@
 // tempo. Só uma pode gravar, e as outras têm de receber uma RECUSA normal
 // ("médico ocupado") — nunca um erro inesperado (ex.: chave duplicada).
 //
-// Precisa de um MongoDB a sério com transações (replica set — o Atlas serve)
-// e de uma base de dados SÓ PARA TESTES: o script recusa correr se o nome da
-// base não tiver "teste" ou se for a mesma ligação da app.
+// Precisa de um MongoDB a sério com transações (replica set — o Atlas serve).
+// A ligação pode ser a mesma do .env.local, tal como está: o script liga-se
+// SEMPRE à base `cdc_teste_concorrencia` (ou à de MONGODB_DB_TESTE, que tem
+// de ter "teste" no nome), seja qual for a base escrita na ligação — nunca
+// toca na base da clínica.
 //
-//   $env:MONGODB_URI_TESTE = 'mongodb+srv://…/cdc_teste_concorrencia?…'
+//   $env:MONGODB_URI_TESTE = '<ligação do .env.local>'
 //   npm run test:integracao
 //
 // Cenários (cada ronda usa um médico NOVO, por isso o documento de fecho
@@ -32,8 +34,10 @@ if (!uri) {
   console.error('Defina MONGODB_URI_TESTE (base de testes, com "teste" no nome).');
   process.exit(1);
 }
-if (uri === process.env.MONGODB_URI) {
-  console.error('MONGODB_URI_TESTE não pode ser a base da aplicação.');
+// Base de teste forçada (sobrepõe-se à que vier na ligação)
+const testDbName = process.env.MONGODB_DB_TESTE || 'cdc_teste_concorrencia';
+if (!/teste/i.test(testDbName)) {
+  console.error(`MONGODB_DB_TESTE="${testDbName}" não tem "teste" no nome — não corro aqui.`);
   process.exit(1);
 }
 
@@ -87,9 +91,10 @@ async function book(params: {
 }
 
 async function main() {
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { dbName: testDbName });
   const db = mongoose.connection.db!;
   const dbName = db.databaseName;
+  console.log(`Base de teste: ${dbName}\n`);
   if (!/teste/i.test(dbName)) {
     console.error(`A base "${dbName}" não tem "teste" no nome — não corro aqui.`);
     await mongoose.disconnect();
