@@ -14,18 +14,21 @@ import type { RxBuracaIds } from '@/lib/rx-launch';
 
 /** Projeção para o .select() do Mongoose */
 export const RX_BURACA_SELECT =
-  'legacyData.buraca.prxLink legacyData.buraca.kodakFolder';
+  'legacyData.buraca.prxLink legacyData.buraca.kodakFolder legacyData.buraca.kodakFolderAtual';
 
 /** Lê os códigos da Buraca de uma ficha (lean); null se não tiver nenhum */
 export function rxBuracaIds(patient: unknown): RxBuracaIds | null {
   const b = (patient as { legacyData?: { buraca?: unknown } } | null)
     ?.legacyData?.buraca as
-    | { prxLink?: unknown; kodakFolder?: unknown }
+    | { prxLink?: unknown; kodakFolder?: unknown; kodakFolderAtual?: unknown }
     | null
     | undefined;
   if (!b || typeof b !== 'object') return null;
   const prxLink = typeof b.prxLink === 'string' ? b.prxLink : null;
   const kodakFolder = typeof b.kodakFolder === 'string' ? b.kodakFolder : null;
-  if (!prxLink && !kodakFolder) return null;
-  return { prxLink, kodakFolder };
+  // Pasta confirmada no arquivo atual (scripts/kodak-buraca-ligar.ts)
+  const kodakFolderAtual =
+    typeof b.kodakFolderAtual === 'string' ? b.kodakFolderAtual : null;
+  if (!prxLink && !kodakFolder && !kodakFolderAtual) return null;
+  return { prxLink, kodakFolder, kodakFolderAtual };
 }
