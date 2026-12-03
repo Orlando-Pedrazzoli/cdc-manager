@@ -161,9 +161,19 @@ test('Buraca iRYS: o endereço leva patid (Colombo) e bpatid (Buraca)', () => {
   assert.match(q.get('bpatid')!, /^P\d{7}$/);
 });
 
-test('Buraca Kodak: sempre a pasta nova (o código antigo pode ser outra pessoa)', () => {
-  // 03/12: Niza Seidi é N0000001 no arquivo atual e não tinha esse código
-  assert.equal(buracaKodakFolder(501234, 'Luís Costa', 'l0000005'), 'L5501234');
+test('Buraca Kodak: pasta confirmada no arquivo atual, senão a pasta nova', () => {
+  // 03/12: o código antigo da rx_kodak (legacyData.buraca.kodakFolder) nunca
+  // entra — Niza Seidi é N0000001 no arquivo atual e não tinha esse código
+  assert.equal(buracaKodakFolder(501234, 'Luís Costa', 'l0000005'), 'L0000005');
+  const q0 = query(
+    kodakLaunchUrl({
+      folder: 'L0002000',
+      name: 'Luís Costa',
+      processNumber: 501234,
+      buraca: { kodakFolder: 'L0000009' },
+    })!,
+  );
+  assert.equal(q0.get('bdir'), 'L.RVG\\L5501234');
   assert.equal(buracaKodakFolder(510763, 'Niza Todja Fernandes Seidi', null), 'N5510763');
   assert.equal(buracaKodakFolder(501234, 'Luís Costa', null), 'L5501234');
   assert.equal(buracaKodakFolder(501234, 'Luís Costa', 'C:\\X\\L.RVG\\L0000005'), 'L5501234');
@@ -176,11 +186,11 @@ test('Buraca Kodak: o endereço leva dir (Colombo) e bdir (Buraca)', () => {
       folder: 'L0002000',
       name: 'Luís Costa',
       processNumber: 501234,
-      buraca: { kodakFolder: 'L0000005' },
+      buraca: { kodakFolder: 'L0000009', kodakFolderAtual: 'L0000005' },
     })!,
   );
   assert.equal(q.get('dir'), 'L.RVG\\L0002000');
-  assert.equal(q.get('bdir'), 'L.RVG\\L5501234');
+  assert.equal(q.get('bdir'), 'L.RVG\\L0000005');
   const m = LAUNCHER_DIR.exec(q.get('bdir')!);
   assert.ok(m && m[1] === m[2]);
   // Sem dados da Buraca: pasta nova pelo processo
