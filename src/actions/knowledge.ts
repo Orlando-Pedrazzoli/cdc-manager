@@ -114,7 +114,7 @@ export async function setKnowledgeArticleStateAction(
     const $set: Record<string, unknown> = { updatedByUserId: user.id };
     if (typeof change.published === 'boolean') $set.published = change.published;
     if (typeof change.active === 'boolean') $set.active = change.active;
-    const art = await KnowledgeArticle.findByIdAndUpdate(id, { $set }, { new: true })
+    const art = await KnowledgeArticle.findByIdAndUpdate(id, { $set }, { returnDocument: 'after' })
       .select('title')
       .lean();
     if (!art) return { error: 'Artigo não encontrado.' };

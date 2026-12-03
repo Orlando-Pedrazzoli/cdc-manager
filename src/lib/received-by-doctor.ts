@@ -10,6 +10,8 @@
 // valor pago na data do 1.º pagamento. Funções puras, contas em cêntimos.
 // =============================================================================
 
+import { splitByWeight } from '@/lib/cash-close';
+
 export interface ReceivedInvoice {
   totalCents: number;
   status?: string | null;
@@ -38,9 +40,10 @@ export function paymentsInRange(
 
 /**
  * Recebido por médico no período. `doctorOfProcedure` devolve o médico do ato
- * (ou null). O que não tem médico fica na chave "".
- * Arredondamento: o resto de cada pagamento vai para a última linha, para a
- * soma por médico bater ao cêntimo com o total recebido.
+ * (ou null). Cada pagamento divide-se só pelas linhas com valor (auditoria 5,
+ * 03/12: uma linha a 0 € não recebe parte do pagamento); se nenhuma linha tiver
+ * valor, o pagamento fica em "" (sem médico), sem divisão arbitrária. A soma
+ * bate sempre ao cêntimo com o pagamento (lib/cash-close.ts → splitByWeight).
  */
 export function receivedByDoctor(
   invoices: ReceivedInvoice[],
@@ -49,24 +52,18 @@ export function receivedByDoctor(
   to: Date,
 ): Map<string, number> {
   const out = new Map<string, number>();
-  const add = (k: string, v: number) => out.set(k, (out.get(k) ?? 0) + v);
   for (const inv of invoices) {
     if (inv.status === 'voided') continue;
     const pays = paymentsInRange(inv, from, to);
-    if (pays.length === 0 || inv.lines.length === 0) continue;
-    const linesTotal = inv.lines.reduce((s, l) => s + l.priceCents, 0);
+    if (pays.length === 0) continue;
+    const weights = inv.lines.map(l => ({
+      doctorId: doctorOfProcedure(String(l.procedureId)) ?? '',
+      weight: Math.max(0, l.priceCents),
+    }));
     for (const p of pays) {
-      let given = 0;
-      inv.lines.forEach((l, i) => {
-        const share =
-          i === inv.lines.length - 1
-            ? p.amountCents - given
-            : linesTotal > 0
-              ? Math.round((p.amountCents * l.priceCents) / linesTotal)
-              : 0;
-        given += share;
-        add(doctorOfProcedure(String(l.procedureId)) ?? '', share);
-      });
+      for (const [k, v] of Object.entries(splitByWeight(p.amountCents, weights))) {
+        out.set(k, (out.get(k) ?? 0) + v);
+      }
     }
   }
   return out;

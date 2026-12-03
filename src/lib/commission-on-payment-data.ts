@@ -13,6 +13,8 @@ import Procedure from '@/models/Procedure';
 import {
   COMMISSION_ON_PAYMENT_FROM,
   commissionEventsForInvoice,
+  commissionLineStates,
+  type CommissionLineState,
   pendingForProcedure,
   type CommissionEvent,
   type CommissionInvoice,
@@ -191,6 +193,8 @@ export async function loadPendingCommission(params: {
     .lean()) as unknown as CommissionInvoice[];
   const procById = new Map(procs.map(p => [String(p._id), p]));
   const eventsByProc = new Map<string, CommissionEvent[]>();
+  // Linha em vigor de cada ato (fatura não anulada, linha não creditada)
+  const currentLine = new Map<string, CommissionLineState>();
   for (const inv of invoices) {
     for (const e of commissionEventsForInvoice(inv, procById)) {
       if (e.at.getTime() > now.getTime()) continue;
@@ -198,10 +202,17 @@ export async function loadPendingCommission(params: {
       arr.push(e);
       eventsByProc.set(e.procedureId, arr);
     }
+    for (const st of commissionLineStates(inv, procById, now)) {
+      if (!st.off) currentLine.set(st.procedureId, st);
+    }
   }
   const rows: PendingCommissionRow[] = [];
   for (const p of procs) {
-    const st = pendingForProcedure(p, eventsByProc.get(String(p._id)) ?? []);
+    const st = pendingForProcedure(
+      p,
+      eventsByProc.get(String(p._id)) ?? [],
+      currentLine.get(String(p._id)) ?? null,
+    );
     if (st.pendingCents <= 0) continue;
     rows.push({ proc: p, ...st, invoiced: p.status === 'invoiced' || !!p.invoiceId });
   }

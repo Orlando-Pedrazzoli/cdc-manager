@@ -16,10 +16,16 @@
 //     sobre valor cobrado − custo, ou fixa): descontos e custo de laboratório
 //     contam como antes.
 //   · Ato feito e ainda não cobrado/pago: não conta. Fica em "por receber".
-//   · Nota de crédito de VALOR: baixa o total em dívida, logo a fração sobe.
+//   · Nota de crédito de VALOR (auditoria 5, 03/12): NÃO é dinheiro recebido.
+//     Não aumenta o recebido nem a comissão ganha: baixa o que falta pagar e,
+//     com isso, o teto da comissão (fatura de 500 €, 400 € pagos e 100 € de
+//     nota de crédito → o médico ganha a comissão de 400 €, e nada fica por
+//     receber). Antes, a nota de crédito completava a comissão como se fosse
+//     um pagamento.
 //   · Nota de crédito de LINHAS, nota de crédito total ou anulação: o que a
 //     linha já tinha ganho é estornado no momento da nota (no mês da nota).
-//     Se a linha volta à cobrança, ganha de novo com a fatura nova.
+//     Se a linha volta à cobrança, ganha de novo com a fatura nova. Numa nota
+//     de LINHAS, o dinheiro já pago passa a contar para as linhas que ficam.
 //   · Atos executados ATÉ 02/12 ficam com a regra antiga (comissão no mês da
 //     execução, lib/commission-accounting.ts): nenhum ato conta duas vezes.
 //   · A dívida antiga do Dentoral não dá comissão (decisão de 02/12).
@@ -88,7 +94,22 @@ export interface CommissionEvent {
   kind: CommissionEventKind;
   /** Comissão ganha (+) ou estornada (−) neste movimento */
   commissionCents: number;
-  /** Parte do valor da linha recebida (+) ou estornada (−) neste movimento */
+  /** Parte dos PAGAMENTOS atribuída à linha (+) ou retirada (−) neste
+   *  movimento. Nunca inclui notas de crédito: só dinheiro que entrou. */
+  receivedCents: number;
+}
+
+/** Estado de uma linha da regra nova numa fatura, num instante */
+export interface CommissionLineState {
+  procedureId: string;
+  /** Linha fora (fatura anulada / nota de crédito de linhas) */
+  off: boolean;
+  /** Comissão máxima que a linha ainda pode ganhar (desce com notas de valor) */
+  commissionCapCents: number;
+  /** Valor que se espera receber pela linha (valor − notas de valor, pró-rata) */
+  expectedCents: number;
+  /** Já ganho e já recebido (acumulados) */
+  earnedCents: number;
   receivedCents: number;
 }
 
@@ -145,6 +166,27 @@ export function commissionEventsForInvoice(
   inv: CommissionInvoice,
   procById: Map<string, CommissionProc>,
 ): CommissionEvent[] {
+  return walkInvoice(inv, procById).events;
+}
+
+/**
+ * Estado de cada linha da regra nova depois dos movimentos até `at`
+ * (por omissão, todos). Serve o "por receber": teto da comissão e o que
+ * falta pagar, já com as notas de crédito de valor.
+ */
+export function commissionLineStates(
+  inv: CommissionInvoice,
+  procById: Map<string, CommissionProc>,
+  at?: Date,
+): CommissionLineState[] {
+  return walkInvoice(inv, procById, at).states;
+}
+
+function walkInvoice(
+  inv: CommissionInvoice,
+  procById: Map<string, CommissionProc>,
+  until?: Date,
+): { events: CommissionEvent[]; states: CommissionLineState[] } {
   const eligible: { i: number; procedureId: string; proc: CommissionProc; lineCents: number }[] = [];
   inv.lines.forEach((l, i) => {
     const id = String(l.procedureId);
@@ -153,7 +195,7 @@ export function commissionEventsForInvoice(
     if (!isCommissionOnPayment(proc.executedAt, proc.createdAt)) return;
     eligible.push({ i, procedureId: id, proc, lineCents: l.priceCents });
   });
-  if (eligible.length === 0) return [];
+  if (eligible.length === 0) return { events: [], states: [] };
 
   const invoiceId = String(inv._id);
   const earned = new Map<number, number>();
@@ -164,14 +206,21 @@ export function commissionEventsForInvoice(
   let voided = false;
   const events: CommissionEvent[] = [];
 
+  // Total que se espera receber pelas linhas que ficam (sem as creditadas)
+  const linesBase = () =>
+    inv.totalCents -
+    inv.lines.reduce((s, l, i) => (credited.has(i) ? s + l.priceCents : s), 0);
+
   for (const step of stepsOf(inv)) {
+    if (until && step.at.getTime() > until.getTime()) break;
     let kind: CommissionEventKind;
     if (step.type === 'pay') {
       cumPaid += step.amount;
       kind = 'payment';
     } else if (step.type === 'value') {
+      // Não é dinheiro: só baixa o teto (ver commissionLineStates)
       valueCredited += step.amount;
-      kind = 'credit';
+      continue;
     } else if (step.type === 'lines') {
       for (const i of step.indexes) credited.add(i);
       kind = 'void';
@@ -180,12 +229,9 @@ export function commissionEventsForInvoice(
       kind = 'void';
     }
 
-    const creditedLinesCents = inv.lines.reduce(
-      (s, l, i) => (credited.has(i) ? s + l.priceCents : s),
-      0,
-    );
-    const effTotal = inv.totalCents - valueCredited - creditedLinesCents;
-    const ratio = voided ? 0 : effTotal <= 0 ? 1 : Math.min(1, cumPaid / effTotal);
+    const base = linesBase();
+    // Fração PAGA das linhas que ficam: só pagamentos, nunca notas de crédito
+    const ratio = voided ? 0 : base <= 0 ? 0 : Math.min(1, cumPaid / base);
 
     for (const e of eligible) {
       const off = voided || credited.has(e.i);
@@ -207,7 +253,22 @@ export function commissionEventsForInvoice(
       });
     }
   }
-  return events;
+
+  const base = linesBase();
+  // Parte do total que ainda se espera receber depois das notas de valor
+  const capRatio = base <= 0 ? 0 : Math.max(0, Math.min(1, (base - valueCredited) / base));
+  const states: CommissionLineState[] = eligible.map(e => {
+    const off = voided || credited.has(e.i);
+    return {
+      procedureId: e.procedureId,
+      off,
+      commissionCapCents: off ? 0 : Math.round(e.proc.commissionCents * capRatio),
+      expectedCents: off ? 0 : Math.round(e.lineCents * capRatio),
+      earnedCents: earned.get(e.i) ?? 0,
+      receivedCents: received.get(e.i) ?? 0,
+    };
+  });
+  return { events, states };
 }
 
 /** Movimentos dentro de [from, to) */
@@ -243,15 +304,20 @@ export interface PendingCommission {
 export function pendingForProcedure(
   proc: { commissionCents: number; priceCents: number },
   events: CommissionEvent[],
+  /** Estado da linha na fatura em curso (com notas de crédito de valor).
+   *  Sem fatura: o ato inteiro está por receber. */
+  current?: CommissionLineState | null,
 ): PendingCommission {
   const earned = events.reduce((s, e) => s + e.commissionCents, 0);
   const received = events.reduce((s, e) => s + e.receivedCents, 0);
+  const cap = current && !current.off ? current.commissionCapCents : proc.commissionCents;
+  const expected = current && !current.off ? current.expectedCents : proc.priceCents;
   return {
     commissionCents: proc.commissionCents,
     earnedCents: earned,
-    pendingCents: Math.max(0, proc.commissionCents - earned),
+    pendingCents: Math.max(0, cap - earned),
     receivedCents: received,
-    dueCents: Math.max(0, proc.priceCents - received),
+    dueCents: Math.max(0, expected - received),
   };
 }
 

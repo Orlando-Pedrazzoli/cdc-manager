@@ -125,7 +125,7 @@ export async function setExpiryItemActiveAction(
     const item = await ExpiryItem.findByIdAndUpdate(
       id,
       { $set: { active, updatedByUserId: user.id } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .select('name')
       .lean();

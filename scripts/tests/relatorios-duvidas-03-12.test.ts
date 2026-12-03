@@ -77,3 +77,64 @@ test('recebido: fatura anulada não conta; documento antigo conta pela data de p
   const r = receivedByDoctor([voided, old], () => 'dr', ...DEC);
   assert.equal(r.get('dr'), 1_000);
 });
+
+test('recebido: linha a 0 € não leva parte do pagamento (auditoria 5)', () => {
+  const inv: ReceivedInvoice = {
+    totalCents: 6_000,
+    lines: [
+      { procedureId: 'pago', priceCents: 6_000 },
+      { procedureId: 'gratis', priceCents: 0 },
+    ],
+    payments: [{ amountCents: 6_000, paidAt: D('2026-12-05T10:00:00Z') }],
+  };
+  const r = receivedByDoctor([inv], id => (id === 'pago' ? 'dr1' : 'dr2'), ...DEC);
+  assert.equal(r.get('dr1'), 6_000);
+  assert.equal(r.get('dr2') ?? 0, 0);
+});
+
+test('recebido: só linhas a 0 € → fica sem médico, sem divisão arbitrária', () => {
+  const inv: ReceivedInvoice = {
+    totalCents: 0,
+    lines: [
+      { procedureId: 'a', priceCents: 0 },
+      { procedureId: 'b', priceCents: 0 },
+    ],
+    payments: [{ amountCents: 500, paidAt: D('2026-12-05T10:00:00Z') }],
+  };
+  const r = receivedByDoctor([inv], id => id, ...DEC);
+  assert.equal(r.get(''), 500);
+  assert.equal(r.get('a') ?? 0, 0);
+});
+
+test('recebido: três médicos, parcial e cêntimos — soma exata', () => {
+  const inv: ReceivedInvoice = {
+    totalCents: 10_000,
+    lines: [
+      { procedureId: 'a', priceCents: 3_333 },
+      { procedureId: 'b', priceCents: 3_333 },
+      { procedureId: 'c', priceCents: 3_334 },
+    ],
+    payments: [{ amountCents: 1_001, paidAt: D('2026-12-05T10:00:00Z') }],
+  };
+  const r = receivedByDoctor([inv], id => id, ...DEC);
+  assert.equal([...r.values()].reduce((s, v) => s + v, 0), 1_001);
+  assert.equal(r.size, 3);
+});
+
+test('fecho de caixa: splitByWeight com linha a 0 € e com todas a 0 €', async () => {
+  const { splitByWeight } = await import('../../src/lib/cash-close');
+  assert.deepEqual(
+    splitByWeight(6_000, [
+      { doctorId: 'a', weight: 6_000 },
+      { doctorId: 'b', weight: 0 },
+    ]),
+    { a: 6_000 },
+  );
+  assert.deepEqual(
+    splitByWeight(500, [
+      { doctorId: 'a', weight: 0 },
+      { doctorId: 'b', weight: 0 },
+    ]),
+    { '': 500 },
+  );
+});

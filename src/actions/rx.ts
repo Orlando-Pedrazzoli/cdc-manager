@@ -274,7 +274,7 @@ export async function advanceRxRequestAction(
             : {}),
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!updated) {
       return { error: 'O pedido mudou de estado entretanto — atualize.' };
@@ -335,7 +335,7 @@ export async function cancelRxRequestAction(
           cancelReason: reason,
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!updated) {
       return { error: 'O pedido mudou de estado entretanto — atualize.' };
@@ -526,7 +526,7 @@ export async function saveRxReportAction(
     const reserved = await RxRequest.findOneAndUpdate(
       { _id: req._id, status: 'done', report: null },
       { $set: { report: { text, doctorId, writtenAt, documentId: null } } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!reserved) return { error: 'Esta radiografia já tem relatório.' };
 
