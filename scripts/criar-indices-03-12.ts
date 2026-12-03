@@ -1,0 +1,73 @@
+// 📄 scripts/criar-indices-03-12.ts
+// =============================================================================
+// Índices novos de 03/12/2026. Nesta aplicação o Mongoose NÃO cria os índices
+// sozinho ao arrancar (a ligação usa bufferCommands: false), por isso cada
+// índice novo é criado por um script — como os fix-*-index.ts anteriores.
+//
+//   1. legacyinvoices { clinicId: 1, number: 1, issuedAt: -1 }
+//      Pesquisa dos documentos do Dentoral por número na Faturação
+//      (auditoria 4). Sem ele, o explain de 03/12 leu 330 784 documentos.
+//   2. cashshiftcloses { clinicId: 1, day: 1 } ÚNICO
+//      Um fecho do turno da manhã por clínica e por dia (fecho de caixa).
+//
+// Só CRIA índices (createIndex é idempotente). Não apaga nem altera nenhum
+// índice ou documento — de propósito não usa syncIndexes, que apaga os
+// índices que não estejam no schema.
+//
+// Correr (PowerShell, pasta do projeto):
+//   npx tsx --env-file=.env.local scripts/criar-indices-03-12.ts           (simulação)
+//   npx tsx --env-file=.env.local scripts/criar-indices-03-12.ts --apply   (cria)
+// =============================================================================
+
+import mongoose from 'mongoose';
+
+const WANTED: {
+  collection: string;
+  key: Record<string, 1 | -1>;
+  options: { name: string; unique?: boolean };
+}[] = [
+  {
+    collection: 'legacyinvoices',
+    key: { clinicId: 1, number: 1, issuedAt: -1 },
+    options: { name: 'clinicId_1_number_1_issuedAt_-1' },
+  },
+  {
+    collection: 'cashshiftcloses',
+    key: { clinicId: 1, day: 1 },
+    options: { name: 'clinicId_1_day_1', unique: true },
+  },
+];
+
+async function main() {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) throw new Error('MONGODB_URI não definida (usa --env-file=.env.local).');
+  const apply = process.argv.includes('--apply');
+  await mongoose.connect(uri);
+  const db = mongoose.connection.db!;
+  console.log(apply ? '\n*** A CRIAR ***\n' : '\nSIMULAÇÃO (nada é criado). Para criar: --apply\n');
+
+  for (const w of WANTED) {
+    const exists = (await db.listCollections({ name: w.collection }).toArray()).length > 0;
+    const indexes = exists ? await db.collection(w.collection).indexes() : [];
+    const has = indexes.some(i => JSON.stringify(i.key) === JSON.stringify(w.key));
+    const label = `${w.collection} ${JSON.stringify(w.key)}${w.options.unique ? ' (único)' : ''}`;
+    if (has) {
+      console.log(`✓ já existe: ${label}`);
+      continue;
+    }
+    if (!apply) {
+      console.log(`→ seria criado: ${label}${exists ? '' : ' (coleção ainda vazia/inexistente)'}`);
+      continue;
+    }
+    const t0 = Date.now();
+    await db.collection(w.collection).createIndex(w.key, w.options);
+    console.log(`✔ criado: ${label} em ${Date.now() - t0} ms`);
+  }
+  await mongoose.disconnect();
+}
+
+main().catch(async err => {
+  console.error('✖', err);
+  await mongoose.disconnect().catch(() => undefined);
+  process.exit(1);
+});
