@@ -80,7 +80,20 @@ async function main() {
     );
   }
   console.log(`\nTotal do mês: ${eur(tot)} · Por receber hoje: ${eur(totPend)}`);
-  console.log(`Movimentos de pagamento no mês: ${paid.length}\n`);
+
+  console.log(`\nMovimentos de pagamento no mês: ${paid.length}`);
+  for (const m of paid) {
+    console.log(
+      `  ${m.at.toISOString().slice(0, 16)} · ${name.get(String(m.proc.doctorId)) ?? String(m.proc.doctorId)} · ${m.proc.nameSnapshot} · ${m.kind} · recebido ${eur(m.receivedCents)} · comissão ${eur(m.commissionCents)}`,
+    );
+  }
+  console.log(`\nAtos com comissão por receber hoje: ${pending.length}`);
+  for (const p of pending) {
+    console.log(
+      `  ${(p.proc.executedAt ?? p.proc.createdAt)?.toISOString().slice(0, 16)} · médico ${name.get(String(p.proc.doctorId)) ?? String(p.proc.doctorId)} · ${p.proc.nameSnapshot} · estado ${p.proc.status} · valor ${eur(p.proc.priceCents)} · falta pagar ${eur(p.dueCents)} · por receber ${eur(p.pendingCents)}`,
+    );
+  }
+  console.log('');
   await mongoose.disconnect();
 }
 
