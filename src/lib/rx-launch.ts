@@ -95,9 +95,14 @@ export function irysLaunchUrl(patient: {
 //         processo do CDC) — fora de tudo o que o Dentoral atribuiu (P + n.º
 //         antigo da Buraca, sempre abaixo de 500 000), por isso nunca abre
 //         outra pessoa; o iRYS cria o paciente na 1.ª vez.
-//   Kodak bdir   = pasta da Buraca (legacyData.buraca.kodakFolder) ou a pasta
-//         nova do CDC (kodakNewFolder: inicial + 5 000 000 + processo), que
-//         também não colide com as sequências do Dentoral.
+//   Kodak bdir   = SEMPRE a pasta nova do CDC (kodakNewFolder: inicial +
+//         5 000 000 + processo). Ensaio no gabinete a 03/12/2026: os códigos da
+//         rx_kodak da Buraca (1 852, em legacyData.buraca.kodakFolder) NÃO
+//         correspondem ao arquivo Kodak em uso (32 pacientes; ex.: Niza Seidi
+//         é N0000001 no PATIENTS.DBF e não tinha esse código na ficha). A
+//         Buraca teve três arquivos e a numeração recomeçou em cada um: um
+//         código antigo pode ser OUTRA pessoa no arquivo atual. Até se ligarem
+//         esses pacientes às pastas certas, o código antigo não se usa.
 
 export interface RxBuracaIds {
   prxLink?: string | null;
@@ -118,15 +123,19 @@ export function buracaIrysPatId(
   return irysPatId(BURACA_IRYS_NEW_OFFSET + processNumber);
 }
 
-/** Pasta do paciente no arquivo Kodak da Buraca (código, sem caminho) */
+/**
+ * Pasta do paciente no arquivo Kodak da Buraca (código, sem caminho).
+ * O código antigo da Buraca (legacyFolder) é IGNORADO de propósito — ver o
+ * comentário acima (03/12/2026). Fica o parâmetro para quando os pacientes
+ * do arquivo atual estiverem ligados às pastas certas.
+ */
 export function buracaKodakFolder(
   processNumber: number | null | undefined,
   name: string | null | undefined,
-  legacyFolder: string | null | undefined,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  _legacyFolder?: string | null,
 ): string | null {
-  const raw = (legacyFolder ?? '').trim();
-  const legacy = /[\\/]/.test(raw) ? null : normalizeKodakFolder(raw);
-  return legacy ?? kodakNewFolder(processNumber, name);
+  return kodakNewFolder(processNumber, name);
 }
 
 /** Código de pasta do CS Imaging: inicial (letra, dígito ou "(") + 7 dígitos */
