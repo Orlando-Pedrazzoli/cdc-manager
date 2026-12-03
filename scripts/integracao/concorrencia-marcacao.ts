@@ -19,7 +19,9 @@
 //   A. 20 rondas com 2 receções em paralelo
 //   B. 20 rondas com 5 receções em paralelo
 //   C. 10 rondas com 5 receções, horários que se sobrepõem em parte
-//      (10:00–10:30 contra 10:15–10:45 …) — também só uma pode gravar
+//      (10:00–10:30, 10:15–10:45, 10:30–11:00, 10:45–11:15, 11:00–11:30).
+//      Aqui podem gravar várias (10:00, 10:30 e 11:00 não chocam entre si):
+//      a regra é que NENHUMA das gravadas se sobreponha a outra.
 //
 // Limpeza: apaga APENAS o que o próprio teste criou (a clínica, as marcações
 // dessa clínica e os documentos de fecho dos médicos/clínica do teste). Não
@@ -131,15 +133,34 @@ async function main() {
             return book({ clinicId, doctorId, startAt, endAt });
           }),
         );
-        const saved = await db
+        const savedDocs = await db
           .collection('appointments')
-          .countDocuments({ doctorId, clinicId });
+          .find({ doctorId, clinicId })
+          .sort({ startAt: 1 })
+          .toArray();
+        const saved = savedDocs.length;
         const ok = results.filter(r => r === 'ok').length;
         const errors = results.filter(r => r === 'erro').length;
-        const pass = saved === 1 && ok === 1 && errors === 0;
+        // Nenhuma gravada pode sobrepor-se a outra (ordenadas por início)
+        const overlaps = savedDocs.some(
+          (d, i) =>
+            i > 0 &&
+            (d.startAt as Date).getTime() <
+              (savedDocs[i - 1].endAt as Date).getTime(),
+        );
+        const pass =
+          saved >= 1 &&
+          ok === saved &&
+          errors === 0 &&
+          !overlaps &&
+          (sc.offsetMin > 0 || saved === 1);
         if (!pass) failures++;
+        const hhmm = (d: Date) => d.toISOString().slice(11, 16);
+        const times = savedDocs
+          .map(d => `${hhmm(d.startAt as Date)}–${hhmm(d.endAt as Date)}`)
+          .join(', ');
         console.log(
-          `${pass ? '✓' : '✗'} ${sc.label}: ${sc.parallel} em paralelo, ronda ${round + 1}: gravadas ${saved}, aceites ${ok}, recusadas ${results.filter(r => r === 'recusada').length}, erros ${errors}`,
+          `${pass ? '✓' : '✗'} ${sc.label}: ${sc.parallel} em paralelo, ronda ${round + 1}: gravadas ${saved} (${times}), aceites ${ok}, recusadas ${results.filter(r => r === 'recusada').length}, erros ${errors}${overlaps ? ' — SOBREPOSTAS' : ''}`,
         );
       }
     }
@@ -163,10 +184,10 @@ async function main() {
     for (const u of [...new Set(unexpected)]) console.error(`  - ${u}`);
   }
   if (failures) {
-    console.error(`\n${failures} ronda(s) falharam — a proteção NÃO está a funcionar.`);
+    console.error(`\n${failures} ronda(s) falharam — ver as linhas com ✗.`);
     process.exit(1);
   }
-  console.log('\nOK: em todas as rondas gravou exatamente uma marcação, sem erros inesperados.');
+  console.log('\nOK: nenhuma marcação sobreposta, A e B com exatamente uma gravada, sem erros inesperados.');
 }
 
 void main();
