@@ -190,7 +190,7 @@ export function PartialCreditNoteModal({
                 />
                 <span>
                   <strong>Sim</strong> — o erro está nos tratamentos: ficam
-                  anulados e, se o mês já fechou, a comissão é estornada.
+                  anulados e a comissão já ganha é estornada.
                 </span>
               </label>
               <label style={optionStyle(voidProcedures === 'false')}>
