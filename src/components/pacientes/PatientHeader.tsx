@@ -42,12 +42,15 @@ import { Modal } from '@/components/ui/Modal';
 import { PatientStatusBadge } from '@/components/ui/Badge';
 import { GdprConsentButton } from '@/components/pacientes/GdprConsentButton';
 import { RxLaunchButtons } from '@/components/rx/RxLaunchButton';
+import type { RxBuracaIds } from '@/lib/rx-launch';
 
 export interface PatientHeaderData {
   id: string;
   processNumber: number | null;
   /** Pasta do paciente no Kodak / CS Imaging (null = sem pasta) */
   kodakFolder: string | null;
+  /** Códigos de Raio-X da Buraca (legacyData.buraca) — lib/rx-buraca */
+  rxBuraca?: RxBuracaIds | null;
   name: string;
   status: string;
   birthDate: string | null; // ISO
@@ -467,6 +470,7 @@ export function PatientHeader({ patient }: { patient: PatientHeaderData }) {
             processNumber={patient.processNumber}
             kodakFolder={patient.kodakFolder}
             name={patient.name}
+            buraca={patient.rxBuraca}
           />
         )}
         {patient.status === 'active' && (

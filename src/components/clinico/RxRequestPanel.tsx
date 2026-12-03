@@ -26,6 +26,7 @@ import { RX_REPORT_MAX } from '@/lib/rx-report';
 import { SignaturePad } from '@/components/clinico/SignaturePad';
 import { ResetSafeSelect } from '@/components/ui/ResetSafeSelect';
 import { RxLaunchButtons } from '@/components/rx/RxLaunchButton';
+import type { RxBuracaIds } from '@/lib/rx-launch';
 import {
   RX_MODALITIES_OFFERED,
   rxModalityUsesTeeth,
@@ -73,6 +74,8 @@ export function RxRequestPanel({
     processNumber: number | null;
     kodakFolder: string | null;
     name: string;
+    /** Códigos de Raio-X da Buraca (lib/rx-buraca) */
+    buraca?: RxBuracaIds | null;
   };
 }) {
   const [modality, setModality] = useState<RxModality>('periapical');
@@ -153,6 +156,7 @@ export function RxRequestPanel({
               processNumber={patient.processNumber}
               kodakFolder={patient.kodakFolder}
               name={patient.name}
+              buraca={patient.buraca}
               size='sm'
             />
           </span>

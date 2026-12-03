@@ -16,6 +16,7 @@
 // =============================================================================
 
 import { ensureKodakFolder } from '@/lib/rx-folder';
+import { RX_BURACA_SELECT, rxBuracaIds } from '@/lib/rx-buraca';
 import { logDoctorPatientView } from '@/lib/patient-access-data';
 import Link from 'next/link';
 import { ArrowLeft, TriangleAlert } from 'lucide-react';
@@ -168,6 +169,8 @@ export default async function ConsultationPage({
   ] = await Promise.all([
     Patient.findById(appt.patientId)
       .select('name processNumber birthDate kodakFolder photoPublicId')
+      // + códigos de Raio-X da Buraca (lib/rx-buraca); os .select() somam-se
+      .select(RX_BURACA_SELECT)
       .lean(),
     getClinicById(String(appt.clinicId)),
     TreatmentType.find({ active: true })
@@ -707,6 +710,7 @@ export default async function ConsultationPage({
                       processNumber: patient.processNumber ?? null,
                       kodakFolder: kodakFolder,
                       name: patient.name,
+                      buraca: rxBuracaIds(patient),
                     }
                   : undefined
               }

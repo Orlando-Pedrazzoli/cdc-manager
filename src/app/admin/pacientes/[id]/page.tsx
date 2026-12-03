@@ -14,6 +14,7 @@
 // =============================================================================
 
 import { ensureKodakFolder } from '@/lib/rx-folder';
+import { rxBuracaIds } from '@/lib/rx-buraca';
 import { PatientBudgets } from '@/components/orcamentos/PatientBudgets';
 import { getOrganization } from '@/models/Organization';
 import { gdprConsentText } from '@/lib/domain';
@@ -147,6 +148,7 @@ export default async function PatientPage({
     id,
     processNumber: patient.processNumber ?? null,
     kodakFolder: await ensureKodakFolder(patient),
+    rxBuraca: rxBuracaIds(patient),
     name: patient.name,
     status: patient.status,
     birthDate: patient.birthDate ? patient.birthDate.toISOString() : null,

@@ -38,6 +38,20 @@ Remover:
 [Net.ServicePointManager]::SecurityProtocol='Tls12'; iex (New-Object Net.WebClient).DownloadString('https://www.cdcclinicas.com/rx-agent/desinstalar.ps1')
 ```
 
+## Clínica do posto (lançador v3 / instalador 5, 03/12/2026)
+
+A Buraca tem um iRYS e um arquivo Kodak **próprios**: o `P` + processo e a pasta Kodak do Colombo podem
+pertencer a outra pessoa na Buraca. Por isso:
+
+- Os botões levam também os códigos da Buraca: `bpatid` (iRYS) e `bdir` (Kodak) — `src/lib/rx-launch.ts`,
+  a partir de `legacyData.buraca.prxLink` / `legacyData.buraca.kodakFolder` (`src/lib/rx-buraca.ts`).
+  Sem código da Buraca: iRYS `P` + (2 000 000 + processo); Kodak a pasta nova (inicial + 5 000 000 + processo).
+- O instalador grava `clinica` no config: pela rede (192.168.10.x = Buraca, 192.30.20.x = Colombo) ou por
+  `$env:CDC_RX_CLINICA = 'buraca'`. Na Buraca a raiz do Kodak é `C:\Users\Public\Documents\Carestream\DB`
+  (o `Z:` da Buraca é um arquivo antigo parado e nunca é usado).
+- Num posto da Buraca o lançador usa **só** `bpatid` / `bdir` (recusa se faltarem) e chama o Kodak como o
+  Dentoral da Buraca: `-P<pasta> -N<nome próprio> -F<apelido>`. No Colombo nada muda (`clinica` em falta = Colombo).
+
 ## Configuração do posto (`cdc-rx.config.json`, gerada pelo instalador)
 
 | Chave | De onde vem | Exemplos |
@@ -45,6 +59,7 @@ Remover:
 | `kodakExe` | `[TROPHY] Program` do `DR4-RX.INI` | `…\Carestream\CSImaging\TW.exe`; no `DESKTOP-C8O6NI6` é `…\Carestream\Dental Imaging Software\TW.exe` |
 | `kodakRaiz` | `[TROPHY] Data`; se faltar, onde houver `PATIENTS.DBF` | `Z:\` nos gabinetes; `E:\BaseDadosCarestream` no PC RAIOX |
 | `irysBridge` | `[MYRAY] Program` | `C:\NNT\NNTBridge.exe`; vazio onde não há iRYS |
+| `clinica` | rede do posto ou `$env:CDC_RX_CLINICA` | `colombo`, `buraca` |
 | `simular`, `kodakCriar` | opções acima | `false` em uso normal |
 
 ## O que o lançador recusa

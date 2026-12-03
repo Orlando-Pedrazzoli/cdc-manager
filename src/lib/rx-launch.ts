@@ -66,15 +66,67 @@ export function irysPatId(processNumber: number | null | undefined): string | nu
 export function irysLaunchUrl(patient: {
   processNumber: number | null | undefined;
   name: string | null | undefined;
+  /** Códigos da Buraca (legacyData.buraca) — ver buracaIrysPatId */
+  buraca?: RxBuracaIds | null;
 }): string | null {
   const patid = irysPatId(patient.processNumber);
   const parts = rxSplitName(patient.name);
   if (!patid || !parts) return null;
+  const bpatid = buracaIrysPatId(patient.processNumber, patient.buraca?.prxLink);
   return (
     `cdcrx://irys/?patid=${patid}` +
     `&name=${encodeURIComponent(parts.last)}` +
-    `&surname=${encodeURIComponent(parts.first)}`
+    `&surname=${encodeURIComponent(parts.first)}` +
+    (bpatid ? `&bpatid=${bpatid}` : '')
   );
+}
+
+// -----------------------------------------------------------------------------
+// Buraca (03/12/2026) — o lançador passa a saber a clínica do posto
+// -----------------------------------------------------------------------------
+// A Buraca tem um iRYS e um arquivo Kodak PRÓPRIOS (projeto:
+// raio-x/levantamento-buraca-2026-11-30.md). Os códigos do Colombo (P +
+// processo; Patient.kodakFolder) podem pertencer a OUTRA pessoa na Buraca.
+// Por isso o endereço leva também os códigos da Buraca (bpatid / bdir) e o
+// lançador de um posto da Buraca usa SÓ esses; o do Colombo ignora-os.
+//
+//   iRYS  bpatid = legacyData.buraca.prxLink (o código que o Dentoral da
+//         Buraca deu ao paciente) ou, se não houver, P + (2 000 000 + n.º de
+//         processo do CDC) — fora de tudo o que o Dentoral atribuiu (P + n.º
+//         antigo da Buraca, sempre abaixo de 500 000), por isso nunca abre
+//         outra pessoa; o iRYS cria o paciente na 1.ª vez.
+//   Kodak bdir   = pasta da Buraca (legacyData.buraca.kodakFolder) ou a pasta
+//         nova do CDC (kodakNewFolder: inicial + 5 000 000 + processo), que
+//         também não colide com as sequências do Dentoral.
+
+export interface RxBuracaIds {
+  prxLink?: string | null;
+  kodakFolder?: string | null;
+}
+
+export const BURACA_IRYS_NEW_OFFSET = 2_000_000;
+
+/** Código do paciente no iRYS da Buraca (null sem n.º de processo válido) */
+export function buracaIrysPatId(
+  processNumber: number | null | undefined,
+  prxLink: string | null | undefined,
+): string | null {
+  const legacy = (prxLink ?? '').trim().toUpperCase();
+  if (/^P\d{7}$/.test(legacy)) return legacy;
+  if (processNumber == null || !Number.isInteger(processNumber)) return null;
+  if (processNumber < 1) return null;
+  return irysPatId(BURACA_IRYS_NEW_OFFSET + processNumber);
+}
+
+/** Pasta do paciente no arquivo Kodak da Buraca (código, sem caminho) */
+export function buracaKodakFolder(
+  processNumber: number | null | undefined,
+  name: string | null | undefined,
+  legacyFolder: string | null | undefined,
+): string | null {
+  const raw = (legacyFolder ?? '').trim();
+  const legacy = /[\\/]/.test(raw) ? null : normalizeKodakFolder(raw);
+  return legacy ?? kodakNewFolder(processNumber, name);
 }
 
 /** Código de pasta do CS Imaging: inicial (letra, dígito ou "(") + 7 dígitos */
@@ -125,6 +177,9 @@ export function kodakNewFolder(
 export function kodakLaunchUrl(patient: {
   folder: string | null | undefined;
   name: string | null | undefined;
+  /** Para a pasta da Buraca (bdir) — ver buracaKodakFolder */
+  processNumber?: number | null;
+  buraca?: RxBuracaIds | null;
 }): string | null {
   const raw = (patient.folder ?? '').trim();
   // Só o código simples: um caminho aqui seria um erro de quem chama
@@ -132,11 +187,19 @@ export function kodakLaunchUrl(patient: {
   const name = rxCleanName(patient.name);
   if (!folder || !name) return null;
   const dir = `${folder[0]}.RVG\\${folder}`;
+  const bfolder = buracaKodakFolder(
+    patient.processNumber,
+    patient.name,
+    patient.buraca?.kodakFolder,
+  );
   return (
     `cdcrx://kodak/?dir=${encodeURIComponent(dir)}` +
     `&name=${encodeURIComponent(name)}` +
     // novo=1: se a pasta ainda não existir no arquivo (1.ª radiografia), o
     // lançador deixa o Kodak criá-la (postos com "kodakCriar", por omissão)
-    `&novo=1`
+    `&novo=1` +
+    (bfolder
+      ? `&bdir=${encodeURIComponent(`${bfolder[0]}.RVG\\${bfolder}`)}`
+      : '')
   );
 }

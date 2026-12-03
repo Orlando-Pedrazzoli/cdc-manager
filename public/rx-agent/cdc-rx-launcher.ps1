@@ -1,4 +1,4 @@
-# CDC-RX-LAUNCHER v2
+# CDC-RX-LAUNCHER v3
 # =============================================================================
 # CDC Clinicas - Raio-X: lancador do posto (protocolo cdcrx://)
 # -----------------------------------------------------------------------------
@@ -21,6 +21,13 @@
 # Kodak e chamado para uma pasta que ainda nao existe (e o Kodak que a cria,
 # como acontecia com o Dentoral na 1.a radiografia de um paciente novo).
 #
+# Clinica do posto (v3, 03/12/2026): "clinica" no config ("colombo" por
+# omissao, "buraca"). A Buraca tem iRYS e arquivo Kodak PROPRIOS: os codigos
+# do Colombo podem ser de OUTRA pessoa la. Num posto da Buraca o lancador usa
+# SO os codigos da Buraca que o endereco traz (bpatid / bdir) e recusa se nao
+# vierem; o Kodak e chamado como o Dentoral da Buraca o chamava
+# (-P<pasta> -N<nome proprio> -F<apelido>). No Colombo nada muda.
+#
 # Ficheiro so com ASCII, sem BOM: e servido em /rx-agent/ e descarregado
 # pelo instalar.ps1.
 # =============================================================================
@@ -36,25 +43,39 @@ try {
   $alvo = $Matches[1].ToLower(); $qs = $Matches[2]; $q = @{}
   foreach ($par in $qs.Split('&')) { $kv = $par.Split('=', 2); if ($kv.Count -eq 2) { $q[$kv[0].ToLower()] = [Uri]::UnescapeDataString($kv[1].Replace('+', ' ')) } }
   $reNome = '^[\p{L}\p{M} .''\-]{1,60}$'
+  $clinica = 'colombo'; if ($cfg.clinica) { $clinica = ([string]$cfg.clinica).ToLower() }
+  if ($clinica -ne 'colombo' -and $clinica -ne 'buraca') { throw ('Clinica desconhecida no config deste posto: ' + $clinica) }
+  $buraca = ($clinica -eq 'buraca')
+  $semCodigo = 'Este endereco nao traz o codigo da Buraca. Recarregar a pagina do CDC (Ctrl+F5) e tentar de novo.'
   if ($alvo -eq 'irys') {
-    if ($q['patid'] -cnotmatch '^P\d{7}$') { throw 'Codigo de paciente invalido.' }
+    $patid = $q['patid']
+    if ($buraca) { if (-not $q['bpatid']) { throw $semCodigo }; $patid = $q['bpatid'] }
+    if ($patid -cnotmatch '^P\d{7}$') { throw 'Codigo de paciente invalido.' }
     if ($q['name'] -notmatch $reNome -or $q['surname'] -notmatch $reNome) { throw 'Nome invalido.' }
     $exe = $cfg.irysBridge
     if (-not $exe) { throw 'Este posto nao tem o iRYS (MyRay) configurado.' }
-    $arg = ' /PATID {0} /NAME "{1}" /SURNAME "{2}"' -f $q['patid'], $q['name'], $q['surname']
+    $arg = ' /PATID {0} /NAME "{1}" /SURNAME "{2}"' -f $patid, $q['name'], $q['surname']
   } else {
-    if ($q['dir'] -notmatch '^([\p{L}\d(])\.RVG\\([\p{L}\d(])\d{7}$' -or $Matches[1] -ne $Matches[2]) { throw 'Pasta invalida.' }
+    $dir = $q['dir']
+    if ($buraca) { if (-not $q['bdir']) { throw $semCodigo }; $dir = $q['bdir'] }
+    if ($dir -notmatch '^([\p{L}\d(])\.RVG\\([\p{L}\d(])\d{7}$' -or $Matches[1] -ne $Matches[2]) { throw 'Pasta invalida.' }
     if ($q['name'] -notmatch $reNome) { throw 'Nome invalido.' }
     $exe = $cfg.kodakExe
     if (-not $exe) { throw 'Este posto nao tem o Kodak (CS Imaging) configurado.' }
     if (-not $cfg.kodakRaiz -or -not (Test-Path -LiteralPath $cfg.kodakRaiz)) { throw ('O arquivo de imagens do Kodak nao esta acessivel neste posto: ' + $cfg.kodakRaiz) }
-    $pasta = Join-Path $cfg.kodakRaiz $q['dir']
+    $pasta = Join-Path $cfg.kodakRaiz $dir
     if (-not (Test-Path -LiteralPath $pasta)) {
-      if (-not ($q['novo'] -eq '1' -and $cfg.kodakCriar -eq $true)) { throw ('A pasta de imagens deste paciente nao existe: ' + $q['dir']) }
+      if (-not ($q['novo'] -eq '1' -and $cfg.kodakCriar -eq $true)) { throw ('A pasta de imagens deste paciente nao existe: ' + $dir) }
     }
-    $arg = '-P{0} -N{1}' -f $pasta, $q['name']
+    if ($buraca) {
+      # Dentoral da Buraca (captura de 30/11/2026): -N nome proprio, -F apelido
+      $p = @($q['name'].Split(' ') | Where-Object { $_ })
+      $arg = '-P{0} -N{1} -F{2}' -f $pasta, $p[0], $p[$p.Count - 1]
+    } else {
+      $arg = '-P{0} -N{1}' -f $pasta, $q['name']
+    }
   }
   if (-not (Test-Path -LiteralPath $exe)) { throw ('Programa nao encontrado neste posto: ' + $exe) }
-  if ($cfg.simular -eq $true) { Aviso ("SIMULACAO - nada foi aberto.`n`n" + $exe + "`n" + $arg); return }
+  if ($cfg.simular -eq $true) { Aviso ("SIMULACAO (" + $clinica + ") - nada foi aberto.`n`n" + $exe + "`n" + $arg); return }
   Start-Process -FilePath $exe -ArgumentList $arg
 } catch { Aviso ("Nao foi possivel abrir o programa de imagem.`n`n" + $_.Exception.Message) }

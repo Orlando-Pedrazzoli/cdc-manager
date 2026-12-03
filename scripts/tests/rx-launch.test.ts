@@ -7,6 +7,8 @@ import {
   kodakLaunchUrl,
   kodakNewFolder,
   normalizeKodakFolder,
+  buracaIrysPatId,
+  buracaKodakFolder,
   rxCleanName,
   rxSplitName,
 } from '../../src/lib/rx-launch';
@@ -36,7 +38,8 @@ test('iRYS: reproduz a chamada capturada do Dentoral (19/11/2026)', () => {
   // "C:\NNT\NNTBridge.exe" /PATID P0069163 /NAME "PEDRAZZOLI" /SURNAME "ORLANDO"
   assert.equal(
     irysLaunchUrl({ processNumber: 69163, name: 'Orlando Pedrazzoli' }),
-    'cdcrx://irys/?patid=P0069163&name=PEDRAZZOLI&surname=ORLANDO',
+    // bpatid: código do iRYS da Buraca (só o lançador da Buraca o usa)
+    'cdcrx://irys/?patid=P0069163&name=PEDRAZZOLI&surname=ORLANDO&bpatid=P2069163',
   );
 });
 
@@ -125,6 +128,62 @@ test('Kodak: ficha de 1.ª vez recebe pasta nova (inicial + 5 000 000 + processo
   assert.equal(q.get('novo'), '1');
   const m = LAUNCHER_DIR.exec(q.get('dir')!);
   assert.ok(m && m[1] === m[2]);
+});
+
+// --- Buraca (03/12/2026): códigos próprios, só usados nos postos da Buraca ---
+test('Buraca iRYS: usa o PRXLink do Dentoral da Buraca quando existe', () => {
+  assert.equal(buracaIrysPatId(501234, 'P0001234'), 'P0001234');
+  assert.equal(buracaIrysPatId(69163, ' p0000877 '), 'P0000877');
+});
+
+test('Buraca iRYS: sem PRXLink, código fora do que o Dentoral atribuiu', () => {
+  // nunca P + processo (no iRYS da Buraca podia ser outra pessoa)
+  assert.equal(buracaIrysPatId(69163, null), 'P2069163');
+  assert.equal(buracaIrysPatId(501234, ''), 'P2501234');
+  assert.equal(buracaIrysPatId(501234, 'lixo'), 'P2501234');
+  for (const bad of [null, undefined, 0, -1, 1.5, 8_000_000]) {
+    assert.equal(buracaIrysPatId(bad as number | null, null), null, String(bad));
+  }
+});
+
+test('Buraca iRYS: o endereço leva patid (Colombo) e bpatid (Buraca)', () => {
+  const q = query(
+    irysLaunchUrl({
+      processNumber: 501234,
+      name: 'Maria da Silva',
+      buraca: { prxLink: 'P0001234' },
+    })!,
+  );
+  assert.equal(q.get('patid'), 'P0501234');
+  assert.equal(q.get('bpatid'), 'P0001234');
+  assert.equal(q.get('name'), 'SILVA');
+  assert.equal(q.get('surname'), 'MARIA');
+  assert.match(q.get('bpatid')!, /^P\d{7}$/);
+});
+
+test('Buraca Kodak: pasta da Buraca quando existe, senão a pasta nova', () => {
+  assert.equal(buracaKodakFolder(501234, 'Luís Costa', 'l0000005'), 'L0000005');
+  assert.equal(buracaKodakFolder(501234, 'Luís Costa', null), 'L5501234');
+  assert.equal(buracaKodakFolder(501234, 'Luís Costa', 'C:\\X\\L.RVG\\L0000005'), 'L5501234');
+  assert.equal(buracaKodakFolder(null, 'Luís Costa', null), null);
+});
+
+test('Buraca Kodak: o endereço leva dir (Colombo) e bdir (Buraca)', () => {
+  const q = query(
+    kodakLaunchUrl({
+      folder: 'L0002000',
+      name: 'Luís Costa',
+      processNumber: 501234,
+      buraca: { kodakFolder: 'L0000005' },
+    })!,
+  );
+  assert.equal(q.get('dir'), 'L.RVG\\L0002000');
+  assert.equal(q.get('bdir'), 'L.RVG\\L0000005');
+  const m = LAUNCHER_DIR.exec(q.get('bdir')!);
+  assert.ok(m && m[1] === m[2]);
+  // Sem dados da Buraca: pasta nova pelo processo
+  const q2 = query(kodakLaunchUrl({ folder: 'Y5091480', name: 'Yaroslav Shyyan', processNumber: 91480 })!);
+  assert.equal(q2.get('bdir'), 'Y.RVG\\Y5091480');
 });
 
 console.log(`\n${n} testes OK (rx-launch)`);
