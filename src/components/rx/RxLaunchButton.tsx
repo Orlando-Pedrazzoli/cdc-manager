@@ -10,6 +10,9 @@
 //   · iRYS  — precisa do n.º de processo (o código é P + processo)
 //   · Kodak — precisa da pasta do paciente (Patient.kodakFolder, migrada da
 //             rx_kodak do Dentoral). Sem pasta, o botão não aparece.
+//   · buraca — códigos da Buraca (legacyData.buraca, lib/rx-buraca): vão
+//             também no endereço e só o lançador de um posto da Buraca os
+//             usa (03/12/2026). Omitido = calculados pelo n.º de processo.
 //
 // SEM 'use client': não têm hooks, servem em Server e Client Components.
 // Visual 100% inline (convenção do projeto).
@@ -17,7 +20,11 @@
 
 import type { ReactNode } from 'react';
 import { Scan, ScanLine } from 'lucide-react';
-import { irysLaunchUrl, kodakLaunchUrl } from '@/lib/rx-launch';
+import {
+  irysLaunchUrl,
+  kodakLaunchUrl,
+  type RxBuracaIds,
+} from '@/lib/rx-launch';
 
 type Size = 'sm' | 'md';
 
@@ -62,13 +69,15 @@ function LaunchLink({
 export function RxLaunchButton({
   processNumber,
   name,
+  buraca,
   size = 'md',
 }: {
   processNumber: number | null;
   name: string;
+  buraca?: RxBuracaIds | null;
   size?: Size;
 }) {
-  const url = irysLaunchUrl({ processNumber, name });
+  const url = irysLaunchUrl({ processNumber, name, buraca });
   if (!url) return null;
   return (
     <LaunchLink
@@ -86,13 +95,17 @@ export function RxLaunchButton({
 export function KodakLaunchButton({
   kodakFolder,
   name,
+  processNumber,
+  buraca,
   size = 'md',
 }: {
   kodakFolder: string | null;
   name: string;
+  processNumber?: number | null;
+  buraca?: RxBuracaIds | null;
   size?: Size;
 }) {
-  const url = kodakLaunchUrl({ folder: kodakFolder, name });
+  const url = kodakLaunchUrl({ folder: kodakFolder, name, processNumber, buraca });
   if (!url) return null;
   return (
     <LaunchLink
@@ -111,17 +124,30 @@ export function RxLaunchButtons({
   processNumber,
   kodakFolder,
   name,
+  buraca,
   size = 'md',
 }: {
   processNumber: number | null;
   kodakFolder: string | null;
   name: string;
+  buraca?: RxBuracaIds | null;
   size?: Size;
 }) {
   return (
     <>
-      <KodakLaunchButton kodakFolder={kodakFolder} name={name} size={size} />
-      <RxLaunchButton processNumber={processNumber} name={name} size={size} />
+      <KodakLaunchButton
+        kodakFolder={kodakFolder}
+        name={name}
+        processNumber={processNumber}
+        buraca={buraca}
+        size={size}
+      />
+      <RxLaunchButton
+        processNumber={processNumber}
+        name={name}
+        buraca={buraca}
+        size={size}
+      />
     </>
   );
 }

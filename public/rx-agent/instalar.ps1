@@ -1,4 +1,4 @@
-# CDC-RX-INSTALAR v4
+# CDC-RX-INSTALAR v5
 # =============================================================================
 # CDC Clinicas - Raio-X: instala ou atualiza o lancador cdcrx:// neste posto,
 # para o utilizador do Windows que esta com sessao aberta. SEM administrador.
@@ -16,6 +16,9 @@
 #
 # Opcoes (definir ANTES de colar a linha):
 #   $env:CDC_RX_SIMULAR = '1'   mostra o comando em vez de abrir o programa
+#   $env:CDC_RX_CLINICA = 'buraca' (ou 'colombo') clinica do posto. Sem isto,
+#                               descobre-se pela rede: 192.168.10.x = Buraca,
+#                               192.30.20.x = Colombo; se nao der, para e pede.
 #   $env:CDC_RX_CRIAR   = '0'   NAO deixa abrir o Kodak numa pasta que ainda
 #                               nao existe. Por omissao (desde 02/12/2026) e
 #                               permitido: as fichas novas do CDC Clinicas tem
@@ -36,6 +39,22 @@
     if ($src -notmatch 'CDC-RX-LAUNCHER v(\d+)') { throw 'O download do lancador falhou (conteudo inesperado).' }
     $versao = $Matches[1]
     Set-Content (Join-Path $dir 'cdc-rx-launcher.ps1') $src -Encoding UTF8
+
+    # 2a. Clinica do posto (03/12/2026): a Buraca tem iRYS e arquivo Kodak
+    # proprios; o lancador tem de saber onde esta para nao abrir o paciente
+    # errado (codigos do Colombo podem ser de outra pessoa na Buraca).
+    $clinica = ([string]$env:CDC_RX_CLINICA).Trim().ToLower()
+    if (-not $clinica) {
+      $ips = @()
+      try { $ips = @([Net.Dns]::GetHostAddresses($env:COMPUTERNAME) | Where-Object { $_.AddressFamily -eq 'InterNetwork' } | ForEach-Object { $_.ToString() }) } catch { }
+      $naBuraca = @($ips | Where-Object { $_ -like '192.168.10.*' }).Count -gt 0
+      $noColombo = @($ips | Where-Object { $_ -like '192.30.20.*' }).Count -gt 0
+      if ($naBuraca -and -not $noColombo) { $clinica = 'buraca' }
+      elseif ($noColombo -and -not $naBuraca) { $clinica = 'colombo' }
+    }
+    if ($clinica -ne 'colombo' -and $clinica -ne 'buraca') {
+      throw ("Nao foi possivel saber a clinica deste posto (IP: " + ($ips -join ', ') + "). Colar antes: `$env:CDC_RX_CLINICA='buraca' (ou 'colombo') e voltar a colar a linha.")
+    }
 
     # 2. Configuracao do posto, a partir do DR4-RX.INI do Dentoral
     $ini = 'C:\DENTORAL6\DR4-RX.INI'; $sec = ''; $v = @{}
@@ -67,12 +86,21 @@
       try { return (Test-Path -LiteralPath ($r.TrimEnd('\') + '\PATIENTS.DBF')) } catch { return $false }
     }
     $kodakRaiz = ''
-    foreach ($c in @($v['TROPHY.DATA'], 'Z:\', 'E:\BaseDadosCarestream')) { if (TemDbf $c) { $kodakRaiz = $c; break } }
-    if (-not $kodakRaiz) { $kodakRaiz = $(if ($v['TROPHY.DATA']) { $v['TROPHY.DATA'] } else { 'Z:\' }) }
+    # Buraca: o Dentoral abria o Kodak no arquivo LOCAL do gabinete
+    # (C:\Users\Public\Documents\Carestream\DB, captura de 30/11/2026). O Z:
+    # da Buraca (nntburaca\raiox) e um arquivo antigo parado: nunca se usa.
+    $raizesB = @($v['TROPHY.DATA'], 'C:\Users\Public\Documents\Carestream\DB')
+    $raizesC = @($v['TROPHY.DATA'], 'Z:\', 'E:\BaseDadosCarestream')
+    $raizes = $(if ($clinica -eq 'buraca') { $raizesB } else { $raizesC })
+    foreach ($c in $raizes) { if (TemDbf $c) { $kodakRaiz = $c; break } }
+    if (-not $kodakRaiz) {
+      $kodakRaiz = $(if ($v['TROPHY.DATA']) { $v['TROPHY.DATA'] } elseif ($clinica -eq 'buraca') { 'C:\Users\Public\Documents\Carestream\DB' } else { 'Z:\' })
+    }
     $irys = ''
     foreach ($c in @($v['MYRAY.PROGRAM'], 'C:\NNT\NNTBridge.exe')) { if (Existe $c) { $irys = $c; break } }
 
     $cfg = [ordered]@{
+      clinica    = $clinica
       simular    = ($env:CDC_RX_SIMULAR -eq '1')
       irysBridge = $irys
       kodakExe   = $kodakExe
@@ -91,7 +119,8 @@
 
     # 4. Resumo
     $dbf = TemDbf $kodakRaiz
-    "=== CDC RX v$versao (instalador 4) | POSTO: $env:COMPUTERNAME | $env:USERDOMAIN\$env:USERNAME ==="
+    "=== CDC RX v$versao (instalador 5) | POSTO: $env:COMPUTERNAME | $env:USERDOMAIN\$env:USERNAME ==="
+    "Clinica: " + $clinica.ToUpper()
     "Kodak : " + $(if ($kodakExe) { $kodakExe } else { 'NAO ENCONTRADO' })
     "Raiz  : $kodakRaiz | arquivo acessivel: $dbf"
     "iRYS  : " + $(if ($irys) { $irys } else { 'nao tem' })

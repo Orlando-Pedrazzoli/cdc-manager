@@ -41,6 +41,7 @@ import {
 import { RxQueueActions } from '@/components/rx/RxQueueActions';
 import { RxAttachImage } from '@/components/rx/RxAttachImage';
 import { RxLaunchButtons } from '@/components/rx/RxLaunchButton';
+import { RX_BURACA_SELECT, rxBuracaIds } from '@/lib/rx-buraca';
 
 export const dynamic = 'force-dynamic';
 
@@ -107,7 +108,7 @@ export default async function RxQueuePage({
   const doctorIds = [...new Set(all.map(r => String(r.doctorId)))];
   const [patients, doctors] = await Promise.all([
     Patient.find({ _id: { $in: patientIds } })
-      .select('name processNumber kodakFolder')
+      .select(`name processNumber kodakFolder ${RX_BURACA_SELECT}`)
       .lean(),
     Doctor.find({ _id: { $in: doctorIds } })
       .select('name')
@@ -123,6 +124,7 @@ export default async function RxQueuePage({
         proc: String(p.processNumber ?? ''),
         processNumber: (p.processNumber as number | null | undefined) ?? null,
         kodakFolder: folders[i],
+        rxBuraca: rxBuracaIds(p),
       },
     ]),
   );
@@ -140,6 +142,7 @@ export default async function RxQueuePage({
       proc: '',
       processNumber: null,
       kodakFolder: null,
+      rxBuraca: null,
     },
     patientId: String(r.patientId),
     doctorName: doctorById.get(String(r.doctorId)) ?? '(médico)',
@@ -250,6 +253,7 @@ export default async function RxQueuePage({
             processNumber={row.patient.processNumber}
             kodakFolder={row.patient.kodakFolder}
             name={row.patient.name}
+            buraca={row.patient.rxBuraca}
             size='sm'
           />
         )}

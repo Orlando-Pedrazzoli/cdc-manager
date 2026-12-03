@@ -22,6 +22,7 @@
 // =============================================================================
 
 import { ensureKodakFolder } from '@/lib/rx-folder';
+import { RX_BURACA_SELECT, rxBuracaIds } from '@/lib/rx-buraca';
 import { RxLaunchButtons } from '@/components/rx/RxLaunchButton';
 import Link from 'next/link';
 import { ArrowLeft, TriangleAlert } from 'lucide-react';
@@ -189,7 +190,9 @@ export default async function DoctorPatientPage({
   const [patient, record, upcoming] = await Promise.all([
     // Só dados clínicos e de identificação mínima (sem contactos nem NIF)
     Patient.findById(id)
-      .select('name processNumber birthDate sex insurance.company status kodakFolder')
+      .select(
+        `name processNumber birthDate sex insurance.company status kodakFolder ${RX_BURACA_SELECT}`,
+      )
       .lean(),
     ClinicalRecord.findOne({ patientId: id }).lean(),
     // Próximas consultas: só data, hora e a observação da marcação
@@ -338,6 +341,7 @@ export default async function DoctorPatientPage({
             kodakFolder={kodakFolder}
             processNumber={patient.processNumber ?? null}
             name={patient.name}
+            buraca={rxBuracaIds(patient)}
             size='sm'
           />
         </div>
