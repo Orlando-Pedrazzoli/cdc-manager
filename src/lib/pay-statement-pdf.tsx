@@ -43,6 +43,8 @@ export interface StatementPdfInput {
   commissionCents: number;
   adjustmentsCents: number;
   payableCents: number;
+  /** 03/12/2026: comissão de atos já feitos que falta pagar (hoje) — informativo */
+  pendingCents?: number;
 }
 
 // A fonte Helvetica do PDF não tem o sinal "−" nem o ponto "·": com eles o
@@ -214,13 +216,19 @@ function StatementPdf({ input }: { input: StatementPdfInput }) {
             <Text>A pagar</Text>
             <Text>{eur(input.payableCents)}</Text>
           </View>
+          {(input.pendingCents ?? 0) > 0 && (
+            <View style={{ ...s.totalLine, marginTop: 6 }}>
+              <Text>Por receber (atos feitos, ainda por pagar; não entra no total)</Text>
+              <Text>{eur(input.pendingCents ?? 0)}</Text>
+            </View>
+          )}
         </View>
 
         <Text
           style={s.footer}
           fixed
           render={({ pageNumber, totalPages }) =>
-            `Valor real = valor cobrado menos custo direto. Estornos são anulações, feitas neste mês, de atos de meses já fechados. Página ${pageNumber} de ${totalPages}`
+            `Valor real = valor cobrado menos custo direto. Atos até 02/12/2026: comissão no mês do ato. Atos desde 03/12/2026: comissão no mês em que o paciente paga, na proporção do valor recebido. Página ${pageNumber} de ${totalPages}`
           }
         />
       </Page>

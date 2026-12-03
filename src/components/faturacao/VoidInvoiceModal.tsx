@@ -120,8 +120,8 @@ export function VoidInvoiceModal({
             />
             <span style={{ fontSize: '13px', color: '#1C2233' }}>
               <strong>Sim</strong> — o erro está nos tratamentos. Cada linha é
-              contabilizada a negativo: os atos ficam anulados e, se o mês já
-              estiver fechado, a comissão do médico é estornada no mês corrente.
+              contabilizada a negativo: os atos ficam anulados e a comissão que
+              o médico já tinha ganho é estornada no mês corrente.
             </span>
           </label>
 

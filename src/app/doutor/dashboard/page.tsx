@@ -51,7 +51,12 @@ import { anamnesisStatus } from '@/lib/anamnesis';
 import {
   adjustmentsMatch,
   producedProceduresMatch,
+  OLD_RULE_COMMISSION_SUM,
 } from '@/lib/commission-accounting';
+import {
+  loadPaidCommissionMovements,
+  loadPendingCommission,
+} from '@/lib/commission-on-payment-data';
 import TreatmentType from '@/models/TreatmentType';
 import { getActiveClinics } from '@/models/Clinic';
 import { clinicBadgeMap } from '@/lib/branding';
@@ -233,7 +238,8 @@ export default async function DoctorDashboardPage() {
         $group: {
           _id: null,
           cents: { $sum: '$priceCents' },
-          comm: { $sum: '$commissionCents' },
+          // 03/12/2026: só a regra antiga; os atos novos contam ao receber
+          comm: OLD_RULE_COMMISSION_SUM,
           n: { $sum: 1 },
         },
       },
@@ -303,6 +309,25 @@ export default async function DoctorDashboardPage() {
       },
     ]),
   ]);
+
+  // Comissão ao receber (Victor, 03/12/2026): pagamentos do mês e o que
+  // falta receber de atos já feitos
+  const [paidMovements, pendingRows] = await Promise.all([
+    loadPaidCommissionMovements({ from: monthStart, to: dayEndUtc, doctorId }),
+    loadPendingCommission({ doctorId }),
+  ]);
+  const monthPaidComm = paidMovements.reduce((s, m) => s + m.commissionCents, 0);
+  const pendingTotal = pendingRows.reduce((s, r) => s + r.pendingCents, 0);
+  const pendingPatients = pendingRows.length
+    ? await Patient.find({
+        _id: { $in: [...new Set(pendingRows.map(r => String(r.proc.patientId)))] },
+      })
+        .select('name')
+        .lean()
+    : [];
+  const pendingPatientName = new Map(
+    pendingPatients.map(p => [String(p._id), p.name as string]),
+  );
 
   const clinicById = new Map(
     clinics.map(c => [String(c._id), { slug: c.slug, name: c.name }]),
@@ -445,7 +470,7 @@ export default async function DoctorDashboardPage() {
   );
   const monthAdjComm = monthAdjAgg[0]?.comm ?? 0;
   const monthAdjN = monthAdjAgg[0]?.n ?? 0;
-  const monthComm = (monthAgg[0]?.comm ?? 0) + monthAdjComm;
+  const monthComm = (monthAgg[0]?.comm ?? 0) + monthPaidComm + monthAdjComm;
   const monthN = monthAgg[0]?.n ?? 0;
   const prevCents = prevAgg[0]?.cents ?? 0;
   const deltaUp = monthCents >= prevCents;
@@ -1128,8 +1153,57 @@ export default async function DoctorDashboardPage() {
           <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#9AA1B4' }}>
             Calculada sobre o valor cobrado menos o custo direto de cada ato;
             valores congelados no registo — alterações de tabela não afetam o já
-            executado
+            executado. Desde 03/12/2026 conta no mês em que o paciente paga, na
+            proporção do que pagou.
           </p>
+          {pendingTotal > 0 && (
+            <div
+              style={{
+                marginTop: 10,
+                padding: '8px 10px',
+                borderRadius: 8,
+                backgroundColor: '#FFFBF2',
+                border: '1px solid #F6E7C8',
+              }}
+            >
+              <p style={{ margin: 0, fontSize: '13px', color: '#8A5A00' }}>
+                <strong>{formatCents(pendingTotal)}</strong> por receber —{' '}
+                {pendingRows.length} ato{pendingRows.length === 1 ? '' : 's'} feito
+                {pendingRows.length === 1 ? '' : 's'} que o paciente ainda não
+                pagou por inteiro
+              </p>
+              <ul style={{ margin: '6px 0 0', padding: 0, listStyle: 'none' }}>
+                {pendingRows.slice(0, 8).map(r => (
+                  <li
+                    key={String(r.proc._id)}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      fontSize: '12px',
+                      color: '#4A5169',
+                      padding: '2px 0',
+                    }}
+                  >
+                    <span>
+                      {pendingPatientName.get(String(r.proc.patientId)) ?? 'Paciente'} ·{' '}
+                      {r.proc.nameSnapshot}
+                      {!r.invoiced && ' (ainda não cobrado)'}
+                    </span>
+                    <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                      falta pagar {formatCents(r.dueCents)} · comissão{' '}
+                      {formatCents(r.pendingCents)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {pendingRows.length > 8 && (
+                <p style={{ margin: '4px 0 0', fontSize: '11px', color: '#9AA1B4' }}>
+                  e mais {pendingRows.length - 8}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
       </PrivateValues>

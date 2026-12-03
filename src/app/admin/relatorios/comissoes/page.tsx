@@ -12,6 +12,12 @@
 // Estornos do mês entram como linhas a negativo (fundo vermelho claro).
 // Filtros: ?mes=YYYY-MM  ?medico=<id>  ?clinica=<id>. CSV por médico.
 // Regra de fecho de mês: lib/commission-accounting.ts.
+//
+// 03/12/2026 (Victor): atos executados a partir de 03/12 dão comissão quando
+// o paciente paga (lib/commission-on-payment.ts). Aparecem aqui como linhas
+// de PAGAMENTO (data do pagamento, valor recebido, comissão dessa parte) e,
+// por baixo de cada profissional, a lista "Comissão por receber" (hoje).
+// Os atos até 02/12 continuam como antes (comissão no mês da execução).
 // =============================================================================
 
 import Link from 'next/link';
@@ -30,9 +36,14 @@ import {
   lisbonMonthOf,
   monthBoundsUtc,
   shiftMonth,
-  producedProceduresMatch,
+  oldRuleCommissionMatch,
   adjustmentsMatch,
 } from '@/lib/commission-accounting';
+import {
+  loadPaidCommissionMovements,
+  loadPendingCommission,
+  movementRow,
+} from '@/lib/commission-on-payment-data';
 import { ExportCsvButton } from '@/components/relatorios/ExportCsvButton';
 import { processLabel } from '@/lib/domain';
 import { payTotals, signedEuros } from '@/lib/pay-statement';
@@ -150,21 +161,42 @@ export default async function ComissoesDetalhePage({
     manualByDoctor.set(k, arr);
   }
 
-  const [clinics, doctors, procedures, adjustments] = await Promise.all([
+  const [clinics, doctors, procedures, adjustments, movements, pending] = await Promise.all([
     getActiveClinics(),
     Doctor.find({}).select('name color').sort({ name: 1 }).lean(),
-    Procedure.find(producedProceduresMatch(start, end, extra))
+    // Só os atos da regra antiga (até 02/12/2026); os novos entram ao receber
+    Procedure.find(oldRuleCommissionMatch(start, end, extra))
       .sort({ doctorId: 1, executedAt: 1 })
       .lean(),
     CommissionAdjustment.find(adjustmentsMatch(start, end, extra))
       .sort({ doctorId: 1, effectiveAt: 1 })
       .lean(),
+    loadPaidCommissionMovements({
+      from: start,
+      to: end,
+      doctorId: doctorFilter || null,
+      clinicId: clinicFilter || null,
+    }),
+    loadPendingCommission({
+      doctorId: doctorFilter || null,
+      clinicId: clinicFilter || null,
+    }),
   ]);
+  const movementRows = movements.map(movementRow);
+  const pendingByDoctor = new Map<string, typeof pending>();
+  for (const p of pending) {
+    const k = String(p.proc.doctorId);
+    const arr = pendingByDoctor.get(k) ?? [];
+    arr.push(p);
+    pendingByDoctor.set(k, arr);
+  }
 
   const patientIds = Array.from(
     new Set([
       ...procedures.map(p => String(p.patientId)),
       ...adjustments.map(a => String(a.patientId)),
+      ...movementRows.map(r => r.patientId),
+      ...pending.map(p => String(p.proc.patientId)),
     ]),
   );
   const patients = await Patient.find({ _id: { $in: patientIds } })
@@ -235,8 +267,32 @@ export default async function ComissoesDetalhePage({
     });
   }
 
-  // Quem só tem ajustes manuais também aparece
-  for (const k of manualByDoctor.keys()) {
+  for (const r of movementRows) {
+    const pat = patientById.get(r.patientId);
+    push(r.doctorId, {
+      key: r.key,
+      date: r.date,
+      processNumber: pat ? processLabel(pat.processNumber) : '—',
+      patientName: pat?.name ?? '(paciente removido)',
+      category: r.category,
+      description: r.description,
+      listPriceCents: r.listPriceCents,
+      discountCents: r.discountCents,
+      priceCents: r.priceCents,
+      costCents: r.costCents,
+      baseCents: r.baseCents,
+      rule: r.rule,
+      commissionCents: r.commissionCents,
+      isAdjustment: r.isAdjustment,
+      note: r.note,
+    });
+  }
+  for (const rows of byDoctor.values()) {
+    rows.sort((a, b) => a.date.getTime() - b.date.getTime());
+  }
+
+  // Quem só tem ajustes manuais ou comissão por receber também aparece
+  for (const k of [...manualByDoctor.keys(), ...pendingByDoctor.keys()]) {
     if (!byDoctor.has(k)) byDoctor.set(k, []);
   }
   const doctorIds = Array.from(byDoctor.keys()).sort((a, b) =>
@@ -547,7 +603,7 @@ export default async function ComissoesDetalhePage({
                     color: '#6A7186',
                   }}
                 >
-                  {rows.filter(r => !r.isAdjustment).length} ato(s)
+                  {rows.filter(r => !r.isAdjustment).length} linha(s)
                   {rows.some(r => r.isAdjustment)
                     ? ` · ${rows.filter(r => r.isAdjustment).length} estorno(s)`
                     : ''}
@@ -780,17 +836,147 @@ export default async function ComissoesDetalhePage({
                 </div>
               </div>
             )}
+            {(pendingByDoctor.get(docId) ?? []).length > 0 && (
+              <PendingList
+                rows={(pendingByDoctor.get(docId) ?? []).map(p => {
+                  const pat = patientById.get(String(p.proc.patientId));
+                  return {
+                    key: String(p.proc._id),
+                    date: (p.proc.executedAt ?? p.proc.createdAt ?? start) as Date,
+                    processNumber: pat ? processLabel(pat.processNumber) : '—',
+                    patientName: pat?.name ?? '(paciente removido)',
+                    description: p.proc.nameSnapshot,
+                    priceCents: p.proc.priceCents,
+                    receivedCents: p.receivedCents,
+                    dueCents: p.dueCents,
+                    invoiced: p.invoiced,
+                    commissionCents: p.commissionCents,
+                    pendingCents: p.pendingCents,
+                  };
+                })}
+              />
+            )}
           </div>
         );
       })}
 
       <p style={{ margin: 0, fontSize: '12px', color: '#9AA1B4' }}>
         Valor real = valor cobrado − custo direto (base da percentagem). Regras
-        fixas pagam o valor acordado independentemente da base. Estornos são
-        anulações, feitas neste mês, de atos de meses já fechados. Os ajustes
-        manuais somam ou descontam ao total a pagar e não alteram a
-        remuneração dos atos; não aparecem no painel do médico.
+        fixas pagam o valor acordado independentemente da base. Atos até
+        02/12/2026: comissão no mês da execução; estornos são anulações, feitas
+        neste mês, de atos de meses já fechados. Atos a partir de 03/12/2026
+        (&quot;ao receber&quot;): cada pagamento recebido no mês dá a parte
+        correspondente da comissão; nas linhas de pagamento, &quot;Cobrado&quot;
+        é o valor recebido nesse dia. &quot;Comissão por receber&quot; mostra,
+        hoje, os atos feitos que ainda falta pagar. Os ajustes manuais somam ou
+        descontam ao total a pagar e não alteram a remuneração dos atos; não
+        aparecem no painel do médico.
       </p>
+    </div>
+  );
+}
+
+// --- Comissão por receber (03/12/2026) ---------------------------------------
+
+function PendingList({
+  rows,
+}: {
+  rows: {
+    key: string;
+    date: Date;
+    processNumber: string;
+    patientName: string;
+    description: string;
+    priceCents: number;
+    receivedCents: number;
+    dueCents: number;
+    invoiced: boolean;
+    commissionCents: number;
+    pendingCents: number;
+  }[];
+}) {
+  const total = rows.reduce((s, r) => s + r.pendingCents, 0);
+  const th: React.CSSProperties = {
+    textAlign: 'left',
+    padding: '6px 12px',
+    fontSize: '11px',
+    fontWeight: 700,
+    textTransform: 'uppercase',
+    letterSpacing: '0.5px',
+    color: '#8A5A00',
+    whiteSpace: 'nowrap',
+  };
+  const thNum: React.CSSProperties = { ...th, textAlign: 'right' };
+  const td: React.CSSProperties = {
+    padding: '6px 12px',
+    fontSize: '13px',
+    color: '#1B2A6B',
+    borderTop: '1px solid #F6E7C8',
+  };
+  const tdNum: React.CSSProperties = {
+    ...td,
+    textAlign: 'right',
+    fontVariantNumeric: 'tabular-nums',
+    whiteSpace: 'nowrap',
+  };
+  return (
+    <div style={{ borderTop: '1px solid #EEF1F8', backgroundColor: '#FFFBF2' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          gap: 12,
+          padding: '10px 16px 4px',
+          fontSize: '13px',
+          color: '#8A5A00',
+        }}
+      >
+        <strong>Comissão por receber (hoje)</strong>
+        <strong>{formatCents(total)}</strong>
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
+          <thead>
+            <tr>
+              <th style={th}>Data do ato</th>
+              <th style={th}>Nº</th>
+              <th style={th}>Paciente</th>
+              <th style={th}>Ato</th>
+              <th style={thNum}>Valor</th>
+              <th style={thNum}>Recebido</th>
+              <th style={thNum}>Falta pagar</th>
+              <th style={thNum}>Comissão</th>
+              <th style={thNum}>Por receber</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(r => (
+              <tr key={r.key}>
+                <td style={{ ...td, whiteSpace: 'nowrap' }}>{lisbonDate(r.date)}</td>
+                <td style={td}>{r.processNumber}</td>
+                <td style={td}>{r.patientName}</td>
+                <td style={td}>
+                  {r.description}
+                  {!r.invoiced && (
+                    <span style={{ display: 'block', fontSize: '11px', color: '#B26A00' }}>
+                      Ainda não cobrado no balcão
+                    </span>
+                  )}
+                </td>
+                <td style={tdNum}>{formatCents(r.priceCents)}</td>
+                <td style={tdNum}>{formatCents(r.receivedCents)}</td>
+                <td style={{ ...tdNum, fontWeight: 600, color: '#B3261E' }}>
+                  {formatCents(r.dueCents)}
+                </td>
+                <td style={tdNum}>{formatCents(r.commissionCents)}</td>
+                <td style={{ ...tdNum, fontWeight: 700, color: '#8A5A00' }}>
+                  {formatCents(r.pendingCents)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

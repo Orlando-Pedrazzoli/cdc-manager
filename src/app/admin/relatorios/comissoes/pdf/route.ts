@@ -4,6 +4,8 @@
 // GET ?mes=YYYY-MM&medico=<id>[&clinica=<id>] — só a gestão.
 // Mesmas regras de fecho de mês da listagem (lib/commission-accounting.ts).
 // Os ajustes manuais só entram sem filtro de clínica.
+// 03/12/2026: atos desde 03/12 entram pelos pagamentos do mês
+// (lib/commission-on-payment.ts); o "por receber" sai só como informação.
 // =============================================================================
 
 import mongoose from 'mongoose';
@@ -20,8 +22,13 @@ import {
   adjustmentsMatch,
   lisbonMonthOf,
   monthBoundsUtc,
-  producedProceduresMatch,
+  oldRuleCommissionMatch,
 } from '@/lib/commission-accounting';
+import {
+  loadPaidCommissionMovements,
+  loadPendingCommission,
+  movementRow,
+} from '@/lib/commission-on-payment-data';
 import { processLabel } from '@/lib/domain';
 import { payTotals } from '@/lib/pay-statement';
 import { renderStatementPdf, type StatementRow } from '@/lib/pay-statement-pdf';
@@ -64,12 +71,12 @@ export async function GET(req: Request) {
   };
   if (clinicFilter) extra.clinicId = new mongoose.Types.ObjectId(clinicFilter);
 
-  const [doctor, clinic, org, procedures, adjustments, manual] =
+  const [doctor, clinic, org, procedures, adjustments, manual, movements, pending] =
     await Promise.all([
       Doctor.findById(medico).select('name').lean(),
       clinicFilter ? Clinic.findById(clinicFilter).select('name').lean() : null,
       Organization.findOne().select('name legalName nipc').lean(),
-      Procedure.find(producedProceduresMatch(start, end, extra))
+      Procedure.find(oldRuleCommissionMatch(start, end, extra))
         .sort({ executedAt: 1 })
         .lean(),
       CommissionAdjustment.find(adjustmentsMatch(start, end, extra))
@@ -84,13 +91,22 @@ export async function GET(req: Request) {
           })
             .sort({ createdAt: 1 })
             .lean(),
+      loadPaidCommissionMovements({
+        from: start,
+        to: end,
+        doctorId: medico,
+        clinicId: clinicFilter || null,
+      }),
+      loadPendingCommission({ doctorId: medico, clinicId: clinicFilter || null }),
     ]);
+  const movementRows = movements.map(movementRow);
   if (!doctor) return new Response('Profissional não encontrado.', { status: 404 });
 
   const patientIds = Array.from(
     new Set([
       ...procedures.map(p => String(p.patientId)),
       ...adjustments.map(a => String(a.patientId)),
+      ...movementRows.map(r => r.patientId),
     ]),
   );
   const patients = await Patient.find({ _id: { $in: patientIds } })
@@ -138,6 +154,24 @@ export async function GET(req: Request) {
       isAdjustment: true,
     });
   }
+  // A fonte do PDF não tem "—" nem "·": troca-se por ":" e ","
+  for (const r of movementRows) {
+    const pat = patientById.get(r.patientId);
+    const paidOn = r.isAdjustment ? '' : ` (recebido em ${dateFmt.format(r.date)})`;
+    rows.push({
+      at: r.date.getTime(),
+      date: dateFmt.format(r.date),
+      processNumber: pat ? processLabel(pat.processNumber) : '-',
+      patientName: pat?.name ?? '(paciente removido)',
+      description: r.description.replace(' — ', ': ') + paidOn,
+      priceCents: r.priceCents,
+      costCents: r.costCents,
+      baseCents: r.baseCents,
+      rule: r.rule.replace(' · ', ', '),
+      commissionCents: r.commissionCents,
+      isAdjustment: r.isAdjustment,
+    });
+  }
   rows.sort((x, y) => x.at - y.at);
 
   const totals = payTotals(
@@ -161,6 +195,7 @@ export async function GET(req: Request) {
       amountCents: x.amountCents,
     })),
     ...totals,
+    pendingCents: pending.reduce((s, p) => s + p.pendingCents, 0),
   });
 
   const slug = doctor.name
