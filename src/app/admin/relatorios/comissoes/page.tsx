@@ -163,7 +163,7 @@ export default async function ComissoesDetalhePage({
 
   const [clinics, doctors, procedures, adjustments, movements, pending] = await Promise.all([
     getActiveClinics(),
-    Doctor.find({}).select('name color').sort({ name: 1 }).lean(),
+    Doctor.find({}).select('name color excludeFromReports').sort({ name: 1 }).lean(),
     // Só os atos da regra antiga (até 02/12/2026); os novos entram ao receber
     Procedure.find(oldRuleCommissionMatch(start, end, extra))
       .sort({ doctorId: 1, executedAt: 1 })
@@ -295,7 +295,13 @@ export default async function ComissoesDetalhePage({
   for (const k of [...manualByDoctor.keys(), ...pendingByDoctor.keys()]) {
     if (!byDoctor.has(k)) byDoctor.set(k, []);
   }
-  const doctorIds = Array.from(byDoctor.keys()).sort((a, b) =>
+  // Contas de teste (Doctor.excludeFromReports) ficam fora desta listagem
+  const testDoctorIds = new Set(
+    doctors.filter(d => d.excludeFromReports).map(d => String(d._id)),
+  );
+  const doctorIds = Array.from(byDoctor.keys())
+    .filter(id => !testDoctorIds.has(id))
+    .sort((a, b) =>
     (doctorById.get(a)?.name ?? '').localeCompare(
       doctorById.get(b)?.name ?? '',
     ),
@@ -501,7 +507,7 @@ export default async function ComissoesDetalhePage({
         >
           Todos os profissionais
         </Link>
-        {doctors.map(d => (
+        {doctors.filter(d => !d.excludeFromReports).map(d => (
           <Link
             key={String(d._id)}
             href={qs({ medico: String(d._id) })}
@@ -538,7 +544,7 @@ export default async function ComissoesDetalhePage({
         <PayAdjustmentForm
           month={mes}
           monthLabel={mesLabel}
-          doctors={doctors.map(d => ({ id: String(d._id), name: d.name }))}
+          doctors={doctors.filter(d => !d.excludeFromReports).map(d => ({ id: String(d._id), name: d.name }))}
           defaultDoctorId={doctorFilter}
         />
       )}

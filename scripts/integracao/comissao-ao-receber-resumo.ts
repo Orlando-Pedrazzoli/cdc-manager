@@ -49,7 +49,7 @@ async function main() {
     ]),
     loadPaidCommissionMovements({ from: start, to: end }),
     loadPendingCommission({}),
-    Doctor.find({}).select('name').lean(),
+    Doctor.find({ excludeFromReports: { $ne: true } }).select('name').lean(),
   ]);
   const name = new Map(doctors.map(d => [String(d._id), d.name as string]));
   const oldBy = new Map(old.map(r => [String(r._id), r.comm]));
@@ -63,7 +63,12 @@ async function main() {
     e.n += 1;
     pendBy.set(k, e);
   }
-  const ids = new Set([...oldBy.keys(), ...adjBy.keys(), ...paidBy.keys(), ...pendBy.keys()]);
+  // Só profissionais reais (as contas de teste não estão em `name`)
+  const ids = new Set(
+    [...oldBy.keys(), ...adjBy.keys(), ...paidBy.keys(), ...pendBy.keys()].filter(id =>
+      name.has(id),
+    ),
+  );
   console.log(`\nComissões de ${mes} (só leitura)\n`);
   console.log('Profissional | Regra antiga | Pagamentos do mês | Estornos | Total do mês | Por receber hoje');
   let tot = 0;
