@@ -8,6 +8,10 @@
 // não vivem numa ficha (documentos dos médicos e empresas parceiras).
 // Aniversários e fins de contrato editam-se na ficha de cada pessoa.
 // Só a gestão.
+// Parte 2 do primeiro dia (Victor, 02/12/2026, ponto 03): filtro por médico
+// em todos os registos (?medico=). Com um médico: os avisos dele, os
+// documentos dele e as renovações ligadas a ele; as renovações gerais da
+// clínica só aparecem em "Todos".
 // =============================================================================
 
 import Link from 'next/link';
@@ -19,6 +23,7 @@ import {
   DOCUMENT_WARN_DAYS,
   PARTNER_WARN_DAYS,
 } from '@/lib/management-alerts';
+import { filterAlertsByDoctor } from '@/lib/management-alerts';
 import {
   getManagementAlerts,
   lisbonToday,
@@ -49,18 +54,37 @@ const lead: React.CSSProperties = {
   color: '#6A7186',
 };
 
-export default async function PrazosPage() {
+export default async function PrazosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ medico?: string }>;
+}) {
+  const sp = await searchParams;
   const session = await requireActiveSession(['admin', 'receptionist'] as const);
   if (!session?.user?.id) return null;
   if (session.user.role !== 'admin') redirect('/admin/dashboard');
 
   await dbConnect();
-  const [alerts, items, doctors] = await Promise.all([
+  const [allAlerts, allItems, doctors] = await Promise.all([
     getManagementAlerts(),
     loadExpiryItems(),
     Doctor.find({ active: true }).select('name').sort({ name: 1 }).lean(),
   ]);
   const today = lisbonToday();
+  const doctorFilter = doctors.some(d => String(d._id) === sp.medico)
+    ? (sp.medico as string)
+    : null;
+  const doctorFilterName = doctorFilter
+    ? doctors.find(d => String(d._id) === doctorFilter)?.name
+    : null;
+  const alerts = filterAlertsByDoctor(allAlerts, doctorFilter);
+  const items = doctorFilter
+    ? allItems.filter(i => i.doctorId === doctorFilter)
+    : allItems;
+  const hiddenGeneral = doctorFilter
+    ? allItems.filter(i => i.scope === 'partner' && !i.doctorId).length
+    : 0;
+  const doctorOptions = doctors.map(d => ({ id: String(d._id), name: d.name }));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 1100 }}>
@@ -73,6 +97,47 @@ export default async function PrazosPage() {
           médicos e renovações com empresas parceiras. Só a gestão vê esta página.
         </p>
       </div>
+
+      <form
+        method='get'
+        style={{ ...card, padding: '12px 16px', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}
+      >
+        <label htmlFor='prazos-medico' style={{ fontSize: '13px', fontWeight: 700, color: '#1B2A6B' }}>
+          Médico
+        </label>
+        <select
+          id='prazos-medico'
+          name='medico'
+          defaultValue={doctorFilter ?? ''}
+          style={{ border: '1px solid #D8DEEF', borderRadius: 8, padding: '6px 8px', fontSize: '13px', color: '#1B2A6B', minWidth: 240 }}
+        >
+          <option value=''>Todos</option>
+          {doctorOptions.map(d => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
+        <button
+          type='submit'
+          style={{ border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: '13px', fontWeight: 700, backgroundColor: '#2743A6', color: '#FFFFFF', cursor: 'pointer' }}
+        >
+          Filtrar
+        </button>
+        {doctorFilter && (
+          <Link href='/admin/prazos' style={{ fontSize: '13px', color: '#2743A6', fontWeight: 600 }}>
+            Ver todos
+          </Link>
+        )}
+        {doctorFilterName && (
+          <span style={{ fontSize: '13px', color: '#6A7186' }}>
+            A mostrar só {doctorFilterName}
+            {hiddenGeneral > 0
+              ? ` · ${hiddenGeneral} renovação(ões) geral(is) da clínica só em "Todos"`
+              : ''}
+          </span>
+        )}
+      </form>
 
       <ManagementAlertsBox alerts={alerts} title='Avisos de hoje' footerHref={null} />
 
@@ -88,7 +153,7 @@ export default async function PrazosPage() {
           today={today}
           warnDays={DOCUMENT_WARN_DAYS}
           rows={items.filter(i => i.scope === 'doctor')}
-          doctors={doctors.map(d => ({ id: String(d._id), name: d.name }))}
+          doctors={doctorOptions}
         />
       </section>
 
@@ -104,6 +169,7 @@ export default async function PrazosPage() {
           today={today}
           warnDays={PARTNER_WARN_DAYS}
           rows={items.filter(i => i.scope === 'partner')}
+          doctors={doctorOptions}
         />
       </section>
 

@@ -20,6 +20,7 @@ import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import Link from 'next/link';
 import Procedure from '@/models/Procedure';
+import User from '@/models/User';
 import Patient from '@/models/Patient';
 import Doctor from '@/models/Doctor';
 import Invoice from '@/models/Invoice';
@@ -253,7 +254,26 @@ export default async function CobrancaPage({
       ...voidedToday.map(i => String(i.patientId)),
     ]),
   ];
-  const doctorIds = [...new Set(pendingProcs.map(p => String(p.doctorId)))];
+  // Parte 2 do primeiro dia (Victor, 02/12, ponto 02): nas cobranças de hoje,
+  // o médico que lançou os atos e quem faturou
+  const todayProcIds = todayInvoices.flatMap(i => (i.lines ?? []).map(l => l.procedureId));
+  const todayProcs = todayProcIds.length
+    ? await Procedure.find({ _id: { $in: todayProcIds } }).select('doctorId').lean()
+    : [];
+  const todayProcDoctor = new Map(
+    todayProcs.map(pr => [String(pr._id), pr.doctorId ? String(pr.doctorId) : '']),
+  );
+  const doctorIds = [
+    ...new Set([
+      ...pendingProcs.map(p => String(p.doctorId)),
+      ...[...todayProcDoctor.values()].filter(Boolean),
+    ]),
+  ];
+  const issuerIds = [...new Set(todayInvoices.map(i => String(i.issuedByUserId)))];
+  const issuers = issuerIds.length
+    ? await User.find({ _id: { $in: issuerIds } }).select('name').lean()
+    : [];
+  const issuerName = new Map(issuers.map(u => [String(u._id), u.name as string]));
   const [patients, doctors] = await Promise.all([
     patientIds.length
       ? Patient.find({ _id: { $in: patientIds } })
@@ -778,6 +798,13 @@ export default async function CobrancaPage({
         ) : (
           todayInvoices.map(inv => {
             const p = patientById.get(String(inv.patientId));
+            const invDoctors = [
+              ...new Set(
+                (inv.lines ?? []).map(l => todayProcDoctor.get(String(l.procedureId)) ?? ''),
+              ),
+            ]
+              .map(id => (id ? (doctorName.get(id) ?? '—') : 'Sem médico'))
+              .join(' + ');
             return (
               <div
                 key={String(inv._id)}
@@ -811,6 +838,8 @@ export default async function CobrancaPage({
                   >
                     {inv.paidAt ? lisbonDateTime(inv.paidAt) : '—'} ·{' '}
                     {paymentMethodsLabel(inv)}
+                    {invDoctors ? ` · Médico: ${invDoctors}` : ''}
+                    {` · Faturou: ${issuerName.get(String(inv.issuedByUserId)) ?? '—'}`}
                     {inv.status === 'awaiting-emission' && (
                       <span style={{ color: '#8A5A00', fontWeight: 600 }}>
                         {' '}

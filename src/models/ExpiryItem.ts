@@ -21,7 +21,8 @@ export type ExpiryScope = (typeof EXPIRY_SCOPES)[number];
 const ExpiryItemSchema = new Schema(
   {
     scope: { type: String, enum: EXPIRY_SCOPES, required: true, index: true },
-    /** Só para scope 'doctor' */
+    /** Obrigatório no scope 'doctor'; opcional no 'partner' (parte 2/03,
+     *  03/12/2026: renovação ligada a um médico — sem médico é da clínica) */
     doctorId: {
       type: Schema.Types.ObjectId,
       ref: 'Doctor',
