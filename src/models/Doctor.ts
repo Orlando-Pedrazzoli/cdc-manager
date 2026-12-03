@@ -253,6 +253,13 @@ const DoctorSchema = new Schema(
       default: true,
       index: true,
     },
+    // 03/12/2026 (Victor, relatórios): contas de TESTE (Dr. Testanto, Dr.
+    // Teste…) ficam fora dos relatórios de produção e comissões. Marcado por
+    // scripts/marcar-medicos-teste.ts; não muda nada no resto da aplicação.
+    excludeFromReports: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

@@ -20,6 +20,16 @@
 // no mês em que o paciente PAGA (lib/commission-on-payment.ts). A coluna
 // "Comissão" soma a regra antiga (atos até 02/12) e os pagamentos do mês; a
 // coluna "Por receber" é a comissão de atos já feitos que falta pagar (hoje).
+//
+// Dúvidas do Victor (03/12/2026, PDF "Relatórios e comissões"):
+//   · "Recebido" por médico = pagamentos do mês divididos pelas linhas de cada
+//     fatura (lib/received-by-doctor.ts); "Parte da clínica" = recebido −
+//     comissão líquida (antes era produção − custo − comissão).
+//   · "Cobrado no mês" passa a somar os PAGAMENTOS do mês (antes: o total de
+//     cada fatura na data do 1.º pagamento, errado com pagamentos parciais).
+//   · Contas de teste (Doctor.excludeFromReports) ficam fora de tudo aqui.
+//   · Faltas: faltas ÷ (realizadas + faltas); as marcações futuras do mês não
+//     entram na base (antes davam 8 % em vez de ~36 %).
 // =============================================================================
 
 import Link from 'next/link';
@@ -48,6 +58,12 @@ import { getActiveClinics } from '@/models/Clinic';
 import { clinicsPostFirst } from '@/lib/post-clinic';
 import { clinicLabel } from '@/lib/branding';
 import { formatCents } from '@/lib/commissions';
+import {
+  missRatePct,
+  paymentsInRange,
+  receivedByDoctor,
+  type ReceivedInvoice,
+} from '@/lib/received-by-doctor';
 import { ExportCsvButton } from '@/components/relatorios/ExportCsvButton';
 
 export const dynamic = 'force-dynamic';
@@ -104,6 +120,15 @@ export default async function RelatoriosPage({
 
   await dbConnect();
 
+  // Contas de teste (Dr. Testanto, Dr. Teste…): fora de todos os blocos
+  const testDoctorIds = (await Doctor.find({ excludeFromReports: true }).distinct(
+    '_id',
+  )) as mongoose.Types.ObjectId[];
+  const notTest = testDoctorIds.length
+    ? { doctorId: { $nin: testDoctorIds } }
+    : {};
+  const isTestDoctor = new Set(testDoctorIds.map(String));
+
   const [
     clinics,
     prodByDoctorRaw,
@@ -124,7 +149,7 @@ export default async function RelatoriosPage({
       costCents: number;
       commissionCents: number;
     }>([
-      { $match: producedProceduresMatch(start, end) },
+      { $match: producedProceduresMatch(start, end, notTest) },
       {
         $group: {
           _id: '$doctorId',
@@ -144,7 +169,7 @@ export default async function RelatoriosPage({
       priceCents: number;
       commissionCents: number;
     }>([
-      { $match: adjustmentsMatch(start, end) },
+      { $match: adjustmentsMatch(start, end, notTest) },
       {
         $group: {
           _id: '$doctorId',
@@ -160,7 +185,7 @@ export default async function RelatoriosPage({
       n: number;
       cents: number;
     }>([
-      { $match: producedProceduresMatch(start, end) },
+      { $match: producedProceduresMatch(start, end, notTest) },
       {
         $group: {
           _id: '$clinicId',
@@ -169,29 +194,19 @@ export default async function RelatoriosPage({
         },
       },
     ]),
-    // 2b. Cobrado no mês por clínica
-    Invoice.aggregate<{
-      _id: mongoose.Types.ObjectId;
-      n: number;
-      cents: number;
-    }>([
-      {
-        $match: {
-          status: { $ne: 'voided' },
-          paidAt: { $gte: start, $lt: end },
-        },
-      },
-      {
-        $group: {
-          _id: '$clinicId',
-          n: { $sum: 1 },
-          cents: { $sum: '$totalCents' },
-        },
-      },
-    ]),
+    // 2b. Faturas com pagamentos no mês (cobrado por clínica e por médico)
+    Invoice.find({
+      status: { $ne: 'voided' },
+      $or: [
+        { 'payments.paidAt': { $gte: start, $lt: end } },
+        { payments: { $exists: false }, paidAt: { $gte: start, $lt: end } },
+      ],
+    })
+      .select('clinicId totalCents status lines payments paidCents paidAt')
+      .lean(),
     // 2c. Por cobrar (snapshot atual, sem filtro de mês)
     Procedure.aggregate<{ _id: mongoose.Types.ObjectId; cents: number }>([
-      { $match: { status: 'completed', invoiceId: null } },
+      { $match: { status: 'completed', invoiceId: null, ...notTest } },
       { $group: { _id: '$clinicId', cents: { $sum: '$priceCents' } } },
     ]),
     // 3. Atividade: consultas do mês por clínica × estado
@@ -199,7 +214,7 @@ export default async function RelatoriosPage({
       _id: { clinicId: mongoose.Types.ObjectId; status: string };
       n: number;
     }>([
-      { $match: { startAt: { $gte: start, $lt: end } } },
+      { $match: { startAt: { $gte: start, $lt: end }, ...notTest } },
       {
         $group: {
           _id: { clinicId: '$clinicId', status: '$status' },
@@ -212,15 +227,48 @@ export default async function RelatoriosPage({
 
   const doctorById = new Map(doctors.map(d => [String(d._id), d]));
 
+  // Recebido no mês: cada pagamento dividido pelas linhas da fatura
+  const monthInvoices = invByClinic as unknown as (ReceivedInvoice & {
+    clinicId: mongoose.Types.ObjectId;
+  })[];
+  const lineProcIds = [
+    ...new Set(monthInvoices.flatMap(i => i.lines.map(l => String(l.procedureId)))),
+  ];
+  const lineProcs = lineProcIds.length
+    ? await Procedure.find({ _id: { $in: lineProcIds } }).select('doctorId').lean()
+    : [];
+  const doctorOfProc = new Map(lineProcs.map(p => [String(p._id), String(p.doctorId)]));
+  const receivedByDoc = receivedByDoctor(
+    monthInvoices,
+    id => doctorOfProc.get(id) ?? null,
+    start,
+    end,
+  );
+  // Por clínica: o mesmo, sem a parte das contas de teste
+  const invClinicCalc = new Map<string, { n: number; cents: number }>();
+  for (const inv of monthInvoices) {
+    const perDoc = receivedByDoctor([inv], id => doctorOfProc.get(id) ?? null, start, end);
+    let cents = 0;
+    for (const [d, c] of perDoc) if (!isTestDoctor.has(d)) cents += c;
+    if (cents === 0 && paymentsInRange(inv, start, end).length === 0) continue;
+    const k = String(inv.clinicId);
+    const e = invClinicCalc.get(k) ?? { n: 0, cents: 0 };
+    e.n += 1;
+    e.cents += cents;
+    invClinicCalc.set(k, e);
+  }
+
   // Comissão ao receber (03/12/2026): pagamentos do mês e por receber hoje
   const [paidMovements, pendingRows] = await Promise.all([
     loadPaidCommissionMovements({ from: start, to: end }),
     loadPendingCommission({}),
   ]);
   const paidByDoctor = sumByDoctor(paidMovements);
+  for (const id of isTestDoctor) paidByDoctor.delete(id);
   const pendingByDoctor = new Map<string, number>();
   for (const p of pendingRows) {
     const k = String(p.proc.doctorId);
+    if (isTestDoctor.has(k)) continue;
     pendingByDoctor.set(k, (pendingByDoctor.get(k) ?? 0) + p.pendingCents);
   }
 
@@ -236,6 +284,7 @@ export default async function RelatoriosPage({
       adjCommissionCents: a?.commissionCents ?? 0,
       adjPriceCents: a?.priceCents ?? 0,
       pendingCents: 0,
+      receivedCents: 0,
     };
   });
   for (const [id, a] of adjMap) {
@@ -249,10 +298,15 @@ export default async function RelatoriosPage({
       adjCommissionCents: a.commissionCents,
       adjPriceCents: a.priceCents,
       pendingCents: 0,
+      receivedCents: 0,
     });
   }
-  // Quem só tem pagamentos ou comissão por receber também aparece
-  for (const id of new Set([...paidByDoctor.keys(), ...pendingByDoctor.keys()])) {
+  // Quem só tem pagamentos, recebido ou comissão por receber também aparece
+  for (const id of new Set([
+    ...paidByDoctor.keys(),
+    ...pendingByDoctor.keys(),
+    ...[...receivedByDoc.keys()].filter(k => k && !isTestDoctor.has(k)),
+  ])) {
     if (prodByDoctor.some(r => String(r._id) === id)) continue;
     prodByDoctor.push({
       _id: new mongoose.Types.ObjectId(id),
@@ -264,16 +318,19 @@ export default async function RelatoriosPage({
       adjCommissionCents: 0,
       adjPriceCents: 0,
       pendingCents: 0,
+      receivedCents: 0,
     });
   }
   for (const r of prodByDoctor) {
     r.commissionCents += paidByDoctor.get(String(r._id)) ?? 0;
     r.pendingCents = pendingByDoctor.get(String(r._id)) ?? 0;
+    r.receivedCents = receivedByDoc.get(String(r._id)) ?? 0;
   }
+  const totalReceived = prodByDoctor.reduce((s, r) => s + r.receivedCents, 0);
   const totalPending = prodByDoctor.reduce((s, r) => s + r.pendingCents, 0);
   const clinicName = new Map(clinics.map(c => [String(c._id), clinicLabel(c)]));
   const prodClinic = new Map(prodByClinic.map(r => [String(r._id), r]));
-  const invClinic = new Map(invByClinic.map(r => [String(r._id), r]));
+  const invClinic = invClinicCalc;
   const collectClinic = new Map(toCollect.map(r => [String(r._id), r.cents]));
 
   const activity = new Map<string, Record<string, number>>();
@@ -454,6 +511,7 @@ export default async function RelatoriosPage({
                   'Profissional',
                   'Atos',
                   'Produção (€)',
+                  'Recebido (€)',
                   'Custo direto (€)',
                   'Comissão (€)',
                   'Estornos (€)',
@@ -470,11 +528,12 @@ export default async function RelatoriosPage({
                     d?.name ?? '(profissional removido)',
                     String(r.n),
                     eur(r.producedCents),
+                    eur(r.receivedCents),
                     eur(r.costCents),
                     eur(r.commissionCents),
                     eur(r.adjCommissionCents),
                     eur(net),
-                    eur(r.producedCents - r.costCents - net),
+                    eur(r.receivedCents - net),
                     eur(r.pendingCents),
                   ];
                 })}
@@ -500,6 +559,7 @@ export default async function RelatoriosPage({
                     <th style={th}>Profissional</th>
                     <th style={thNum}>Atos</th>
                     <th style={thNum}>Produção</th>
+                    <th style={thNum}>Recebido</th>
                     <th style={thNum}>Custo direto</th>
                     <th style={thNum}>Comissão</th>
                     <th style={thNum}>Estornos</th>
@@ -541,6 +601,9 @@ export default async function RelatoriosPage({
                         </td>
                         <td style={tdNum}>{r.n}</td>
                         <td style={tdNum}>{formatCents(r.producedCents)}</td>
+                        <td style={{ ...tdNum, color: '#0F7B4D' }}>
+                          {formatCents(r.receivedCents)}
+                        </td>
                         <td style={tdNum}>{formatCents(r.costCents)}</td>
                         <td style={tdNum}>{formatCents(r.commissionCents)}</td>
                         <td
@@ -559,8 +622,7 @@ export default async function RelatoriosPage({
                         </td>
                         <td style={tdNum}>
                           {formatCents(
-                            r.producedCents -
-                              r.costCents -
+                            r.receivedCents -
                               (r.commissionCents + r.adjCommissionCents),
                           )}
                         </td>
@@ -583,6 +645,9 @@ export default async function RelatoriosPage({
                     <td style={{ ...tdNum, fontWeight: 700 }}>
                       {formatCents(totalProduced)}
                     </td>
+                    <td style={{ ...tdNum, fontWeight: 700, color: '#0F7B4D' }}>
+                      {formatCents(totalReceived)}
+                    </td>
                     <td style={{ ...tdNum, fontWeight: 700 }}>
                       {formatCents(
                         prodByDoctor.reduce((s, r) => s + r.costCents, 0),
@@ -604,11 +669,7 @@ export default async function RelatoriosPage({
                       {formatCents(totalCommission)}
                     </td>
                     <td style={{ ...tdNum, fontWeight: 700 }}>
-                      {formatCents(
-                        totalProduced -
-                          prodByDoctor.reduce((s, r) => s + r.costCents, 0) -
-                          totalCommission,
-                      )}
+                      {formatCents(totalReceived - totalCommission)}
                     </td>
                     <td style={{ ...tdNum, fontWeight: 700, color: '#B26A00' }}>
                       {totalPending > 0 ? formatCents(totalPending) : '—'}
@@ -633,7 +694,11 @@ export default async function RelatoriosPage({
             mês em que foram feitas. Atos a partir de 03/12/2026: a comissão
             conta no mês em que o paciente paga, na proporção do que pagou;
             &quot;Por receber&quot; é a comissão de atos já feitos que ainda
-            falta pagar (hoje). A parte da clínica usa a produção do mês.
+            falta pagar (hoje). &quot;Recebido&quot; = pagamentos do mês divididos
+            pelos atos de cada fatura; &quot;Parte da clínica&quot; = recebido −
+            comissão a pagar. O que foi cobrado no Dentoral (por exemplo, os atos
+            de 01/12/2026) não está no recebido do CDC. Contas de teste não
+            entram.
           </p>
         </div>
       )}
@@ -655,8 +720,8 @@ export default async function RelatoriosPage({
           const done = act['completed'] ?? 0;
           const missed = (act['cancelled'] ?? 0) + (act['no-show'] ?? 0);
           const totalAppts = Object.values(act).reduce((s, n) => s + n, 0);
-          const missRate =
-            totalAppts > 0 ? Math.round((missed / totalAppts) * 100) : 0;
+          // Base = realizadas + faltas; as marcações ainda por acontecer não contam
+          const missRate = missRatePct(done, missed);
           return (
             <div key={key} style={card}>
               <div
@@ -704,7 +769,10 @@ export default async function RelatoriosPage({
                 </p>
                 <p style={{ margin: 0, fontSize: '13px', color: '#6A7186' }}>
                   Consultas: {done} realizadas · {missed} faltas/canceladas
-                  {totalAppts > 0 ? ` (${missRate}%)` : ''}
+                  {done + missed > 0 ? ` (${missRate}%)` : ''}
+                  {totalAppts - done - missed > 0
+                    ? ` · ${totalAppts - done - missed} ainda por acontecer`
+                    : ''}
                 </p>
               </div>
             </div>
