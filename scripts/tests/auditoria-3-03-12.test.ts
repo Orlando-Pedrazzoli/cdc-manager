@@ -17,10 +17,9 @@ import {
 } from '../../src/lib/booking-duration';
 import {
   cashCloseTotals,
-  defaultShiftBoundary,
-  parseBoundary,
+  clinicHasTwoShifts,
   parseShift,
-  shiftWindowMin,
+  shiftWindow,
   splitByWeight,
 } from '../../src/lib/cash-close';
 import { canEditPlanSameDay, isPlanVisibleToPatient } from '../../src/lib/budgets';
@@ -110,16 +109,26 @@ test('linha do orçamento guarda o tempo (modelo, validação, editor)', () => {
 });
 
 // --- 14: fecho de caixa por turno --------------------------------------------
-test('turnos: troca pela escala da clínica e janelas', () => {
-  assert.equal(defaultShiftBoundary('colombo'), '16:00');
-  assert.equal(defaultShiftBoundary('buraca'), '14:00');
-  assert.equal(parseShift('manha'), 'manha');
-  assert.equal(parseShift('x'), 'dia');
-  assert.equal(parseBoundary('25:00', '16:00'), '16:00');
-  assert.equal(parseBoundary('15:30', '16:00'), '15:30');
-  assert.deepEqual(shiftWindowMin('manha', '16:00'), [0, 960]);
-  assert.deepEqual(shiftWindowMin('noite', '16:00'), [960, 1440]);
-  assert.deepEqual(shiftWindowMin('dia', '16:00'), [0, 1440]);
+test('turnos (Victor, 03/12): Colombo fecha a manhã quando a receção quiser; Buraca fecho único', () => {
+  assert.equal(clinicHasTwoShifts('colombo'), true);
+  assert.equal(clinicHasTwoShifts('buraca'), false);
+  assert.equal(parseShift('manha', true), 'manha');
+  assert.equal(parseShift('manha', false), 'dia');
+  assert.equal(parseShift('x', true), 'dia');
+  const dayStart = new Date('2026-12-03T00:00:00Z');
+  const dayEnd = new Date('2026-12-04T00:00:00Z');
+  const closedAt = new Date('2026-12-03T16:37:00Z'); // "às vezes passa"
+  const now = new Date('2026-12-03T12:00:00Z');
+  // sem fecho: manhã até agora, noite ainda não começou
+  assert.deepEqual(shiftWindow({ shift: 'manha', dayStart, dayEnd, closedAt: null, now }), { from: dayStart, to: now });
+  assert.equal(shiftWindow({ shift: 'noite', dayStart, dayEnd, closedAt: null, now }), null);
+  // com fecho às 16:37: manhã até lá, noite daí ao fim do dia
+  assert.deepEqual(shiftWindow({ shift: 'manha', dayStart, dayEnd, closedAt, now }), { from: dayStart, to: closedAt });
+  assert.deepEqual(shiftWindow({ shift: 'noite', dayStart, dayEnd, closedAt, now }), { from: closedAt, to: dayEnd });
+  assert.deepEqual(shiftWindow({ shift: 'dia', dayStart, dayEnd, closedAt, now }), { from: dayStart, to: dayEnd });
+  // dia já passado sem fecho: manhã = dia todo
+  const later = new Date('2026-12-05T10:00:00Z');
+  assert.deepEqual(shiftWindow({ shift: 'manha', dayStart, dayEnd, closedAt: null, now: later }), { from: dayStart, to: dayEnd });
 });
 
 test('repartição por médico soma sempre o valor pago', () => {
@@ -132,25 +141,25 @@ test('repartição por médico soma sempre o valor pago', () => {
   assert.deepEqual(splitByWeight(500, []), { '': 500 });
 });
 
-test('totais do turno: só os pagamentos dentro da janela', () => {
-  const lines = [
-    { minOfDay: 600, method: 'cash', amountCents: 2000, doctorWeights: [{ doctorId: 'a', weight: 1 }] },
-    { minOfDay: 959, method: 'card', amountCents: 3000, doctorWeights: [{ doctorId: 'b', weight: 1 }] },
-    { minOfDay: 960, method: 'cash', amountCents: 5000, doctorWeights: [{ doctorId: 'a', weight: 1 }] },
-  ];
-  const m = cashCloseTotals(lines, 'manha', '16:00');
-  assert.equal(m.count, 2);
-  assert.equal(m.totalCents, 5000);
-  assert.deepEqual(m.byMethod, { cash: 2000, card: 3000 });
-  const nt = cashCloseTotals(lines, 'noite', '16:00');
-  assert.equal(nt.totalCents, 5000);
-  assert.deepEqual(nt.byDoctor, { a: 5000 });
+test('totais por meio e por médico', () => {
+  const t = cashCloseTotals([
+    { method: 'cash', amountCents: 2000, doctorWeights: [{ doctorId: 'a', weight: 1 }] },
+    { method: 'card', amountCents: 3000, doctorWeights: [{ doctorId: 'b', weight: 1 }] },
+    { method: 'cash', amountCents: 5000, doctorWeights: [{ doctorId: 'a', weight: 1 }] },
+  ]);
+  assert.equal(t.count, 3);
+  assert.equal(t.totalCents, 10000);
+  assert.deepEqual(t.byMethod, { cash: 7000, card: 3000 });
+  assert.deepEqual(t.byDoctor, { a: 7000, b: 3000 });
 });
 
 test('página, PDF e menu do fecho de caixa', () => {
   assert.ok(existsSync(join(root, 'src/app/admin/caixa/page.tsx')));
   assert.ok(existsSync(join(root, 'src/app/admin/caixa/pdf/route.ts')));
   assert.ok(read('src/components/layout/AdminSidebar.tsx').includes("href: '/admin/caixa'"));
+  assert.ok(existsSync(join(root, 'src/models/CashShiftClose.ts')));
+  const act = read('src/actions/cash-close.ts');
+  assert.ok(act.includes("if (g.role !== 'admin') return { ok: false, error: 'Só a gestão reabre o turno.' };"));
 });
 
 // --- 20: orçamento corrigido no próprio dia ----------------------------------

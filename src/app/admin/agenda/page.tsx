@@ -367,6 +367,29 @@ export default async function AgendaPage({
   ]).catch(() => [] as { _id: string; n: number }[]);
   const unassignedTotal = unassignedByDay.reduce((s, r) => s + r.n, 0);
 
+  // 03/12/2026: marcações futuras de médicos INATIVOS nesta clínica — a
+  // receção tem de as remarcar (lista com o dia, a hora e o paciente)
+  const inactiveDoctorDocs = await Doctor.find({ active: false }).select('name').lean();
+  const inactiveFuture = inactiveDoctorDocs.length
+    ? await Appointment.find({
+        clinicId: clinic._id,
+        doctorId: { $in: inactiveDoctorDocs.map(d => d._id) },
+        status: { $in: BLOCKING_STATUS },
+        startAt: { $gte: lisbonToUtc(todayLisbon(), 0) },
+      })
+        .select('doctorId patientId startAt')
+        .sort({ startAt: 1 })
+        .limit(50)
+        .lean()
+    : [];
+  const inactiveFuturePatients = inactiveFuture.length
+    ? await Patient.find({ _id: { $in: inactiveFuture.map(a => a.patientId) } })
+        .select('name processNumber phone')
+        .lean()
+    : [];
+  const inactiveDoctorName = new Map(inactiveDoctorDocs.map(d => [String(d._id), d.name]));
+  const inactivePatientById = new Map(inactiveFuturePatients.map(p => [String(p._id), p]));
+
   // ---------------------------------------------------------------------------
   // CALENDÁRIO DE OCUPAÇÃO (P4) — mês visível: minutos marcados / minutos de
   // horário (médicos da clínica, ou só o escolhido no seletor do calendário).
@@ -824,11 +847,28 @@ export default async function AgendaPage({
       )
       .map(a => String(a.doctorId)),
   );
+  // 03/12/2026: o mesmo para médicos INATIVOS (Dra. Jerusa, Dra. Sandra) —
+  // as marcações deles não tinham coluna e ficavam invisíveis na grelha.
+  // Ganham uma coluna fechada "(inativo — remarcar)".
+  const knownColumnIds = new Set(allColumns.map(d => d.id));
+  const inactiveWithAppts = [...offWithAppts].filter(id => !knownColumnIds.has(id));
+  const inactiveColumns: AgendaDoctorColumn[] = inactiveWithAppts.length
+    ? (await Doctor.find({ _id: { $in: inactiveWithAppts } }).select('name color'))
+        .map(d => ({
+          id: String(d._id),
+          name: `${d.name} (inativo — remarcar)`,
+          color: doctorColor(String(d._id), d.color),
+          ranges: [],
+          fullDay: false,
+          offSchedule: true,
+        }))
+    : [];
   const gridColumns: AgendaDoctorColumn[] = [
     ...doctorColumns,
     ...offDoctors
       .filter(d => offWithAppts.has(d.id))
       .map(d => ({ ...d, offSchedule: true })),
+    ...inactiveColumns,
   ];
   const visibleColumns = medicoFilterDia
     ? gridColumns.filter(d => d.id === medicoFilterDia)
@@ -931,6 +971,49 @@ export default async function AgendaPage({
               </Link>
             </span>
           ))}
+        </div>
+      )}
+      {inactiveFuture.length > 0 && (
+        <div
+          style={{
+            padding: '8px 12px',
+            borderRadius: 10,
+            backgroundColor: '#FDECEA',
+            border: '1px solid #F3B8B2',
+            fontSize: '13px',
+            color: '#8A1C13',
+            lineHeight: 1.6,
+          }}
+        >
+          <strong>
+            {inactiveFuture.length}{' '}
+            {inactiveFuture.length === 1 ? 'marcação' : 'marcações'} de médicos
+            inativos
+          </strong>{' '}
+          nesta clínica, para remarcar com o paciente. No dia, aparecem numa
+          coluna «(inativo — remarcar)»:
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+            {inactiveFuture.map(a => {
+              const ap = inactivePatientById.get(String(a.patientId));
+              const d = utcToLisbonMin(a.startAt).date;
+              const hm = utcToLisbonMin(a.startAt).min;
+              return (
+                <li key={String(a._id)}>
+                  <Link
+                    href={buildHref({ date: d, view: 'dia', medico: null })}
+                    style={{ color: '#8A1C13', fontWeight: 700 }}
+                  >
+                    {d.split('-').reverse().slice(0, 2).join('/')}{' '}
+                    {`${String(Math.floor(hm / 60)).padStart(2, '0')}:${String(hm % 60).padStart(2, '0')}`}
+                  </Link>{' '}
+                  · {ap?.name ?? '—'}
+                  {ap?.processNumber != null ? ` (n.º ${ap.processNumber})` : ''}
+                  {ap?.phone ? ` · ${ap.phone}` : ''} ·{' '}
+                  {inactiveDoctorName.get(String(a.doctorId)) ?? '—'}
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
       {/* Cabeçalho + navegação — 2 linhas:

@@ -106,4 +106,19 @@ test('05: sala de espera com filtro por médico (já em produção)', () => {
   assert.ok(read('src/app/admin/sala-espera/page.tsx').includes('medico'));
 });
 
+test('03/12: marcações de médicos inativos visíveis na agenda (coluna e lista)', () => {
+  const src = read('src/app/admin/agenda/page.tsx');
+  assert.ok(src.includes('(inativo — remarcar)'));
+  assert.ok(src.includes('inactiveFuture.length > 0') && src.includes('doctorId: { $in: inactiveDoctorDocs.map(d => d._id) }'));
+});
+
+test('03/12: ato "Encaixe" e junção das fichas apagadas no Dentoral (scripts)', () => {
+  const enc = read('scripts/criar-ato-encaixe.ts');
+  assert.ok(enc.includes("slug: 'encaixe'") && enc.includes('priceCents: 0') && enc.includes('durationMin: 15'));
+  const j = read('scripts/juntar-fichas-apagadas.ts');
+  assert.ok(j.includes('[16509, 34810, 60830, 65352, 88331, 90911]'));
+  assert.ok(j.includes("process.argv.includes('--apply')"));
+  assert.ok(j.includes("status: 'inactive'"));
+});
+
 console.log(`\nprimeiro-dia-parte2: ${n} testes OK`);

@@ -14,10 +14,13 @@ import Patient from '@/models/Patient';
 import Doctor from '@/models/Doctor';
 import User from '@/models/User';
 import { lisbonToUtc, utcToLisbonParts } from '@/lib/availability';
+import CashShiftClose from '@/models/CashShiftClose';
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from '@/lib/domain';
 import {
   cashCloseTotals,
-  shiftWindowMin,
+  clinicHasTwoShifts,
+  parseShift,
+  shiftWindow,
   type CashShift,
 } from '@/lib/cash-close';
 
@@ -39,16 +42,14 @@ export interface CashCloseData {
   byDoctor: { name: string; cents: number }[];
 }
 
+/** Pagamentos da clínica em [from, to) — a janela vem do turno (lib/cash-close) */
 export async function loadCashClose(params: {
   clinicId: string;
-  date: string; // 'YYYY-MM-DD'
-  shift: CashShift;
-  boundary: string; // 'HH:mm'
+  from: Date;
+  to: Date;
 }): Promise<CashCloseData> {
   await dbConnect();
-  const [a, b] = shiftWindowMin(params.shift, params.boundary);
-  const from = lisbonToUtc(params.date, a);
-  const to = lisbonToUtc(params.date, b);
+  const { from, to } = params;
   const clinicId = new mongoose.Types.ObjectId(params.clinicId);
 
   const [invoices, legacy] = await Promise.all([
@@ -181,13 +182,10 @@ export async function loadCashClose(params: {
 
   const totals = cashCloseTotals(
     inWindow.map(r => ({
-      minOfDay: utcToLisbonParts(r.paidAt).min,
       method: r.method,
       amountCents: r.amountCents,
       doctorWeights: r.weights,
     })),
-    'dia', // já filtrado pela janela do turno
-    '00:00',
   );
 
   return {
@@ -204,4 +202,65 @@ export async function loadCashClose(params: {
       }))
       .sort((x, y) => y.cents - x.cents),
   };
+}
+
+/**
+ * Turno pedido → janela de instantes, com o fecho da manhã registado nesse
+ * dia (Colombo). Usado pela página e pelo PDF, para darem o mesmo resultado.
+ */
+export async function resolveCashShift(params: {
+  clinicId: string;
+  clinicSlug: string;
+  date: string; // 'YYYY-MM-DD'
+  shiftParam: unknown;
+  now?: Date;
+}): Promise<{
+  twoShifts: boolean;
+  shift: CashShift;
+  window: { from: Date; to: Date } | null;
+  closed: { at: Date; byName: string; time: string } | null;
+  shiftText: string;
+}> {
+  await dbConnect();
+  const twoShifts = clinicHasTwoShifts(params.clinicSlug);
+  const shift = parseShift(params.shiftParam, twoShifts);
+  const [y, m, d] = params.date.split('-').map(Number);
+  const nextDay = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  const dayStart = lisbonToUtc(params.date, 0);
+  const dayEnd = lisbonToUtc(nextDay, 0);
+  const rec = twoShifts
+    ? await CashShiftClose.findOne({
+        clinicId: new mongoose.Types.ObjectId(params.clinicId),
+        day: params.date,
+      }).lean()
+    : null;
+  let closed: { at: Date; byName: string; time: string } | null = null;
+  if (rec) {
+    const u = await User.findById(rec.closedByUserId).select('name').lean();
+    const t = utcToLisbonParts(rec.closedAt as Date).min;
+    closed = {
+      at: rec.closedAt as Date,
+      byName: (u?.name as string | undefined) ?? '—',
+      time: `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`,
+    };
+  }
+  const window = shiftWindow({
+    shift,
+    dayStart,
+    dayEnd,
+    closedAt: closed?.at ?? null,
+    now: params.now ?? new Date(),
+  });
+  const shiftText = !twoShifts
+    ? 'Fecho do dia'
+    : shift === 'dia'
+      ? 'Dia todo'
+      : shift === 'manha'
+        ? closed
+          ? `Manhã (fechada às ${closed.time} por ${closed.byName})`
+          : 'Manhã (ainda por fechar — até agora)'
+        : closed
+          ? `Noite (desde as ${closed.time})`
+          : 'Noite (a manhã ainda não foi fechada)';
+  return { twoShifts, shift, window, closed, shiftText };
 }

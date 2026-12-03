@@ -1,19 +1,18 @@
 // 📄 src/lib/cash-close.ts
 // =============================================================================
-// CDC Clínicas — Fecho de caixa por turno (regras puras, testáveis)
+// CDC Clínicas — Fecho de caixa (regras puras, testáveis)
 // -----------------------------------------------------------------------------
-// Auditoria 3 (03/12/2026, primeiro dia/14): "fecho de caixa de manhã e de
-// noite — com o turno, o médico em cada linha e o PDF desse fecho".
-//
-// · Turno = parte do dia pela HORA DO PAGAMENTO (Lisboa): Manhã até à hora
-//   de troca, Noite a partir dela, ou o dia todo. A troca por omissão segue
-//   a escala da clínica (Colombo 09–16 / 16–23 → 16:00; Buraca 10–13 /
-//   14–20 → 14:00) e pode ser mudada no ecrã.
-// · Cada linha é um PAGAMENTO (o que entrou na caixa), como no Diário de
-//   caixa: faturas do CDC (cada recibo no seu meio) e o que se recebeu das
-//   dívidas antigas do Dentoral.
-// · Médico na linha: o(s) médico(s) dos atos da fatura. O subtotal por
-//   médico reparte cada pagamento pelo peso das linhas de cada médico.
+// Auditoria 3 (03/12/2026, primeiro dia/14): fecho de caixa com o médico em
+// cada linha e PDF. Regra de turnos dada pelo Victor a 03/12/2026:
+//   · Colombo — dois turnos, SEM hora fixa ("às vezes passa"): a receção
+//     carrega em "Fechar turno da manhã" quando fecha. A manhã vai do início
+//     do dia até esse instante; a noite, desse instante ao fim do dia. Antes
+//     de fechar, a manhã é "até agora" e a noite ainda não começou.
+//   · Buraca (e qualquer outra clínica) — um fecho único no dia.
+// · Cada linha é um PAGAMENTO (faturas do CDC, cada recibo no seu meio, e o
+//   que se recebeu das dívidas antigas do Dentoral), como no Diário de caixa.
+// · O subtotal por médico reparte cada pagamento pelo peso das linhas de cada
+//   médico na fatura.
 // =============================================================================
 
 export type CashShift = 'manha' | 'noite' | 'dia';
@@ -24,55 +23,59 @@ export const CASH_SHIFT_LABEL: Record<CashShift, string> = {
   dia: 'Dia todo',
 };
 
-/** Hora de troca de turno por omissão, pela escala de cada clínica */
-export function defaultShiftBoundary(clinicSlug: string | null | undefined): string {
-  return clinicSlug === 'colombo' ? '16:00' : '14:00';
+/** Clínicas com fecho da manhã e da noite; as outras têm um fecho único */
+export function clinicHasTwoShifts(clinicSlug: string | null | undefined): boolean {
+  return clinicSlug === 'colombo';
 }
 
-export function parseShift(v: unknown): CashShift {
+export function parseShift(v: unknown, twoShifts: boolean): CashShift {
+  if (!twoShifts) return 'dia';
   return v === 'manha' || v === 'noite' ? v : 'dia';
 }
 
-export function parseBoundary(v: unknown, fallback: string): string {
-  return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : fallback;
-}
-
-/** [início, fim) do turno em minutos do dia (Lisboa) */
-export function shiftWindowMin(shift: CashShift, boundary: string): [number, number] {
-  const [h, m] = boundary.split(':').map(Number);
-  const b = h * 60 + m;
-  if (shift === 'manha') return [0, b];
-  if (shift === 'noite') return [b, 24 * 60];
-  return [0, 24 * 60];
+/**
+ * Janela [de, até) do turno em instantes.
+ * `closedAt` = quando se fechou o turno da manhã (null = ainda não fechou).
+ * Sem fecho: a manhã vai até `now` (ou ao fim do dia, se o dia já passou) e
+ * a noite fica vazia (null).
+ */
+export function shiftWindow(params: {
+  shift: CashShift;
+  dayStart: Date;
+  dayEnd: Date;
+  closedAt: Date | null;
+  now: Date;
+}): { from: Date; to: Date } | null {
+  const { shift, dayStart, dayEnd, closedAt, now } = params;
+  if (shift === 'dia') return { from: dayStart, to: dayEnd };
+  const cut = closedAt ?? null;
+  if (shift === 'manha') {
+    const to = cut ?? (now < dayEnd ? now : dayEnd);
+    return { from: dayStart, to: to > dayStart ? to : dayStart };
+  }
+  // noite
+  if (!cut) return null;
+  return { from: cut, to: dayEnd };
 }
 
 export interface CashLineInput {
-  minOfDay: number; // hora do pagamento, minutos do dia em Lisboa
   method: string;
   amountCents: number;
   /** peso de cada médico na fatura (ex.: valor das linhas de cada um) */
   doctorWeights: { doctorId: string; weight: number }[];
 }
 
-/** Totais por meio e por médico das linhas que caem no turno */
-export function cashCloseTotals(
-  lines: CashLineInput[],
-  shift: CashShift,
-  boundary: string,
-): {
+/** Totais por meio e por médico */
+export function cashCloseTotals(lines: CashLineInput[]): {
   count: number;
   totalCents: number;
   byMethod: Record<string, number>;
   byDoctor: Record<string, number>;
 } {
-  const [a, b] = shiftWindowMin(shift, boundary);
   const byMethod: Record<string, number> = {};
   const byDoctor: Record<string, number> = {};
   let totalCents = 0;
-  let count = 0;
   for (const l of lines) {
-    if (l.minOfDay < a || l.minOfDay >= b) continue;
-    count++;
     totalCents += l.amountCents;
     byMethod[l.method] = (byMethod[l.method] ?? 0) + l.amountCents;
     const shares = splitByWeight(l.amountCents, l.doctorWeights);
@@ -80,7 +83,7 @@ export function cashCloseTotals(
       byDoctor[doctorId] = (byDoctor[doctorId] ?? 0) + cents;
     }
   }
-  return { count, totalCents, byMethod, byDoctor };
+  return { count: lines.length, totalCents, byMethod, byDoctor };
 }
 
 /**
