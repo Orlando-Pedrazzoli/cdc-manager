@@ -39,11 +39,21 @@ export async function closeMorningShiftAction(clinicSlug: string): Promise<Resul
   if ('error' in g) return { ok: false, error: g.error ?? 'Sem permissões.' };
   const day = todayLisbon();
   const now = new Date();
-  await CashShiftClose.updateOne(
-    { clinicId: g.clinic._id, day },
-    { $set: { closedAt: now, closedByUserId: g.userId } },
-    { upsert: true },
-  );
+  // Auditoria 5 (03/12): idempotente. O PRIMEIRO fecho fica ($setOnInsert):
+  // um segundo clique (ou dois pedidos ao mesmo tempo) não muda a hora de
+  // fecho da manhã. Com o índice único { clinicId, day }, um pedido
+  // simultâneo dá E11000 — o turno já está fechado, não é erro.
+  try {
+    const r = await CashShiftClose.updateOne(
+      { clinicId: g.clinic._id, day },
+      { $setOnInsert: { closedAt: now, closedByUserId: g.userId } },
+      { upsert: true },
+    );
+    if (r.upsertedCount === 0) return { ok: true }; // já estava fechado
+  } catch (err) {
+    if ((err as { code?: number })?.code === 11000) return { ok: true };
+    throw err;
+  }
   await logAudit({
     userId: g.userId,
     action: 'update',

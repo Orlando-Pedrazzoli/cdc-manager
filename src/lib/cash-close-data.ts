@@ -91,7 +91,9 @@ export async function loadCashClose(params: {
   for (const inv of invoices) {
     const weights = (inv.lines ?? []).map(l => ({
       doctorId: procDoctor.get(String(l.procedureId)) ?? '',
-      weight: Math.max(0, Number(l.priceCents ?? 0)) || 1,
+      // Auditoria 5 (03/12): linha a 0 € não leva parte do pagamento; se
+      // todas forem 0 €, o valor fica em "Sem médico" (splitByWeight)
+      weight: Math.max(0, Number(l.priceCents ?? 0)),
     }));
     const doc = inv.moloniDocumentNumber ?? 'Fatura (sem n.º Moloni)';
     if (inv.payments == null) {
@@ -123,7 +125,7 @@ export async function loadCashClose(params: {
   for (const l of legacy) {
     const weights = (l.lines ?? []).map(x => ({
       doctorId: x.doctorId ? String(x.doctorId) : '',
-      weight: Math.max(0, Number(x.patientCents ?? 0)) || 1,
+      weight: Math.max(0, Number(x.patientCents ?? 0)),
     }));
     for (const p of l.cdcPayments ?? []) {
       if (!p.paidAt || p.amountCents <= 0) continue;

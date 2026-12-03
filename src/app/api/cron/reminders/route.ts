@@ -62,6 +62,7 @@ export async function GET(request: Request) {
   let sent = 0;
   let skipped = 0;
   let failed = 0;
+  let quotaStopped = false;
 
   for (const appt of candidates) {
     // Claim atómico: só UMA execução ganha este documento
@@ -122,6 +123,19 @@ export async function GET(request: Request) {
     if (result.ok) sent++;
     else failed++;
 
+    // Auditoria 5 (03/12): limite diário do Resend atingido → devolve o claim
+    // (o lembrete volta a ser tentado na próxima execução) e pára o ciclo, em
+    // vez de gastar todas as marcações restantes em falhas certas. Outros
+    // erros (email inválido…) ficam como estavam: registados, sem repetir.
+    const quotaHit =
+      !result.ok && /quota|rate limit|too many requests/i.test(result.error ?? '');
+    if (quotaHit) {
+      await Appointment.updateOne(
+        { _id: appt._id },
+        { $set: { reminder24hSentAt: null } },
+      ).catch(() => undefined);
+    }
+
     await Notification.create({
       type: 'reminder-24h',
       channel: 'email',
@@ -133,6 +147,11 @@ export async function GET(request: Request) {
       failedAt: result.ok ? null : new Date(),
       errorMessage: result.ok ? null : result.error,
     }).catch(() => undefined);
+
+    if (quotaHit) {
+      quotaStopped = true;
+      break;
+    }
   }
 
   return NextResponse.json({
@@ -142,5 +161,6 @@ export async function GET(request: Request) {
     sent,
     skipped,
     failed,
+    quotaStopped,
   });
 }

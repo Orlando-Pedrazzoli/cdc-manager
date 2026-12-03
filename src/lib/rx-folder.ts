@@ -33,7 +33,7 @@ export async function ensureKodakFolder(patient: {
         $or: [{ kodakFolder: null }, { kodakFolder: { $exists: false } }],
       },
       { $set: { kodakFolder: folder } },
-      { new: true, projection: { kodakFolder: 1 } },
+      { returnDocument: 'after', projection: { kodakFolder: 1 } },
     ).lean();
     if (updated) return (updated.kodakFolder as string | null) ?? folder;
     // Outro pedido gravou primeiro: usa a que ficou na ficha

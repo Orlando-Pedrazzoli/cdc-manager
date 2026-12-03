@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   COMMISSION_ON_PAYMENT_FROM,
   commissionEventsForInvoice,
+  commissionLineStates,
   eventsInRange,
   isCommissionOnPayment,
   pendingForProcedure,
@@ -139,7 +140,8 @@ test('pagamento parcial: o que falta pagar e a comissão por receber', () => {
   assert.equal(st.dueCents, 30_000);
 });
 
-test('nota de crédito de valor baixa o que falta pagar: pago o resto, comissão completa', () => {
+test('nota de crédito de valor NÃO é dinheiro: comissão só do que foi pago, nada fica por receber', () => {
+  // Auditoria 5 (03/12): 500 € faturados, 400 € pagos, 100 € de nota de crédito
   const inv: CommissionInvoice = {
     _id: 'f',
     totalCents: 50_000,
@@ -147,10 +149,77 @@ test('nota de crédito de valor baixa o que falta pagar: pago o resto, comissão
     payments: [{ amountCents: 40_000, paidAt: D('2026-12-04T10:00:00Z') }],
     creditNotes: [{ kind: 'value', totalCents: 10_000, createdAt: D('2026-12-20T10:00:00Z') }],
   };
-  const ev = commissionEventsForInvoice(inv, procs([['p', { commissionCents: 20_000, executedAt: NEW }]]));
-  assert.equal(sum(ev), 20_000);
-  assert.equal(ev[1].kind, 'credit');
-  assert.equal(ev[1].commissionCents, 4_000);
+  const pm = procs([['p', { commissionCents: 20_000, executedAt: NEW }]]);
+  const ev = commissionEventsForInvoice(inv, pm);
+  // um único movimento: o pagamento; a nota de crédito não gera comissão nem recebido
+  assert.equal(ev.length, 1);
+  assert.equal(sum(ev), 16_000);
+  assert.equal(ev.reduce((s, e) => s + e.receivedCents, 0), 40_000);
+  const [st] = commissionLineStates(inv, pm);
+  assert.equal(st.commissionCapCents, 16_000);
+  assert.equal(st.expectedCents, 40_000);
+  const pend = pendingForProcedure({ commissionCents: 20_000, priceCents: 50_000 }, ev, st);
+  assert.equal(pend.pendingCents, 0);
+  assert.equal(pend.dueCents, 0);
+  assert.equal(pend.receivedCents, 40_000);
+});
+
+test('nota de crédito de valor antes do pagamento final: o resto pago completa só o teto', () => {
+  const inv: CommissionInvoice = {
+    _id: 'f',
+    totalCents: 10_000,
+    lines: [{ procedureId: 'p', priceCents: 10_000 }],
+    payments: [
+      { amountCents: 5_000, paidAt: D('2026-12-04T10:00:00Z') },
+      { amountCents: 4_000, paidAt: D('2026-12-10T10:00:00Z') },
+    ],
+    creditNotes: [{ kind: 'value', totalCents: 1_000, createdAt: D('2026-12-05T10:00:00Z') }],
+  };
+  const pm = procs([['p', { commissionCents: 4_000, executedAt: NEW }]]);
+  const ev = commissionEventsForInvoice(inv, pm);
+  assert.deepEqual(ev.map(e => e.commissionCents), [2_000, 1_600]);
+  assert.equal(ev.reduce((s, e) => s + e.receivedCents, 0), 9_000);
+  const [st] = commissionLineStates(inv, pm);
+  assert.equal(pendingForProcedure({ commissionCents: 4_000, priceCents: 10_000 }, ev, st).pendingCents, 0);
+});
+
+test('nota de crédito total sem pagamento: nada ganho, nada recebido, nada por receber', () => {
+  const inv: CommissionInvoice = {
+    _id: 'f',
+    totalCents: 10_000,
+    lines: [{ procedureId: 'p', priceCents: 10_000 }],
+    payments: [],
+    status: 'voided',
+    voidedAt: D('2026-12-05T10:00:00Z'),
+    creditNotes: [{ kind: 'total', totalCents: 10_000, createdAt: D('2026-12-05T10:00:00Z') }],
+  };
+  const pm = procs([['p', { commissionCents: 4_000, executedAt: NEW }]]);
+  assert.equal(commissionEventsForInvoice(inv, pm).length, 0);
+  assert.equal(commissionLineStates(inv, pm)[0].off, true);
+});
+
+test('vários pagamentos em datas diferentes: recebido = só o dinheiro que entrou', () => {
+  const inv: CommissionInvoice = {
+    _id: 'f',
+    totalCents: 30_000,
+    lines: [
+      { procedureId: 'a', priceCents: 20_000 },
+      { procedureId: 'b', priceCents: 10_000 },
+    ],
+    payments: [
+      { amountCents: 6_000, paidAt: D('2026-12-04T10:00:00Z') },
+      { amountCents: 9_000, paidAt: D('2027-01-04T10:00:00Z') },
+    ],
+  };
+  const ev = commissionEventsForInvoice(
+    inv,
+    procs([
+      ['a', { commissionCents: 8_000, executedAt: NEW }],
+      ['b', { commissionCents: 4_000, executedAt: NEW }],
+    ]),
+  );
+  assert.equal(ev.reduce((s, e) => s + e.receivedCents, 0), 15_000);
+  assert.equal(sum(ev), 6_000); // metade de 12 000
 });
 
 test('nota de crédito de linhas: a linha creditada estorna o que já tinha ganho', () => {
@@ -178,6 +247,8 @@ test('nota de crédito de linhas: a linha creditada estorna o que já tinha ganh
   assert.equal(jan.find(e => e.procedureId === 'b')!.kind, 'void');
   assert.equal(jan.find(e => e.procedureId === 'a')!.commissionCents, 2_000);
   assert.equal(sum(ev.filter(e => e.procedureId === 'b')), 0);
+  // o dinheiro passa para a linha que fica, mas o total recebido não muda
+  assert.equal(ev.reduce((s, e) => s + e.receivedCents, 0), 10_000);
 });
 
 test('fatura anulada depois de paga: estorno total na data da anulação', () => {

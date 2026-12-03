@@ -52,10 +52,26 @@ async function main() {
   for (const w of WANTED) {
     const exists = (await db.listCollections({ name: w.collection }).toArray()).length > 0;
     const indexes = exists ? await db.collection(w.collection).indexes() : [];
-    const has = indexes.some(i => JSON.stringify(i.key) === JSON.stringify(w.key));
+    const found = indexes.find(i => JSON.stringify(i.key) === JSON.stringify(w.key));
     const label = `${w.collection} ${JSON.stringify(w.key)}${w.options.unique ? ' (único)' : ''}`;
-    if (has) {
-      console.log(`✓ já existe: ${label}`);
+    if (found) {
+      // Auditoria 5 (03/12): não basta a chave — confirmar que é ÚNICO
+      if (w.options.unique && !found.unique) {
+        const dups = await db
+          .collection(w.collection)
+          .aggregate([
+            { $group: { _id: Object.fromEntries(Object.keys(w.key).map(k => [k, `$${k}`])), n: { $sum: 1 } } },
+            { $match: { n: { $gt: 1 } } },
+          ])
+          .toArray();
+        console.log(
+          `✖ existe mas NÃO é único: ${label} (índice "${found.name}"). Repetidos: ${dups.length}. ` +
+            'Nada foi alterado: tratar os repetidos à mão e recriar o índice como único.',
+        );
+        process.exitCode = 1;
+        continue;
+      }
+      console.log(`✓ já existe${w.options.unique ? ' e é único' : ''}: ${label} (índice "${found.name}")`);
       continue;
     }
     if (!apply) {
