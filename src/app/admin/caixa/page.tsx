@@ -5,9 +5,10 @@
 // linha e PDF").
 // -----------------------------------------------------------------------------
 // Filtros em GET (o endereço guarda-se): dia, clínica (a do posto por
-// omissão), turno (Manhã / Noite / Dia todo) e a hora de troca de turno
-// (por omissão a da escala da clínica). Uma linha por pagamento; totais por
-// meio e por médico; "PDF do fecho" abre o mesmo fecho em A4 para imprimir.
+// omissão) e turno. Victor, 03/12/2026: no Colombo o turno da manhã fecha-se
+// quando a receção carrega em "Fechar turno da manhã" (sem hora fixa); na
+// Buraca há um fecho único no dia. Uma linha por pagamento; totais por meio
+// e por médico; "PDF do fecho" abre o mesmo fecho em A4 para imprimir.
 // Regras em lib/cash-close.ts, leitura em lib/cash-close-data.ts.
 // =============================================================================
 
@@ -19,32 +20,18 @@ import User, { canOperateClinic } from '@/models/User';
 import { clinicsPostFirst } from '@/lib/post-clinic';
 import { todayLisbon } from '@/lib/availability';
 import { formatCents } from '@/lib/commissions';
-import {
-  CASH_SHIFT_LABEL,
-  defaultShiftBoundary,
-  parseBoundary,
-  parseShift,
-  type CashShift,
-} from '@/lib/cash-close';
-import { loadCashClose } from '@/lib/cash-close-data';
+import { CASH_SHIFT_LABEL, type CashShift } from '@/lib/cash-close';
+import { loadCashClose, resolveCashShift } from '@/lib/cash-close-data';
+import { ShiftCloseButtons } from '@/components/caixa/ShiftCloseButtons';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Fecho de caixa' };
 
-function defaultShiftNow(boundary: string): CashShift {
-  const now = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/Lisbon',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date());
-  return now < boundary ? 'manha' : 'noite';
-}
 
 export default async function CashClosePage({
   searchParams,
 }: {
-  searchParams: Promise<{ data?: string; clinic?: string; turno?: string; troca?: string }>;
+  searchParams: Promise<{ data?: string; clinic?: string; turno?: string }>;
 }) {
   const sp = await searchParams;
   const session = await auth();
@@ -63,31 +50,30 @@ export default async function CashClosePage({
 
   const today = todayLisbon();
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.data ?? '') ? (sp.data as string) : today;
-  const boundary = parseBoundary(sp.troca, defaultShiftBoundary(clinic.slug));
-  const shift: CashShift = sp.turno
-    ? parseShift(sp.turno)
-    : date === today
-      ? defaultShiftNow(boundary)
-      : 'dia';
-
-  const data = await loadCashClose({
+  // Sem turno escolhido, hoje no Colombo: a manhã se ainda não fechou, a
+  // noite se já fechou; outros dias: o dia todo
+  const firstPass = await resolveCashShift({
     clinicId: String(clinic._id),
+    clinicSlug: clinic.slug,
     date,
-    shift,
-    boundary,
+    shiftParam: 'dia',
   });
+  const shiftParam: CashShift | string =
+    sp.turno ?? (date === today ? (firstPass.closed ? 'noite' : 'manha') : 'dia');
+  const { twoShifts, shift, window, closed, shiftText } = await resolveCashShift({
+    clinicId: String(clinic._id),
+    clinicSlug: clinic.slug,
+    date,
+    shiftParam,
+  });
+  const data = window
+    ? await loadCashClose({ clinicId: String(clinic._id), from: window.from, to: window.to })
+    : { rows: [], count: 0, totalCents: 0, byMethod: [], byDoctor: [] };
 
-  const shiftText =
-    shift === 'manha'
-      ? `Manhã (até às ${boundary})`
-      : shift === 'noite'
-        ? `Noite (a partir das ${boundary})`
-        : 'Dia todo';
   const pdfHref = `/admin/caixa/pdf?${new URLSearchParams({
     clinic: clinic.slug,
     data: date,
     turno: shift,
-    troca: boundary,
   }).toString()}`;
 
   const card: React.CSSProperties = {
@@ -150,22 +136,19 @@ export default async function CashClosePage({
             ))}
           </select>
         </label>
-        <label style={{ fontSize: '12px', color: '#6A7186' }}>
-          Turno
-          <br />
-          <select name='turno' defaultValue={shift} style={field}>
-            {(Object.keys(CASH_SHIFT_LABEL) as CashShift[]).map(k => (
-              <option key={k} value={k}>
-                {CASH_SHIFT_LABEL[k]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label style={{ fontSize: '12px', color: '#6A7186' }} title='A manhã vai até esta hora; a noite começa nela'>
-          Troca de turno
-          <br />
-          <input type='time' name='troca' step={300} defaultValue={boundary} style={field} />
-        </label>
+        {twoShifts && (
+          <label style={{ fontSize: '12px', color: '#6A7186' }}>
+            Turno
+            <br />
+            <select name='turno' defaultValue={shift} style={field}>
+              {(Object.keys(CASH_SHIFT_LABEL) as CashShift[]).map(k => (
+                <option key={k} value={k}>
+                  {CASH_SHIFT_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button
           type='submit'
           style={{ ...field, backgroundColor: '#2743A6', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer', border: 'none' }}
@@ -181,6 +164,36 @@ export default async function CashClosePage({
           PDF do fecho
         </a>
       </form>
+
+      {twoShifts && (
+        <div
+          style={{
+            ...card,
+            padding: '10px 16px',
+            display: 'flex',
+            gap: 12,
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            backgroundColor: closed ? '#F2FBF5' : '#FFF8E6',
+            borderColor: closed ? '#BFE5CC' : '#F2D48A',
+          }}
+        >
+          <span style={{ fontSize: '13px', color: '#1C2233' }}>
+            {closed
+              ? `Turno da manhã fechado às ${closed.time} por ${closed.byName}. A noite conta a partir daí.`
+              : date === today
+                ? 'O turno da manhã ainda não foi fechado. Quando fechar a caixa da manhã, carregue no botão: a manhã vai até esse momento e a noite começa nele.'
+                : 'Neste dia o turno da manhã não foi fechado: veja o dia todo.'}
+          </span>
+          <ShiftCloseButtons
+            clinicSlug={clinic.slug}
+            day={date}
+            isToday={date === today}
+            closedTime={closed?.time ?? null}
+            canReopen={session.user.role === 'admin'}
+          />
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
         <div style={{ ...card, padding: '14px 18px', minWidth: 260, flex: 1 }}>
@@ -237,7 +250,7 @@ export default async function CashClosePage({
             {data.rows.length === 0 ? (
               <tr>
                 <td style={{ ...td, color: '#6A7186' }} colSpan={7}>
-                  Sem pagamentos neste turno.
+                  {window ? 'Sem pagamentos neste turno.' : 'A noite começa quando se fechar o turno da manhã.'}
                 </td>
               </tr>
             ) : (

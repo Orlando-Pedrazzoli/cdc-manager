@@ -75,10 +75,14 @@ const TreatmentTypeSchema = new Schema(
     // Código interno do Dentoral (001-748). ÚNICO entre os importados —
     // chave de idempotência do script de importação. sparse: atos criados
     // no admin não têm (null não colide no índice).
+    // 03/12/2026: SEM `default: null`. Com o default, cada ato criado no
+    // admin gravava `dentoralCode: null`; o índice único "sparse" só ignora o
+    // campo AUSENTE (não o null), por isso só podia existir UM ato sem código
+    // e todos os seguintes falhavam com chave duplicada ("Já existem vários
+    // atos com este nome"). Ausente = ato criado no CDC.
     dentoralCode: {
       type: String,
       trim: true,
-      default: null,
       unique: true,
       sparse: true,
       immutable: true,

@@ -11,12 +11,7 @@ import { getActiveClinics } from '@/models/Clinic';
 import User, { canOperateClinic } from '@/models/User';
 import { documentLogoDataUrl } from '@/lib/document-logo';
 import { logAudit } from '@/lib/audit';
-import {
-  defaultShiftBoundary,
-  parseBoundary,
-  parseShift,
-} from '@/lib/cash-close';
-import { loadCashClose } from '@/lib/cash-close-data';
+import { loadCashClose, resolveCashShift } from '@/lib/cash-close-data';
 import { renderCashClosePdf } from '@/lib/cash-close-pdf';
 
 export const dynamic = 'force-dynamic';
@@ -37,16 +32,15 @@ export async function GET(req: Request) {
   if (!clinic || !me || !canOperateClinic(me, String(clinic._id)))
     return new Response('Clínica não encontrada.', { status: 404 });
 
-  const shift = parseShift(url.searchParams.get('turno'));
-  const boundary = parseBoundary(url.searchParams.get('troca'), defaultShiftBoundary(clinic.slug));
-  const data = await loadCashClose({ clinicId: String(clinic._id), date, shift, boundary });
-
-  const shiftLabel =
-    shift === 'manha'
-      ? `Manhã (até às ${boundary})`
-      : shift === 'noite'
-        ? `Noite (a partir das ${boundary})`
-        : 'Dia todo';
+  const { shift, window, shiftText: shiftLabel } = await resolveCashShift({
+    clinicId: String(clinic._id),
+    clinicSlug: clinic.slug,
+    date,
+    shiftParam: url.searchParams.get('turno'),
+  });
+  const data = window
+    ? await loadCashClose({ clinicId: String(clinic._id), from: window.from, to: window.to })
+    : { rows: [], count: 0, totalCents: 0, byMethod: [], byDoctor: [] };
   const printedAt = new Intl.DateTimeFormat('pt-PT', {
     day: '2-digit',
     month: '2-digit',
