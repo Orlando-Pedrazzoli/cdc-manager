@@ -12,6 +12,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 const SupplierSchema = new Schema(
   {

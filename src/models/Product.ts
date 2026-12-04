@@ -16,6 +16,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { PRODUCT_UNITS, type ProductUnit } from '@/lib/domain';
 
 // Unidades canónicas em lib/domain.ts (client precisa em runtime) —

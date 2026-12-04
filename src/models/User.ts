@@ -24,6 +24,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 export const USER_ROLES = [
   'admin',

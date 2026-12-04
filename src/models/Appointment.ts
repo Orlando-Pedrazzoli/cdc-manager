@@ -45,6 +45,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { FOLLOW_UP_REASONS } from '@/lib/follow-up';
 
 export const APPOINTMENT_STATUS = [

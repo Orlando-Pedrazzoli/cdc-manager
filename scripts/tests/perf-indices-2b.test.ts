@@ -7,6 +7,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readdirSync } from 'node:fs';
+import mongoose from 'mongoose';
 import CommissionAdjustment from '../../src/models/CommissionAdjustment';
 
 let n = 0;
@@ -34,6 +36,23 @@ test('o script cria o mesmo índice e recusa com duplicados', () => {
   assert.ok(src.includes("const PARTIAL = { procedureId: { $type: 'objectId' } };"));
   assert.ok(src.includes('O índice NÃO pode ser criado enquanto houver duplicados.'));
   assert.ok(src.includes('{ autoIndex: false, autoCreate: false }'));
+});
+
+test('autoIndex desligado: basta importar um modelo (aplicação e scripts)', () => {
+  assert.equal(mongoose.get('autoIndex'), false);
+});
+
+test('TODOS os modelos importam o módulo que desliga o autoIndex', () => {
+  const dir = join(root, 'src', 'models');
+  const files = readdirSync(dir).filter(f => f.endsWith('.ts') && f !== 'index.ts' && !f.startsWith('_'));
+  assert.ok(files.length >= 38);
+  for (const f of files) {
+    assert.ok(read(`src/models/${f}`).includes("import './_sem-indices-automaticos';"), f);
+  }
+});
+
+test('a ligação da aplicação também pede autoIndex: false', () => {
+  assert.ok(read('src/lib/mongodb.ts').includes('autoIndex: false,'));
 });
 
 console.log(`\n${n} testes passaram (índices 2b)`);

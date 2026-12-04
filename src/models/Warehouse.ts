@@ -28,6 +28,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { WAREHOUSE_KINDS, type WarehouseKind } from '@/lib/domain';
 
 export { WAREHOUSE_KINDS, type WarehouseKind };

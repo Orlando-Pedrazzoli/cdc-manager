@@ -10,6 +10,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { VAT_RATES } from '@/lib/product-sales';
 
 const SaleProductSchema = new Schema(

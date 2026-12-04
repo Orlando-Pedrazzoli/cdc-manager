@@ -16,6 +16,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 // Constantes canónicas em lib/domain.ts (partilhadas com o client sem
 // arrastar mongoose) — re-exportadas aqui para o código server
 import {

@@ -18,6 +18,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { MARITAL_STATUSES, SEXES, RELATIONSHIPS } from '@/lib/domain';
 import {
   derivedSearchSet,

@@ -24,6 +24,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 export const ADJUSTMENT_REASONS = [
   'invoice-void', // anulação de fatura com anulação dos tratamentos

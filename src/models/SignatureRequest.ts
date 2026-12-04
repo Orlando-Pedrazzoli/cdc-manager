@@ -16,6 +16,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 export const SIGNATURE_REQUEST_KINDS = ['gdpr', 'template'] as const;
 export type SignatureRequestKind = (typeof SIGNATURE_REQUEST_KINDS)[number];

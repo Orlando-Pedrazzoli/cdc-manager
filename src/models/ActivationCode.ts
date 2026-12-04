@@ -20,6 +20,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 export const ACTIVATION_PURPOSES = [
   'account-activation',

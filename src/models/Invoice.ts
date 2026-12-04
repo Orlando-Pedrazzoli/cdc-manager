@@ -30,6 +30,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 export const INVOICE_STATUS = [
   // Cobrança registada no balcão, documento fiscal POR EMITIR — o estado

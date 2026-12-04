@@ -6,6 +6,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { KNOWLEDGE_AUDIENCES, KNOWLEDGE_SECTIONS } from '@/lib/knowledge';
 
 const KnowledgeArticleSchema = new Schema(

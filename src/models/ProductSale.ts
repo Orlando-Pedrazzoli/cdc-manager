@@ -13,6 +13,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { PAYMENT_METHODS } from '@/lib/domain';
 import { VAT_RATES } from '@/lib/product-sales';
 
