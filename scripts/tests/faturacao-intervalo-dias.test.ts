@@ -55,3 +55,19 @@ test('a página tem o campo «Até» e mantém o intervalo ao mudar de clínica/
   assert.ok(src.includes("params.set('ate', period.to)"));
   assert.ok(src.includes('${periodParams}'));
 });
+
+test('mobile (04/12): menu fixo em baixo também na Administração/Receção', () => {
+  const src = read('src/components/layout/AppShell.tsx');
+  for (const href of ['/admin/dashboard', '/admin/agenda', '/admin/pacientes', '/admin/cobranca'])
+    assert.ok(src.includes(`href: '${href}'`), href);
+  assert.ok(src.includes("data-bottom-nav='on'"));
+  // o que fica preso ao fundo não pode ficar escondido atrás do menu
+  assert.ok(read('src/components/stock/CountForm.tsx').includes("bottom: 'var(--cdc-bottom-nav-h, 0px)'"));
+});
+
+test('botões (04/12): chips sem forma de cápsula e botão-base com classe própria', () => {
+  const css = read('src/app/globals.css');
+  assert.ok(css.includes(':is(a, button)[style*="999px"]'));
+  assert.ok(css.includes('.cdc-btn'));
+  assert.ok(read('src/components/ui/Button.tsx').includes("className='cdc-btn"));
+});

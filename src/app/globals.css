@@ -34,6 +34,86 @@ body {
   }
 }
 
+/* --- Botões: aspeto de app profissional (04/12/2026) ----------------------
+   Só apresentação — nenhuma regra mexe em comportamento, cores ou textos. */
+
+/* Toque e foco em todos os botões e ligações das áreas internas: sem o
+   flash cinzento do iOS, sem atraso de duplo toque, anel de foco visível
+   para teclado (o rato não o mostra). */
+:is(.cdc-shell, .cdc-portal) :is(a, button, summary) {
+  -webkit-tap-highlight-color: transparent;
+}
+:is(.cdc-shell, .cdc-portal) button {
+  touch-action: manipulation;
+}
+:is(.cdc-shell, .cdc-portal) :is(a, button):focus-visible {
+  outline: 2px solid #2743a6;
+  outline-offset: 2px;
+}
+
+/* Botão base (components/ui/Button) */
+.cdc-btn {
+  white-space: nowrap;
+  transition:
+    filter 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.08s ease;
+}
+.cdc-btn[data-variant="primary"],
+.cdc-btn[data-variant="danger"] {
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.cdc-btn[data-variant="outline"] {
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+.cdc-btn:not(:disabled):hover {
+  filter: brightness(0.96);
+}
+.cdc-btn:not(:disabled):active {
+  transform: translateY(1px);
+  filter: brightness(0.92);
+}
+
+/* Chips clicáveis (filtros, separadores, escolha de clínica e de estado):
+   eram cápsulas redondas (border-radius 999px, inline em cada ecrã) que no
+   telemóvel, com o texto em duas linhas, ficavam em forma de "ovo". Passam
+   a retângulo de cantos suaves, numa só linha. O seletor apanha o estilo
+   inline como o React o escreve ("border-radius:999px" vindo do servidor,
+   "border-radius: 999px" no browser) — só em ligações e botões do conteúdo;
+   as etiquetas de estado (span), avatares e o menu ficam como estão. */
+:is(.cdc-main, .cdc-portal-main) :is(a, button)[style*="999px"] {
+  border-radius: 10px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    filter 0.15s ease;
+}
+:is(.cdc-main, .cdc-portal-main) :is(a, button)[style*="999px"]:active {
+  filter: brightness(0.94);
+}
+
+@media (max-width: 1023px) {
+  /* Alvos de toque confortáveis (≈ 40px) sem mudar o computador */
+  .cdc-btn {
+    min-height: 40px;
+  }
+  :is(.cdc-main, .cdc-portal-main) :is(a, button)[style*="999px"] {
+    min-height: 36px;
+  }
+  /* Filas de chips: com o texto numa linha, a fila desce para a linha
+     seguinte em vez de ficar cortada à direita do ecrã (só onde o ecrã não
+     fixou o contrário) */
+  :is(.cdc-main, .cdc-portal-main) div:has(> :is(a, button)[style*="999px"]) {
+    flex-wrap: wrap;
+  }
+}
+
 /* --- Autenticação (login, ativar, recuperar) ------------------------------ */
 .cdc-auth-pane {
   display: flex;

@@ -102,10 +102,13 @@ export function Button({
     <button
       type={type}
       disabled={isDisabled}
-      className='inline-flex items-center justify-center font-semibold transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2'
+      // cdc-btn (globals.css): toque, foco e altura mínima no telemóvel
+      className='cdc-btn inline-flex items-center justify-center font-semibold'
+      data-variant={variant}
       style={{
         ...v,
         ...s,
+        lineHeight: 1.25,
         width: fullWidth ? '100%' : undefined,
         opacity: isDisabled ? 0.6 : 1,
         cursor: isDisabled ? 'not-allowed' : 'pointer',

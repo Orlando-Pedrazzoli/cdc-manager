@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 // Menu fixo no fundo do ecrã, ao estilo das apps: ícone + legenda para os
 // destinos mais usados de cada área. Usado no Portal do Paciente (PortalNav)
-// e na área do Médico (AppShell). Só aparece em ecrãs estreitos — a
+// e nas áreas do Médico e da Administração/Receção (AppShell). Só aparece em ecrãs estreitos — a
 // visibilidade e a posição vivem no globals.css (classe passada pelo pai:
 // .cdc-bottom-nav no shell, .cdc-portal-bottom no portal).
 //

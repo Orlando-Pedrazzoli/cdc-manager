@@ -606,7 +606,7 @@ export default async function FaturacaoPage({
         <Link href={qs({ mes: shiftMonth(mes, -1) })} style={pillStyle(false)}>
           ‹
         </Link>
-        <span style={{ fontSize: '15px', fontWeight: 700, color: '#1B2A6B' }}>
+        <span style={{ fontSize: '15px', fontWeight: 700, color: '#1B2A6B', whiteSpace: 'nowrap' }}>
           {mesLabel}
         </span>
         <Link href={qs({ mes: shiftMonth(mes, 1) })} style={pillStyle(false)}>
@@ -727,7 +727,7 @@ export default async function FaturacaoPage({
         </label>
         <button
           type='submit'
-          style={{ ...filterField, backgroundColor: '#2743A6', color: '#FFFFFF', fontWeight: 700, border: 'none', cursor: 'pointer' }}
+          style={{ ...filterField, padding: '8px 18px', backgroundColor: '#2743A6', color: '#FFFFFF', fontWeight: 700, border: 'none', cursor: 'pointer', boxShadow: '0 1px 2px rgba(16, 24, 40, 0.1)' }}
         >
           Filtrar
         </button>
