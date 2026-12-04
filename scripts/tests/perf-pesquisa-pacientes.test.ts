@@ -246,6 +246,7 @@ async function main() {
       'scripts/criar-indices-pesquisa-pacientes.ts',
       'scripts/integracao/explain-processo-pacientes.ts',
       'scripts/integracao/verificar-indices.ts',
+      'scripts/criar-indice-estornos-comissao.ts',
     ]) {
       const src = read(f);
       assert.ok(src.includes('mongoose.connect(uri, { autoIndex: false, autoCreate: false })'), f);
