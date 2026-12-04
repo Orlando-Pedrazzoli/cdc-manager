@@ -248,6 +248,7 @@ async function main() {
       'scripts/integracao/verificar-indices.ts',
       'scripts/criar-indice-estornos-comissao.ts',
       'scripts/integracao/explain-dentoral-caixa.ts',
+      'scripts/criar-indices-dentoral-caixa.ts',
     ]) {
       const src = read(f);
       assert.ok(src.includes('mongoose.connect(uri, { autoIndex: false, autoCreate: false })'), f);

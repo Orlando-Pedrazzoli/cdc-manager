@@ -5,14 +5,17 @@
 // autoCreate desligados). Não imprime nomes nem valores de pacientes.
 //
 // Hipótese: o fecho de caixa (lib/cash-close-data.ts) e o diário de caixa
-// (lib/listagens.ts) procuram os pagamentos de dívidas do Dentoral do dia por
+// (lib/listagens.ts) procuravam os pagamentos de dívidas do Dentoral do dia por
 // { clinicId, 'cdcPayments.paidAt' } — sem índice nesse campo, cada fecho lê
 // todos os documentos Dentoral da clínica.
+//
+// As consultas usam legacyPaidBetween() — a mesma condição da aplicação.
 //
 //   npx tsx --env-file=.env.local scripts/integracao/explain-dentoral-caixa.ts
 // =============================================================================
 
 import mongoose from 'mongoose';
+import { legacyPaidBetween } from '../../src/models/LegacyInvoice';
 
 type Plan = { stage?: string; indexName?: string; inputStage?: Plan; inputStages?: Plan[] };
 type Ex = {
@@ -60,27 +63,27 @@ async function main() {
   for (const c of clinics) {
     await run(
       `Fecho de caixa hoje (${c.slug})`,
-      col.find({ clinicId: c._id, 'cdcPayments.paidAt': { $gte: dayStart, $lt: dayEnd } }).project({ patientId: 1, displayNumber: 1, cdcPayments: 1, lines: 1 }),
+      col.find({ clinicId: c._id, ...legacyPaidBetween(dayStart, dayEnd) }).project({ patientId: 1, displayNumber: 1, cdcPayments: 1, lines: 1 }),
     );
   }
   // 2. Diário de caixa do mês: todas as clínicas e por clínica (lib/listagens.ts)
   await run(
     'Diário de caixa do mês (todas)',
-    col.find({ 'cdcPayments.paidAt': { $gte: monthStart, $lt: monthEnd } }).project({ cdcPayments: 1 }),
+    col.find({ ...legacyPaidBetween(monthStart, monthEnd) }).project({ cdcPayments: 1 }),
   );
   for (const c of clinics) {
     await run(
       `Diário de caixa do mês (${c.slug})`,
-      col.find({ clinicId: c._id, 'cdcPayments.paidAt': { $gte: monthStart, $lt: monthEnd } }).project({ cdcPayments: 1 }),
+      col.find({ clinicId: c._id, ...legacyPaidBetween(monthStart, monthEnd) }).project({ cdcPayments: 1 }),
     );
   }
 
   // 3. Histórico de um paciente (LegacyHistoryPanel / dívida): por patientId
   const top = await col
-    .aggregate<{ _id: unknown; n: number }>([{ $sortByCount: '$patientId' }, { $limit: 1 }])
+    .aggregate<{ _id: unknown; count: number }>([{ $match: { patientId: { $ne: null } } }, { $sortByCount: '$patientId' }, { $limit: 1 }])
     .toArray();
   if (top[0]) {
-    console.log(`\n(paciente com mais documentos Dentoral: ${top[0].n})`);
+    console.log(`\n(paciente com mais documentos Dentoral: ${top[0].count})`);
     await run('Histórico do paciente', col.find({ patientId: top[0]._id }).sort({ issuedAt: -1 }));
     await run('Dívida do paciente (FT/NC)', col.find({ patientId: top[0]._id, kind: { $in: ['FT', 'NC'] } }));
   }
