@@ -35,6 +35,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 // Slugs das 10 especialidades — canónicos em lib/domain.ts (partilhados com
 // client components SEM arrastar mongoose para o browser); re-exportados

@@ -19,6 +19,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { PAYMENT_METHODS } from '@/lib/domain';
 
 /** Tipos SAF-T que o Dentoral usava (defdocs.TipoDocSAFT) */

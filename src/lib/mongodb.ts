@@ -53,6 +53,9 @@ export async function dbConnect(): Promise<typeof mongoose> {
         // Sem buffering: se a conexão falhar, as queries falham imediatamente
         // com erro claro, em vez de ficarem penduradas 10s à espera
         bufferCommands: false,
+        // Desempenho 2b (04/12/2026): índices só por script, nunca ao ligar
+        // (ver src/models/_sem-indices-automaticos.ts)
+        autoIndex: false,
         // Pool ajustado a serverless: poucas conexões por instância
         maxPoolSize: 10,
         serverSelectionTimeoutMS: 10000,

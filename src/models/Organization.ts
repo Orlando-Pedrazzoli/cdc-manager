@@ -14,6 +14,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { cache } from 'react';
 import { dbConnect } from '@/lib/mongodb';
 import { APP_NAME, normalizeAppName } from '@/lib/app-info';

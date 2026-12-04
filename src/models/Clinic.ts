@@ -28,6 +28,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 export const CLINIC_SLUGS = ['colombo', 'buraca'] as const;
 export type ClinicSlug = (typeof CLINIC_SLUGS)[number];

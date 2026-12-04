@@ -17,6 +17,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 export const AUDIT_ACTIONS = [
   'view', // consultou dados sensíveis (ficha clínica, documentos)

@@ -17,6 +17,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { STOCK_COUNT_STATUS, type StockCountStatus } from '@/lib/domain';
 
 export { STOCK_COUNT_STATUS, type StockCountStatus };

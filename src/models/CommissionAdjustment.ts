@@ -24,6 +24,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 export const ADJUSTMENT_REASONS = [
   'invoice-void', // anulação de fatura com anulação dos tratamentos
@@ -91,10 +92,20 @@ const CommissionAdjustmentSchema = new Schema(
 
 CommissionAdjustmentSchema.index({ doctorId: 1, effectiveAt: -1 });
 CommissionAdjustmentSchema.index({ effectiveAt: 1, clinicId: 1 });
-// Um estorno por ato: idempotência da anulação
+// Um estorno por ato: idempotência da anulação (createVoidAdjustment conta
+// com a E11000 para não lançar o mesmo estorno duas vezes).
+// Desempenho 2b (04/12/2026): em produção este índice NUNCA ficou único —
+// existia um `procedureId_1` simples, de uma versão anterior, e o autoIndex
+// não substitui um índice com a mesma chave. Passa a PARCIAL (só quando há
+// ato): `sparse` não exclui os `null` gravados pelo default do campo.
+// Criado por scripts/criar-indice-estornos-comissao.ts (verifica duplicados).
 CommissionAdjustmentSchema.index(
   { procedureId: 1 },
-  { unique: true, sparse: true },
+  {
+    name: 'procedureId_1_unico_por_ato',
+    unique: true,
+    partialFilterExpression: { procedureId: { $type: 'objectId' } },
+  },
 );
 
 export type CommissionAdjustmentDoc = InferSchemaType<

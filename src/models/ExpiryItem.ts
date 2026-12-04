@@ -14,6 +14,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 export const EXPIRY_SCOPES = ['doctor', 'partner'] as const;
 export type ExpiryScope = (typeof EXPIRY_SCOPES)[number];

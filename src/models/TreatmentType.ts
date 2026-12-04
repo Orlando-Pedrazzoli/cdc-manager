@@ -17,6 +17,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { SPECIALTIES } from '@/models/Doctor';
 import {
   DURATION_SOURCES,

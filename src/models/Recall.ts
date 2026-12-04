@@ -14,6 +14,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { RECALL_OUTCOMES, type RecallOutcome } from '@/lib/domain';
 
 export const RECALL_STATUS = [

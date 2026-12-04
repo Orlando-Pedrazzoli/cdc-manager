@@ -13,6 +13,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 import {
   EMPLOYEE_CONTRACT_TYPES,

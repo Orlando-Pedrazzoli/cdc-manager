@@ -16,6 +16,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 // Entrada de nota clínica (append-only)
 const ClinicalNoteSchema = new Schema(

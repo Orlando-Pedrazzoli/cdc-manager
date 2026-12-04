@@ -14,6 +14,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { LAB_WORK_TYPES, LAB_CASE_STATUSES } from '@/lib/domain';
 
 const LabCaseSchema = new Schema(

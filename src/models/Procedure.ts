@@ -24,6 +24,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 
 export const PROCEDURE_STATUS = [
   'planned', // faz parte de um plano de tratamento, ainda não executado

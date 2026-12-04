@@ -22,6 +22,7 @@
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
+import './_sem-indices-automaticos';
 import { DOCUMENT_CATEGORIES, type DocumentCategory } from '@/lib/domain';
 
 export { DOCUMENT_CATEGORIES };
