@@ -34,6 +34,7 @@ import {
   BILLING_PAGE_SIZE,
   LEGACY_PAGE_SIZE,
   billingPeriodDays,
+  invoiceCandidatesFilter,
   invoiceDoctorCents,
   legacyDoctorCents,
   legacyOperatorKeys,
@@ -215,18 +216,6 @@ export default async function FaturacaoPage({
     ? (sp.medico as string)
     : null;
   const issuerFilter = /^[0-9a-fA-F]{24}$/.test(sp.emitiu ?? '') ? (sp.emitiu as string) : null;
-  // Atos faturados do médico (só os do CDC têm fatura: o volume é pequeno)
-  const doctorProcIds = doctorFilter
-    ? (
-        await Procedure.find({
-          doctorId: doctorFilter,
-          invoiceId: { $ne: null },
-        })
-          .select('_id')
-          .lean()
-      ).map(p => p._id)
-    : [];
-
   // Parte 2/02: com pesquisa, procura em qualquer data (n.º do documento ou
   // paciente), também nos documentos do Dentoral
   const searchPatientIds = searchTerm
@@ -249,8 +238,37 @@ export default async function FaturacaoPage({
         ...(statusFilter ? { status: statusFilter } : {}),
       }
     : null;
+  const issuerPart: Record<string, unknown> = issuerFilter
+    ? { issuedByUserId: new mongoose.Types.ObjectId(issuerFilter) }
+    : {};
+  // Atos do médico nas faturas do filtro (auditoria de desempenho, 04/12).
+  // Antes: todos os atos do médico com invoiceId ≠ null — lia o histórico
+  // inteiro do médico em procedures (explain em produção: 44 211 documentos
+  // lidos para 0 devolvidos, 2,2 s) e perdia as faturas anuladas cujos atos
+  // voltaram à cobrança (invoiceId passa a null). Agora parte das faturas do
+  // período/pesquisa (todas as clínicas, por causa do aviso da outra clínica)
+  // e confirma o médico de cada ato pelo _id. Mesma regra: a fatura entra se
+  // tiver pelo menos uma linha de um ato desse médico.
+  const doctorProcIds = doctorFilter
+    ? await (async () => {
+        const candidateIds = await Invoice.distinct(
+          'lines.procedureId',
+          invoiceCandidatesFilter(
+            clinics.map(c => c._id),
+            searchFilter ?? invoiceFilter,
+            issuerPart,
+          ) as unknown as InvoiceFilter,
+        );
+        if (!candidateIds.length) return [];
+        return (
+          await Procedure.find({ _id: { $in: candidateIds }, doctorId: doctorFilter })
+            .select('_id')
+            .lean()
+        ).map(p => p._id);
+      })()
+    : [];
   const extraFilter: Record<string, unknown> = {
-    ...(issuerFilter ? { issuedByUserId: new mongoose.Types.ObjectId(issuerFilter) } : {}),
+    ...issuerPart,
     ...(doctorFilter ? { 'lines.procedureId': { $in: doctorProcIds } } : {}),
   };
   const fullFilter = (clinicId: unknown): Record<string, unknown> => {
