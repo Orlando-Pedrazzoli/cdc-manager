@@ -29,7 +29,10 @@ async function main() {
     [`ano ${y}`, { createdAt: { $gte: new Date(Date.UTC(y, 0, 1)), $lt: new Date(Date.UTC(y + 1, 0, 1)) } }],
   ];
 
-  await mongoose.connect(uri);
+  // autoIndex/autoCreate desligados: ligar-se NUNCA cria índices nem coleções
+  // (04/12: com o modelo Patient importado, o Mongoose criou os índices
+  // declarados ao ligar-se — um script de leitura não pode escrever)
+  await mongoose.connect(uri, { autoIndex: false, autoCreate: false });
   const db = mongoose.connection.db!;
   const procedures = db.collection('procedures');
   const invoicesCol = db.collection('invoices');

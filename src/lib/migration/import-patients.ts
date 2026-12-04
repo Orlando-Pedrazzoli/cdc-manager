@@ -38,6 +38,7 @@ import path from 'node:path';
 import { dbConnect } from '@/lib/mongodb';
 import '@/models';
 import Patient from '@/models/Patient';
+import { nameSearchFields, phoneSearchKeys } from '@/lib/patient-search-keys';
 import { PROCESS_NUMBER_RESERVED_FROM } from '@/lib/domain';
 import { isValidNif, normalizePhonePT } from '@/lib/validations/patient';
 
@@ -431,6 +432,9 @@ async function main() {
               birthDate: op.row.birthDate,
               nif: op.row.nif,
               phone: op.row.phone,
+              // bulkWrite não passa pelos hooks do modelo (desempenho 2/7)
+              ...nameSearchFields(op.row.name),
+              phoneKeys: phoneSearchKeys(op.row.phone),
               email: op.row.email,
               address: {
                 street: op.row.street,
