@@ -15,7 +15,7 @@
 //            dentro de um drawer (.cdc-drawer) com backdrop. Fecha ao navegar
 //            (onNavigate), no Escape e ao clicar fora. Bloqueia o scroll do body enquanto
 //            aberto. A estrutura responsiva vive em globals.css (.cdc-*).
-//            Na área do médico há ainda um menu fixo no fundo do ecrã
+//            Nas duas áreas há ainda um menu fixo no fundo do ecrã
 //            (MobileTabBar) com os destinos do dia a dia; "Mais" abre o
 //            drawer com o menu completo.
 // A barra superior do computador (.cdc-topbar) fica presa ao topo.
@@ -33,6 +33,7 @@ import {
   CalendarDays,
   LayoutDashboard,
   Menu,
+  ReceiptEuro,
   PanelLeftClose,
   PanelLeftOpen,
   Smile,
@@ -123,11 +124,20 @@ export function AppShell({
 
   const close = () => setOpen(false);
 
-  // Menu inferior (telemóvel) — só na área do médico: o que ele abre entre
-  // consultas. O resto do menu continua no drawer ("Mais").
-  const bottomItems: MobileTabItem[] | null =
-    area === 'doutor'
+  // Menu inferior (telemóvel), ao estilo das apps: os destinos do dia a dia
+  // de cada área. O resto do menu continua no drawer ("Mais").
+  // Médico: o que abre entre consultas. Admin/Receção (04/12/2026): início,
+  // agenda, pacientes e cobranças do balcão.
+  const bottomItems: MobileTabItem[] =
+    area === 'admin'
       ? [
+          { href: '/admin/dashboard', label: 'Início', icon: LayoutDashboard },
+          { href: '/admin/agenda', label: 'Agenda', icon: CalendarDays },
+          { href: '/admin/pacientes', label: 'Pacientes', icon: Users },
+          { href: '/admin/cobranca', label: 'Cobranças', icon: ReceiptEuro },
+          { label: 'Mais', icon: Menu, onClick: () => setOpen(true) },
+        ]
+      : [
           {
             href: '/doutor/dashboard',
             label: 'O meu dia',
@@ -137,15 +147,14 @@ export function AppShell({
           { href: '/doutor/pacientes', label: 'Pacientes', icon: Users },
           { href: '/doutor/odontograma', label: 'Odontograma', icon: Smile },
           { label: 'Mais', icon: Menu, onClick: () => setOpen(true) },
-        ]
-      : null;
+        ];
 
   return (
     <div
       className='cdc-shell'
       data-drawer={open ? 'open' : 'closed'}
       data-sidebar={sidebarHidden ? 'hidden' : 'shown'}
-      data-bottom-nav={bottomItems ? 'on' : 'off'}
+      data-bottom-nav='on'
       style={{ backgroundColor: '#F4F6FB' }}
     >
       {/* Sidebar desktop */}
@@ -291,13 +300,11 @@ export function AppShell({
         <main className='cdc-main'>{children}</main>
       </div>
 
-      {bottomItems && (
-        <MobileTabBar
-          className='cdc-bottom-nav'
-          label='Atalhos'
-          items={bottomItems}
-        />
-      )}
+      <MobileTabBar
+        className='cdc-bottom-nav'
+        label='Atalhos'
+        items={bottomItems}
+      />
     </div>
   );
 }

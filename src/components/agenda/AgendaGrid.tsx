@@ -423,9 +423,13 @@ export function AgendaGrid({
   );
   // 8.ª ronda/02: vista compacta (preferência por browser)
   const compact = useSyncExternalStore(subscribeCompact, readCompact, () => false);
+  // Altura útil: no telemóvel desconta o menu fixo do fundo (04/12/2026,
+  // agora também na área Admin/Receção) para a vista compacta caber inteira
   const viewportH = useSyncExternalStore(
     subscribeResize,
-    () => window.innerHeight,
+    () =>
+      window.innerHeight -
+      Math.round(document.querySelector('.cdc-bottom-nav')?.getBoundingClientRect().height ?? 0),
     () => 900,
   );
   // Distância do topo da página ao início das horas (medida ao montar)

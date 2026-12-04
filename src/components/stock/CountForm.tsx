@@ -242,7 +242,8 @@ export function CountForm({
         <div
           style={{
             position: 'sticky',
-            bottom: 0,
+            // acima do menu fixo do fundo no telemóvel (0 no computador)
+            bottom: 'var(--cdc-bottom-nav-h, 0px)',
             background: '#fff',
             borderTop: '1px solid #EEF1F8',
             padding: '12px 0',

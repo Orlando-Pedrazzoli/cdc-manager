@@ -113,6 +113,8 @@ export default async function FaturacaoPage({
     medico?: string;
     emitiu?: string;
     dia?: string;
+    // Victor (04/12/2026): vários dias seguidos — "de dia 10 até dia 15"
+    ate?: string;
     ano?: string;
     q?: string;
     // Auditoria 4 (03/12): páginas das faturas do CDC e do Dentoral
@@ -127,22 +129,40 @@ export default async function FaturacaoPage({
 
   const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(mesParam ?? '')
     ? (mesParam as string)
-    : (sp.dia ?? '').slice(0, 7).match(/^\d{4}-\d{2}$/)
-      ? (sp.dia as string).slice(0, 7)
+    : (sp.dia || sp.ate || '').slice(0, 7).match(/^\d{4}-\d{2}$/)
+      ? (sp.dia || sp.ate || '').slice(0, 7)
       : currentMesLisbon();
   // Parte 2/02: período por dia, mês ou ano
-  const period = parseBillingPeriod({ dia: sp.dia, mes, ano: sp.ano }, mes);
+  const period = parseBillingPeriod({ dia: sp.dia, ate: sp.ate, mes, ano: sp.ano }, mes);
   const [periodFrom, periodTo] = billingPeriodDays(period);
   const start = lisbonToUtc(periodFrom, 0);
   const end = lisbonToUtc(periodTo, 0);
   const [y, m] = mes.split('-').map(Number);
   const monthText = `${MONTH_NAMES[m - 1].charAt(0).toUpperCase()}${MONTH_NAMES[m - 1].slice(1)} de ${y}`;
+  const ptDay = (d: string) => d.split('-').reverse().join('/');
+  // "De 10/12 a 15/12/2026" (o ano só uma vez quando é o mesmo)
+  const rangeText = (from: string, to: string) =>
+    from.slice(0, 4) === to.slice(0, 4)
+      ? `De ${ptDay(from).slice(0, 5)} a ${ptDay(to)}`
+      : `De ${ptDay(from)} a ${ptDay(to)}`;
   const mesLabel =
     period.kind === 'day'
-      ? `Dia ${period.day.split('-').reverse().join('/')}`
-      : period.kind === 'year'
-        ? `Ano de ${period.year}`
-        : monthText;
+      ? `Dia ${ptDay(period.day)}`
+      : period.kind === 'range'
+        ? rangeText(period.from, period.to)
+        : period.kind === 'year'
+          ? `Ano de ${period.year}`
+          : monthText;
+  // Dia / intervalo / ano escolhidos, para as ligações que mudam de clínica
+  // ou de estado não voltarem à vista do mês
+  const periodParams =
+    period.kind === 'day'
+      ? `&dia=${period.day}`
+      : period.kind === 'range'
+        ? `&dia=${period.from}&ate=${period.to}`
+        : period.kind === 'year'
+          ? `&ano=${period.year}`
+          : '';
   // Parte 2/02: pesquisa de um documento (n.º ou paciente), em qualquer data
   const searchTerm = (sp.q ?? '').trim().slice(0, 60);
 
@@ -484,6 +504,10 @@ export default async function FaturacaoPage({
     if (doctorFilter) params.set('medico', doctorFilter);
     if (issuerFilter) params.set('emitiu', issuerFilter);
     if (over.mes === undefined && period.kind === 'day') params.set('dia', period.day);
+    if (over.mes === undefined && period.kind === 'range') {
+      params.set('dia', period.from);
+      params.set('ate', period.to);
+    }
     if (over.mes === undefined && period.kind === 'year') params.set('ano', period.year);
     if (over.mes === undefined && searchTerm) params.set('q', searchTerm);
     return `/admin/faturacao?${params.toString()}`;
@@ -568,7 +592,7 @@ export default async function FaturacaoPage({
           {clinics.map(c => (
             <Link
               key={c.slug}
-              href={`/admin/faturacao?clinic=${c.slug}&mes=${mes}${statusFilter ? `&estado=${statusFilter}` : ''}`}
+              href={`/admin/faturacao?clinic=${c.slug}&mes=${mes}${statusFilter ? `&estado=${statusFilter}` : ''}${periodParams}`}
               style={pillStyle(c.slug === clinic.slug)}
             >
               {c.name}
@@ -582,7 +606,7 @@ export default async function FaturacaoPage({
         <Link href={qs({ mes: shiftMonth(mes, -1) })} style={pillStyle(false)}>
           ‹
         </Link>
-        <span style={{ fontSize: '15px', fontWeight: 700, color: '#1B2A6B' }}>
+        <span style={{ fontSize: '15px', fontWeight: 700, color: '#1B2A6B', whiteSpace: 'nowrap' }}>
           {mesLabel}
         </span>
         <Link href={qs({ mes: shiftMonth(mes, 1) })} style={pillStyle(false)}>
@@ -655,10 +679,28 @@ export default async function FaturacaoPage({
             ))}
           </select>
         </label>
+        {/* Victor (04/12/2026): um dia ou vários dias seguidos. Só «Dia» →
+            esse dia (como antes); «Dia» + «Até» → do primeiro ao último,
+            os dois incluídos */}
         <label style={{ fontSize: '12px', color: '#6A7186' }}>
-          Dia
+          Dia (ou de)
           <br />
-          <input type='date' name='dia' defaultValue={period.kind === 'day' ? period.day : ''} style={filterField} />
+          <input
+            type='date'
+            name='dia'
+            defaultValue={period.kind === 'day' ? period.day : period.kind === 'range' ? period.from : ''}
+            style={filterField}
+          />
+        </label>
+        <label style={{ fontSize: '12px', color: '#6A7186' }}>
+          Até (opcional)
+          <br />
+          <input
+            type='date'
+            name='ate'
+            defaultValue={period.kind === 'range' ? period.to : ''}
+            style={filterField}
+          />
         </label>
         <label style={{ fontSize: '12px', color: '#6A7186' }}>
           Ano inteiro
@@ -685,7 +727,7 @@ export default async function FaturacaoPage({
         </label>
         <button
           type='submit'
-          style={{ ...filterField, backgroundColor: '#2743A6', color: '#FFFFFF', fontWeight: 700, border: 'none', cursor: 'pointer' }}
+          style={{ ...filterField, padding: '8px 18px', backgroundColor: '#2743A6', color: '#FFFFFF', fontWeight: 700, border: 'none', cursor: 'pointer', boxShadow: '0 1px 2px rgba(16, 24, 40, 0.1)' }}
         >
           Filtrar
         </button>
@@ -718,12 +760,12 @@ export default async function FaturacaoPage({
             color: '#7A5A00',
           }}
         >
-          Também há documentos deste filtro neste mês noutra clínica:{' '}
+          Também há documentos deste filtro neste período noutra clínica:{' '}
           {otherClinicsWithDocs.map((c, i) => (
             <span key={c.slug}>
               {i > 0 ? ' · ' : ''}
               <Link
-                href={`/admin/faturacao?clinic=${c.slug}&mes=${mes}${statusFilter ? `&estado=${statusFilter}` : ''}`}
+                href={`/admin/faturacao?clinic=${c.slug}&mes=${mes}${statusFilter ? `&estado=${statusFilter}` : ''}${periodParams}`}
                 style={{ color: '#2743A6', fontWeight: 700 }}
               >
                 {c.name} ({c.count})

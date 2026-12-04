@@ -29,17 +29,40 @@ export function invoiceDoctorCents(
   return out;
 }
 
-/** Período da faturação: um dia, um mês ou um ano (parede de Lisboa) */
+/**
+ * Período da faturação: um dia, vários dias seguidos (Victor, 04/12/2026:
+ * "de dia 10 até dia 15"), um mês ou um ano (parede de Lisboa). No intervalo,
+ * `from` e `to` entram os DOIS (o dia 15 conta inteiro).
+ */
 export type BillingPeriod =
   | { kind: 'day'; day: string }
+  | { kind: 'range'; from: string; to: string }
   | { kind: 'month'; month: string }
   | { kind: 'year'; year: string };
 
+/** 'YYYY-MM-DD' que existe no calendário (rejeita 2026-02-31) */
+function isCalendarDay(s: string | undefined): s is string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s ?? '')) return false;
+  const [y, m, d] = (s as string).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
 export function parseBillingPeriod(
-  sp: { dia?: string; mes?: string; ano?: string },
+  sp: { dia?: string; ate?: string; mes?: string; ano?: string },
   currentMonth: string,
 ): BillingPeriod {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(sp.dia ?? '')) return { kind: 'day', day: sp.dia as string };
+  if (isCalendarDay(sp.dia)) {
+    // "Até" vazio, inválido ou igual ao início → um só dia (como antes).
+    // Datas trocadas (até antes do início) ordenam-se sozinhas.
+    if (isCalendarDay(sp.ate) && sp.ate !== sp.dia) {
+      const [from, to] = sp.ate < sp.dia ? [sp.ate, sp.dia] : [sp.dia, sp.ate];
+      return { kind: 'range', from, to };
+    }
+    return { kind: 'day', day: sp.dia };
+  }
+  // Só «Até» preenchido: vale como esse dia
+  if (isCalendarDay(sp.ate)) return { kind: 'day', day: sp.ate };
   if (/^\d{4}$/.test(sp.ano ?? '')) return { kind: 'year', year: sp.ano as string };
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes ?? '')) return { kind: 'month', month: sp.mes as string };
   return { kind: 'month', month: currentMonth };
@@ -50,6 +73,10 @@ export function billingPeriodDays(p: BillingPeriod): [string, string] {
   if (p.kind === 'day') {
     const [y, m, d] = p.day.split('-').map(Number);
     return [p.day, new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)];
+  }
+  if (p.kind === 'range') {
+    const [y, m, d] = p.to.split('-').map(Number);
+    return [p.from, new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)];
   }
   if (p.kind === 'year') return [`${p.year}-01-01`, `${Number(p.year) + 1}-01-01`];
   const [y, m] = p.month.split('-').map(Number);
