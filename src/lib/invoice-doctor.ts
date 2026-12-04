@@ -162,3 +162,22 @@ export function pageWindow(
   const skip = (page - 1) * size;
   return { page, pages, skip, from: total ? skip + 1 : 0, to: Math.min(total, skip + size) };
 }
+
+// -----------------------------------------------------------------------------
+// Filtro por médico (auditoria de desempenho, 04/12/2026): as faturas
+// candidatas são as do mesmo filtro da página (período ou pesquisa, e quem
+// faturou), nas clínicas indicadas. Os atos dessas faturas confirmam-se
+// depois pelo _id — nunca se percorre o histórico do médico em procedures.
+// `base` pode trazer o seu próprio $or (anuladas, pesquisa): por isso, com
+// mais condições, junta-se com $and em vez de as misturar no mesmo objeto.
+// -----------------------------------------------------------------------------
+export function invoiceCandidatesFilter(
+  clinicIds: readonly unknown[],
+  base: Record<string, unknown>,
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const clinicPart = { clinicId: { $in: [...clinicIds] } };
+  return Object.keys(extra).length
+    ? { ...clinicPart, $and: [base, extra] }
+    : { ...clinicPart, ...base };
+}
