@@ -112,6 +112,26 @@ body {
   :is(.cdc-main, .cdc-portal-main) div:has(> :is(a, button)[style*="999px"]) {
     flex-wrap: wrap;
   }
+  /* Barra de cima (Admin/Receção): a pesquisa ocupa a linha toda e o
+     «Este posto» desce para a linha de baixo — antes ficava cortado à
+     direita. !important porque a pesquisa tem flex/max-width inline. */
+  .cdc-topbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .cdc-topbar > div:first-of-type {
+    flex: 1 1 100% !important;
+    max-width: none !important;
+  }
+  /* Campos de filtro nunca mais largos que o cartão (ex.: «Médico do ato»
+     com nomes compridos saía uns pixéis do cartão da Faturação) */
+  :is(.cdc-main, .cdc-portal-main) form label {
+    min-width: 0;
+    max-width: 100%;
+  }
+  :is(.cdc-main, .cdc-portal-main) :is(select, input:not([type="checkbox"]):not([type="radio"])) {
+    max-width: 100%;
+  }
 }
 
 /* --- Autenticação (login, ativar, recuperar) ------------------------------ */
