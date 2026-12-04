@@ -244,6 +244,7 @@ async function main() {
       'scripts/integracao/explain-faturacao-medico.ts',
       'scripts/preencher-pesquisa-pacientes.ts',
       'scripts/criar-indices-pesquisa-pacientes.ts',
+      'scripts/integracao/explain-processo-pacientes.ts',
     ]) {
       const src = read(f);
       assert.ok(src.includes('mongoose.connect(uri, { autoIndex: false, autoCreate: false })'), f);
