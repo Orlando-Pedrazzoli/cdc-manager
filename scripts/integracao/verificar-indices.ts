@@ -16,6 +16,7 @@
 
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import mongoose from 'mongoose';
 
 async function main() {
@@ -25,7 +26,8 @@ async function main() {
   // Todos os ficheiros de modelos (não só os do index.ts)
   const dir = join(__dirname, '..', '..', 'src', 'models');
   for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && f !== 'index.ts')) {
-    await import(join(dir, f));
+    // Windows: import() de caminho absoluto exige URL file://
+    await import(pathToFileURL(join(dir, f)).href);
   }
 
   // autoIndex/autoCreate desligados: ligar-se NUNCA cria índices nem coleções
