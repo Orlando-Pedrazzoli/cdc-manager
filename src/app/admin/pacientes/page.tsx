@@ -18,6 +18,7 @@ import { dbConnect } from '@/lib/mongodb';
 import Patient from '@/models/Patient';
 import { searchPatientsSchema } from '@/lib/validations/patient';
 import { patientSearchOr } from '@/lib/patient-search';
+import { numberedPatientsFilter } from '@/lib/patient-search-keys';
 import { PatientSearch } from '@/components/pacientes/PatientSearch';
 import { Button } from '@/components/ui/Button';
 import { PatientStatusBadge } from '@/components/ui/Badge';
@@ -80,9 +81,11 @@ export default async function PatientsPage({
   // (são poucas: saem daqui assim que a ficha é completada).
   const SELECT =
     'processNumber name phone email status birthDate deceasedAt nif snsNumber';
+  // Desempenho 2c (04/12): numeradas com $type — a ordem por n.º vem do
+  // índice parcial em vez de ordenar ~100 mil fichas em memória
   const numbered = onlyFirst
     ? { ...filter, provisional: true }
-    : { ...filter, provisional: { $ne: true } };
+    : numberedPatientsFilter(filter);
   const [totalNumbered, numberedRows, preBookings] = await Promise.all([
     Patient.countDocuments(numbered),
     Patient.find(numbered)

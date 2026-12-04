@@ -13,6 +13,7 @@
 // =============================================================================
 
 import type { ManagementAlert } from '@/lib/management-alerts';
+import { nameSearchClauses, processNumberClause } from '@/lib/patient-search-keys';
 
 /** Fichas fora da agenda, NO MESMO MÊS, a partir das quais a gestão é
  *  avisada. Victor, 25/11 (A9): "quando acontecer 8 vezes no mesmo mês"
@@ -28,8 +29,6 @@ export const ACCESS_ENTITY = 'PatientAccess';
 export const DOCTOR_SEARCH_MIN_CHARS = 3;
 export const DOCTOR_SEARCH_LIMIT = 15;
 
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /**
  * Pesquisa do MÉDICO: só por nome ou n.º do paciente. Telemóvel, NIF e n.º
  * de utente ficam de fora — senão a pesquisa servia para confirmar dados
@@ -37,14 +36,14 @@ const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 export function doctorPatientSearchOr(rawTerm: string): Record<string, unknown>[] {
   const term = rawTerm.trim();
-  if (/^\d{1,6}$/.test(term)) return [{ processNumber: Number(term) }];
+  // Desempenho 2c (04/12): n.º com $type (índice parcial) e nome pelos
+  // fragmentos indexados — a mesma regra da receção, só com as palavras
+  // que têm letras (telemóvel/NIF continuam fora)
+  if (/^\d{1,6}$/.test(term)) return [processNumberClause(Number(term))];
   const letters = (term.match(/\p{L}/gu) ?? []).length;
   if (letters < DOCTOR_SEARCH_MIN_CHARS) return [];
-  const words = term
-    .split(/\s+/)
-    .filter(w => /\p{L}/u.test(w))
-    .map(w => ({ name: { $regex: escapeRegex(w), $options: 'i' } }));
-  return words.length === 1 ? [words[0]] : [{ $and: words }];
+  const words = term.split(/\s+/).filter(w => /\p{L}/u.test(w));
+  return nameSearchClauses(words.join(' '));
 }
 
 export interface OutsideAgendaAccess {

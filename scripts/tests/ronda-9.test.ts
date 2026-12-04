@@ -6,6 +6,7 @@
 // Correr: npx tsx scripts/tests/ronda-9.test.ts
 // =============================================================================
 
+import { nameSearchClauses } from '../../src/lib/patient-search-keys';
 import assert from 'node:assert/strict';
 import {
   RX_MODALITIES,
@@ -243,28 +244,24 @@ test('orçamentos: etiqueta do número', () => {
 });
 
 test('médico: pesquisa só por nome ou n.º de processo', () => {
-  assert.deepEqual(doctorPatientSearchOr('1234'), [{ processNumber: 1234 }]);
+  // Desempenho 2c (04/12): n.º com $type (índice parcial)
+  assert.deepEqual(doctorPatientSearchOr('1234'), [
+    { processNumber: { $eq: 1234, $type: 'number' } },
+  ]);
   // telemóvel e NIF não servem para pesquisar
   assert.deepEqual(doctorPatientSearchOr('912345678'), []);
   assert.deepEqual(doctorPatientSearchOr('123456789'), []);
   // menos de 3 letras não chega
   assert.deepEqual(doctorPatientSearchOr('an'), []);
   assert.deepEqual(doctorPatientSearchOr('  '), []);
-  assert.deepEqual(doctorPatientSearchOr('ana'), [
-    { name: { $regex: 'ana', $options: 'i' } },
-  ]);
-  assert.deepEqual(doctorPatientSearchOr('ana silva'), [
-    {
-      $and: [
-        { name: { $regex: 'ana', $options: 'i' } },
-        { name: { $regex: 'silva', $options: 'i' } },
-      ],
-    },
-  ]);
+  // nome: a mesma regra da receção (fragmentos indexados + caminho antigo)
+  assert.deepEqual(doctorPatientSearchOr('ana'), nameSearchClauses('ana'));
+  assert.deepEqual(doctorPatientSearchOr('ana silva'), nameSearchClauses('ana silva'));
+  // palavras sem letras ficam de fora (um n.º no meio do nome não pesquisa telemóvel)
+  assert.deepEqual(doctorPatientSearchOr('ana 912345678'), nameSearchClauses('ana'));
   // carateres de regex no termo são neutralizados
-  assert.deepEqual(doctorPatientSearchOr('a.b*c'), [
-    { name: { $regex: 'a\\.b\\*c', $options: 'i' } },
-  ]);
+  const odd = doctorPatientSearchOr('a.b*c');
+  assert.ok(JSON.stringify(odd).includes('a\\\\.b\\\\*c'));
 });
 
 test('acessos: aviso à gestão só a partir do limite de fichas fora da agenda', () => {

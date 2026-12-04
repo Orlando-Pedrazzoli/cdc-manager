@@ -61,6 +61,7 @@ import {
   patientSearchOr,
   type PatientSearchHit,
 } from '@/lib/patient-search';
+import { lastProcessNumberFilter } from '@/lib/patient-search-keys';
 
 // -----------------------------------------------------------------------------
 // Tipos de estado dos formulários
@@ -118,7 +119,9 @@ async function nextProcessNumber(): Promise<number> {
   // Migração da Buraca (30/11/2026): as fichas da Buraca têm 500000 + n.º
   // antigo (PROCESS_NUMBER_RESERVED_FROM) — os pacientes novos continuam a
   // numeração normal, abaixo dessa faixa.
-  const last = await Patient.findOne({ processNumber: { $ne: null, $lt: PROCESS_NUMBER_RESERVED_FROM } })
+  // Desempenho 2c (04/12): $type em vez de $ne null — usa o índice parcial
+  // (antes: leitura da coleção inteira em cada ficha nova)
+  const last = await Patient.findOne(lastProcessNumberFilter(PROCESS_NUMBER_RESERVED_FROM))
     .sort({ processNumber: -1 })
     .select('processNumber');
   return (last?.processNumber ?? 0) + 1;
