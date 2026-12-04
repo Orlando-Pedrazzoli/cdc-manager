@@ -28,7 +28,10 @@ async function main() {
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('MONGODB_URI não definida (usa --env-file=.env.local).');
   const apply = process.argv.includes('--apply');
-  await mongoose.connect(uri);
+  // autoIndex/autoCreate desligados: ligar-se NUNCA cria índices nem coleções
+  // (04/12: com o modelo Patient importado, o Mongoose criou os índices
+  // declarados ao ligar-se — um script de leitura não pode escrever)
+  await mongoose.connect(uri, { autoIndex: false, autoCreate: false });
   const db = mongoose.connection.db!;
   const col = db.collection('patients');
   console.log(apply ? '\n*** A CRIAR ***\n' : '\nSIMULAÇÃO (nada é criado). Para criar: --apply\n');

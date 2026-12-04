@@ -45,7 +45,10 @@ const rnd = (n: number) => {
 async function main() {
   const uri = process.env.MONGODB_URI_TESTE || process.env.MONGODB_URI;
   if (!uri) throw new Error('Defina MONGODB_URI (--env-file=.env.local).');
-  await mongoose.connect(uri);
+  // autoIndex/autoCreate desligados: ligar-se NUNCA cria índices nem coleções
+  // (04/12: com o modelo Patient importado, o Mongoose criou os índices
+  // declarados ao ligar-se — um script de leitura não pode escrever)
+  await mongoose.connect(uri, { autoIndex: false, autoCreate: false });
   const col = mongoose.connection.db!.collection('patients');
 
   // ---------------- Parte A ----------------

@@ -238,6 +238,19 @@ async function main() {
     assert.ok(read('scripts/preencher-pesquisa-pacientes.ts').includes('timestamps: false'));
   });
 
+  await test('scripts de leitura/manutenção nunca criam índices ao ligar-se (autoIndex: false)', () => {
+    for (const f of [
+      'scripts/integracao/explain-pesquisa-pacientes.ts',
+      'scripts/integracao/explain-faturacao-medico.ts',
+      'scripts/preencher-pesquisa-pacientes.ts',
+      'scripts/criar-indices-pesquisa-pacientes.ts',
+    ]) {
+      const src = read(f);
+      assert.ok(src.includes('mongoose.connect(uri, { autoIndex: false, autoCreate: false })'), f);
+      assert.ok(!/mongoose\.connect\(uri\)/.test(src), f);
+    }
+  });
+
   console.log(`\n${n} testes passaram (perf pesquisa de pacientes)`);
 }
 
