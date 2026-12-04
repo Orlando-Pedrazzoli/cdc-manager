@@ -27,10 +27,14 @@ test('termo curto → sem cláusulas', () => {
 });
 
 test('nome: todas as palavras, sem cláusulas numéricas', () => {
+  // Desempenho 2/7 (04/12): caminho indexado + caminho antigo (fichas ainda
+  // sem fragmentos) — os dois exigem as duas palavras
   const or = patientSearchOr('joão silva');
-  assert.deepEqual(keys(or), ['$and']);
-  const and = (or[0] as { $and: Record<string, unknown>[] }).$and;
-  assert.equal(and.length, 2);
+  assert.deepEqual(keys(or), ['nameKeys', 'nameKeys']);
+  const indexed = or[0] as { $and: Record<string, unknown>[] };
+  assert.equal(indexed.$and.length, 2);
+  const legacy = or[1] as { $and: Record<string, unknown>[] };
+  assert.equal(legacy.$and.length, 2);
 });
 
 test('nº de processo (até 6 dígitos): processo e o mesmo n.º da Buraca (500000+n), sem nome', () => {
@@ -41,13 +45,13 @@ test('nº de processo (até 6 dígitos): processo e o mesmo n.º da Buraca (5000
 
 test('nº de processo já na faixa da Buraca: só esse número (6 dígitos também tenta telefone)', () => {
   const or = patientSearchOr('501234');
-  assert.deepEqual(keys(or), ['phone', 'processNumber']);
+  assert.deepEqual(keys(or), ['phoneKeys', 'phoneKeys', 'processNumber']);
   assert.deepEqual(or.find(c => 'processNumber' in c), { processNumber: 501234 });
 });
 
 test('9 dígitos: telemóvel + NIF + utente (sem nome, sem processo)', () => {
   const or = patientSearchOr('912345678');
-  assert.deepEqual(keys(or), ['nif', 'phone', 'snsNumber']);
+  assert.deepEqual(keys(or), ['nif', 'phoneKeys', 'phoneKeys', 'snsNumber']);
   assert.deepEqual(
     or.find(c => 'nif' in c),
     { nif: '912345678' },
@@ -56,8 +60,10 @@ test('9 dígitos: telemóvel + NIF + utente (sem nome, sem processo)', () => {
 
 test('telemóvel com espaços/prefixo: contido nos dígitos', () => {
   const or = patientSearchOr('+351 912 345 678');
-  const phone = or.find(c => 'phone' in c) as { phone: { $regex: string } };
-  assert.equal(phone.phone.$regex, '351912345678');
+  const phone = or.filter(c => 'phone' in c) as { phoneKeys: unknown; phone: { $regex: string } }[];
+  assert.equal(phone.length, 2);
+  for (const c of phone) assert.equal(c.phone.$regex, '351912345678');
+  assert.equal(phone[0].phoneKeys, '345678');
 });
 
 test('data dd/mm/aaaa → intervalo do dia em UTC', () => {

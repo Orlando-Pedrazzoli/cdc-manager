@@ -13,11 +13,13 @@
 // Caminhos do filtro (todos em $or — o termo bate em QUALQUER um):
 //   · nº de processo   — termo só dígitos, 1–6 (n e 500000+n — Buraca)
 //   · telemóvel        — ≥6 dígitos → contido no número guardado (E.164)
+//                        (índice phoneKeys — lib/patient-search-keys)
 //   · NIF              — exatamente 9 dígitos (igualdade)
 //   · nº de utente SNS — exatamente 9 dígitos (igualdade)
 //   · data nascimento  — dd/mm/aaaa, dd-mm-aaaa ou aaaa-mm-dd (dia exato;
 //                        birthDate é guardado a 00:00Z — ver validations)
-//   · nome             — todas as palavras têm de aparecer (ordem livre)
+//   · nome             — todas as palavras têm de aparecer (ordem livre,
+//                        sem distinguir acentos — índice nameKeys)
 //
 // Um termo de 9 dígitos tenta telefone + NIF + utente ao mesmo tempo: o
 // utilizador não precisa de dizer o que está a colar.
@@ -29,6 +31,7 @@
 import { previewUrl } from '@/lib/storage';
 import { PROCESS_NUMBER_RESERVED_FROM } from '@/lib/domain';
 import Patient from '@/models/Patient';
+import { nameSearchClauses, phoneSearchClauses } from '@/lib/patient-search-keys';
 
 export interface PatientSearchHit {
   id: string;
@@ -48,8 +51,6 @@ export interface PatientSearchHit {
 /** Campos a pedir ao Mongo para construir um PatientSearchHit */
 export const PATIENT_SEARCH_SELECT =
   'processNumber name phone nif snsNumber birthDate photoPublicId';
-
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const birthFmt = new Intl.DateTimeFormat('pt-PT', {
   day: '2-digit',
@@ -107,7 +108,8 @@ export function patientSearchOr(rawTerm: string): Record<string, unknown>[] {
     );
   }
   if (!birth && digits.length >= 6) {
-    or.push({ phone: { $regex: escapeRegex(digits) } });
+    // Desempenho 2/7 (04/12): por fragmentos indexados (phoneKeys)
+    or.push(...phoneSearchClauses(digits));
   }
   const compact = term.replace(/\s/g, '');
   if (/^\d{9}$/.test(compact)) {
@@ -116,14 +118,10 @@ export function patientSearchOr(rawTerm: string): Record<string, unknown>[] {
   }
   // Nome: só quando o termo tem letras — um termo numérico puro não deve
   // fazer regex sobre todos os nomes da base
+  // Desempenho 2/7 (04/12): por fragmentos indexados (nameKeys) e
+  // confirmação no nome normalizado — mesma regra, sem distinguir acentos
   if (/\p{L}/u.test(term)) {
-    const words = term
-      .split(/\s+/)
-      .filter(Boolean)
-      .map(w => ({ name: { $regex: escapeRegex(w), $options: 'i' } }));
-    if (words.length > 0) {
-      or.push(words.length === 1 ? words[0] : { $and: words });
-    }
+    or.push(...nameSearchClauses(term));
   }
   return or;
 }

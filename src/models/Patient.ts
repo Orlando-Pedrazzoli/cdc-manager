@@ -19,6 +19,11 @@
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
 import { MARITAL_STATUSES, SEXES, RELATIONSHIPS } from '@/lib/domain';
+import {
+  derivedSearchSet,
+  nameSearchFields,
+  phoneSearchKeys,
+} from '@/lib/patient-search-keys';
 
 export const PATIENT_STATUS = ['active', 'inactive', 'anonymized'] as const;
 export type PatientStatus = (typeof PATIENT_STATUS)[number];
@@ -276,11 +281,45 @@ const PatientSchema = new Schema(
       type: Schema.Types.Mixed,
       default: null,
     },
+    // Desempenho 2/7 (04/12/2026): pesquisa por PARTE do nome / telemóvel com
+    // índice (lib/patient-search-keys). Derivados — nunca escritos à mão:
+    // os hooks em baixo recalculam-nos sempre que nome ou telemóvel mudam.
+    // Sem `default`: uma ficha sem fragmentos (ainda não preenchida) é
+    // encontrada pelo caminho antigo ({ nameKeys: { $exists: false } }).
+    searchName: { type: String, select: false },
+    nameKeys: { type: [String], select: false, default: undefined },
+    phoneKeys: { type: [String], select: false, default: undefined },
   },
   {
     timestamps: true,
   },
 );
+
+// Mantém searchName / nameKeys / phoneKeys em sintonia com nome e telemóvel,
+// em todos os caminhos do modelo (create/save e updates por consulta).
+// bulkWrite e escritas diretas na coleção não passam por aqui: o caminho
+// antigo da pesquisa continua a encontrar essas fichas, e o script
+// scripts/preencher-pesquisa-pacientes.ts acerta-as.
+export function patientSearchSaveHook(this: mongoose.Document) {
+  if (this.isNew || this.isModified('name')) {
+    const f = nameSearchFields(this.get('name'));
+    this.set('searchName', f.searchName);
+    this.set('nameKeys', f.nameKeys);
+  }
+  if (this.isNew || this.isModified('phone')) {
+    this.set('phoneKeys', phoneSearchKeys(this.get('phone')));
+  }
+}
+export function patientSearchUpdateHook(this: mongoose.Query<unknown, unknown>) {
+  const update = this.getUpdate();
+  if (!update || Array.isArray(update)) return;
+  const extra = derivedSearchSet(update as Record<string, unknown>);
+  if (!extra) return;
+  const u = update as Record<string, unknown>;
+  this.setUpdate({ ...u, $set: { ...((u.$set as Record<string, unknown>) ?? {}), ...extra } });
+}
+PatientSchema.pre('save', patientSearchSaveHook);
+PatientSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate'], patientSearchUpdateHook);
 
 // Pesquisa da receção: nome (text index acima), telefone, nº processo —
 // os três caminhos de pesquisa do QuickBookingCommand
@@ -295,6 +334,13 @@ PatientSchema.index(
     partialFilterExpression: { processNumber: { $type: 'number' } },
   },
 );
+
+// Desempenho 2/7 (04/12/2026): fragmentos + ordem da pesquisa (n.º de
+// processo desc) — a consulta pára nos primeiros 8 sem ordenar em memória.
+// Criados por script (scripts/criar-indices-pesquisa-pacientes.ts), como os
+// outros índices grandes: na Vercel a criação automática não é fiável.
+PatientSchema.index({ nameKeys: 1, processNumber: -1 });
+PatientSchema.index({ phoneKeys: 1, processNumber: -1 });
 
 export type PatientDoc = InferSchemaType<typeof PatientSchema> & {
   _id: mongoose.Types.ObjectId;
