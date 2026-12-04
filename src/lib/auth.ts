@@ -25,6 +25,7 @@ import { logAudit } from '@/lib/audit';
 import { authConfig } from '@/lib/auth.config';
 import { readOrganizationSettings } from '@/lib/org-settings';
 import { loginIdentifier } from '@/lib/username';
+import { authLoggerError } from '@/lib/auth-logger';
 import {
   clientIpFromHeaders,
   isBlockedByNetwork,
@@ -50,6 +51,8 @@ const credentialsSchema = z.object({
 
 export const { auth, signIn, signOut, handlers } = NextAuth({
   ...authConfig,
+  // Passo 6 (04/12): logins recusados como aviso, não como erro (lib/auth-logger)
+  logger: { error: authLoggerError },
   providers: [
     Credentials({
       credentials: {

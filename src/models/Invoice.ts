@@ -274,6 +274,23 @@ InvoiceSchema.index({ patientId: 1, createdAt: -1 });
 InvoiceSchema.index({ status: 1, paidAt: -1 });
 InvoiceSchema.index({ clinicId: 1, status: 1, paidAt: -1 });
 
+// Desempenho 4 (04/12/2026) — preventivos, criados com a coleção ainda
+// pequena (116 faturas) por scripts/criar-indices-faturas-cdc.ts (sem
+// autoIndex). Explain de 04/12: o fecho de caixa lia todas as faturas da
+// clínica para devolver as do dia; a comissão (faturas de um ato) e os
+// movimentos de comissão faziam COLLSCAN; a faturação do mês filtrava a data
+// depois do índice de clínica. Com ~100 faturas/dia, cada uma destas
+// consultas leria dezenas de milhares de documentos ao fim de um ano.
+// Pagamentos por dia (fecho/diário de caixa, relatórios, movimentos de comissão)
+InvoiceSchema.index({ 'payments.paidAt': 1, clinicId: 1 });
+// Faturação e documentos emitidos por clínica e período
+InvoiceSchema.index({ clinicId: 1, createdAt: -1 });
+// Faturas de um ato (comissão ao receber, conta-corrente)
+InvoiceSchema.index({ 'lines.procedureId': 1 });
+// Movimentos de comissão: notas de crédito e anulações do período
+InvoiceSchema.index({ 'creditNotes.createdAt': 1 });
+InvoiceSchema.index({ voidedAt: 1 });
+
 export type InvoiceDoc = InferSchemaType<typeof InvoiceSchema> & {
   _id: mongoose.Types.ObjectId;
 };
