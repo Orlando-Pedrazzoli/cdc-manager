@@ -184,6 +184,27 @@ LegacyInvoiceSchema.index({ docTypeCode: 1, number: 1 });
 // desta dimensão, a criação automática do Mongoose na Vercel não é fiável.
 LegacyInvoiceSchema.index({ clinicId: 1, number: 1, issuedAt: -1 });
 
+// Desempenho 3 (04/12/2026): pagamentos de dívidas do Dentoral recebidos no
+// CDC, por dia — fecho de caixa (lib/cash-close-data.ts) e diário de caixa
+// (lib/listagens.ts). Sem este índice, cada fecho lia todos os documentos
+// Dentoral da clínica para encontrar os poucos com pagamentos (explain de
+// 04/12: Colombo 330 784 lidos, 2 s). PARCIAL: só documentos com pagamentos
+// (2 em 359 967 a 04/12) — fica minúsculo. As consultas usam
+// legacyPaidBetween(), que inclui o $exists que o índice parcial exige.
+// Criado por scripts/criar-indices-dentoral-caixa.ts (sem autoIndex).
+LegacyInvoiceSchema.index(
+  { 'cdcPayments.paidAt': 1, clinicId: 1 },
+  {
+    name: 'cdcPayments.paidAt_1_clinicId_1_parcial',
+    partialFilterExpression: { 'cdcPayments.paidAt': { $exists: true } },
+  },
+);
+
+/** Documentos Dentoral com um pagamento no CDC no intervalo [from, to) */
+export function legacyPaidBetween(from: Date, to: Date): Record<string, unknown> {
+  return { 'cdcPayments.paidAt': { $exists: true, $gte: from, $lt: to } };
+}
+
 export type LegacyInvoiceDoc = InferSchemaType<typeof LegacyInvoiceSchema> & {
   _id: mongoose.Types.ObjectId;
 };

@@ -21,7 +21,7 @@ import Patient from '@/models/Patient';
 import Appointment from '@/models/Appointment';
 import Procedure from '@/models/Procedure';
 import Invoice from '@/models/Invoice';
-import LegacyInvoice from '@/models/LegacyInvoice';
+import LegacyInvoice, { legacyPaidBetween } from '@/models/LegacyInvoice';
 import { cashEntries, paymentMethodsLabel } from '@/lib/checkout-payments';
 import TreatmentType from '@/models/TreatmentType';
 import TreatmentPlan from '@/models/TreatmentPlan';
@@ -460,7 +460,8 @@ export async function runListing(
       // entra na caixa do dia (pagamentos registados em "Dívida do Dentoral")
       const legacy = await LegacyInvoice.find({
         ...clinicMatch(p),
-        'cdcPayments.paidAt': { $gte: s, $lt: e },
+        // Desempenho 3 (04/12): índice parcial dos pagamentos do Dentoral
+        ...legacyPaidBetween(s, e),
       })
         .select('cdcPayments')
         .lean();

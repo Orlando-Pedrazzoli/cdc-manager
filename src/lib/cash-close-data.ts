@@ -8,7 +8,7 @@
 import mongoose from 'mongoose';
 import { dbConnect } from '@/lib/mongodb';
 import Invoice from '@/models/Invoice';
-import LegacyInvoice from '@/models/LegacyInvoice';
+import LegacyInvoice, { legacyPaidBetween } from '@/models/LegacyInvoice';
 import Procedure from '@/models/Procedure';
 import Patient from '@/models/Patient';
 import Doctor from '@/models/Doctor';
@@ -65,7 +65,8 @@ export async function loadCashClose(params: {
       .lean(),
     LegacyInvoice.find({
       clinicId,
-      'cdcPayments.paidAt': { $gte: from, $lt: to },
+      // Desempenho 3 (04/12): índice parcial dos pagamentos do Dentoral
+      ...legacyPaidBetween(from, to),
     })
       .select('patientId displayNumber cdcPayments lines')
       .lean(),
