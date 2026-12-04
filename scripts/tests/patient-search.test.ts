@@ -40,13 +40,14 @@ test('nome: todas as palavras, sem cláusulas numéricas', () => {
 test('nº de processo (até 6 dígitos): processo e o mesmo n.º da Buraca (500000+n), sem nome', () => {
   const or = patientSearchOr('1234');
   assert.deepEqual(keys(or), ['processNumber']);
-  assert.deepEqual(or[0], { processNumber: { $in: [1234, 501234] } });
+  // Desempenho 2c (04/12): com $type para usar o índice parcial
+  assert.deepEqual(or[0], { processNumber: { $in: [1234, 501234], $type: 'number' } });
 });
 
 test('nº de processo já na faixa da Buraca: só esse número (6 dígitos também tenta telefone)', () => {
   const or = patientSearchOr('501234');
   assert.deepEqual(keys(or), ['phoneKeys', 'phoneKeys', 'processNumber']);
-  assert.deepEqual(or.find(c => 'processNumber' in c), { processNumber: 501234 });
+  assert.deepEqual(or.find(c => 'processNumber' in c), { processNumber: { $eq: 501234, $type: 'number' } });
 });
 
 test('9 dígitos: telemóvel + NIF + utente (sem nome, sem processo)', () => {

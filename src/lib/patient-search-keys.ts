@@ -149,3 +149,34 @@ export function derivedSearchSet(update: Record<string, unknown>): Record<string
   if (phone.has) out.phoneKeys = phoneSearchKeys(phone.value as string | null);
   return Object.keys(out).length ? out : null;
 }
+
+// -----------------------------------------------------------------------------
+// N.º de processo (desempenho 2c, 04/12/2026). O índice do n.º de processo é
+// PARCIAL ({ processNumber: { $type: 'number' } }, por causa das pré-marcações
+// sem número) e o MongoDB só o usa quando a consulta garante essa condição.
+// Explain em produção: listagem, pesquisa "1234", próximo n.º e pesquisa do
+// médico liam as ~99 800 fichas (200–550 ms cada). Dados confirmados a 04/12:
+// ficha com número ⇔ ficha não provisória (0 exceções nos dois sentidos) —
+// acrescentar a condição não esconde nenhuma ficha.
+// -----------------------------------------------------------------------------
+export const HAS_PROCESS_NUMBER = { $type: 'number' } as const;
+
+/** Cláusula de pesquisa por n.º de processo que pode usar o índice parcial */
+export function processNumberClause(n: number | readonly number[]): Record<string, unknown> {
+  return {
+    processNumber:
+      typeof n === 'number'
+        ? { $eq: n, ...HAS_PROCESS_NUMBER }
+        : { $in: [...n], ...HAS_PROCESS_NUMBER },
+  };
+}
+
+/** Fichas numeradas (não provisórias), ordenáveis pelo índice do n.º */
+export function numberedPatientsFilter(filter: Record<string, unknown>): Record<string, unknown> {
+  return { ...filter, provisional: { $ne: true }, processNumber: HAS_PROCESS_NUMBER };
+}
+
+/** Último n.º da numeração normal (abaixo da faixa da Buraca) */
+export function lastProcessNumberFilter(reservedFrom: number): Record<string, unknown> {
+  return { processNumber: { ...HAS_PROCESS_NUMBER, $lt: reservedFrom } };
+}

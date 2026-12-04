@@ -31,7 +31,12 @@
 import { previewUrl } from '@/lib/storage';
 import { PROCESS_NUMBER_RESERVED_FROM } from '@/lib/domain';
 import Patient from '@/models/Patient';
-import { nameSearchClauses, phoneSearchClauses } from '@/lib/patient-search-keys';
+import {
+  nameSearchClauses,
+  numberedPatientsFilter,
+  phoneSearchClauses,
+  processNumberClause,
+} from '@/lib/patient-search-keys';
 
 export interface PatientSearchHit {
   id: string;
@@ -101,10 +106,11 @@ export function patientSearchOr(rawTerm: string): Record<string, unknown>[] {
     const n = Number(term);
     // Buraca (migração 30/11/2026): o n.º antigo 1234 é hoje o 501234 — a
     // receção da Buraca continua a encontrá-lo pelo número que conhece
+    // Desempenho 2c (04/12): com $type para poder usar o índice parcial
     or.push(
       n > 0 && n < PROCESS_NUMBER_RESERVED_FROM
-        ? { processNumber: { $in: [n, PROCESS_NUMBER_RESERVED_FROM + n] } }
-        : { processNumber: n },
+        ? processNumberClause([n, PROCESS_NUMBER_RESERVED_FROM + n])
+        : processNumberClause(n),
     );
   }
   if (!birth && digits.length >= 6) {
@@ -176,7 +182,8 @@ export async function findPatientsForSearch(
       .limit(firstMax)
       .select(PATIENT_SEARCH_SELECT)
       .lean(),
-    Patient.find({ ...base, provisional: { $ne: true } })
+    // Desempenho 2c: numeradas com $type → ordem pelo índice do n.º
+    Patient.find(numberedPatientsFilter(base))
       .sort({ processNumber: -1 })
       .limit(limit)
       .select(PATIENT_SEARCH_SELECT)

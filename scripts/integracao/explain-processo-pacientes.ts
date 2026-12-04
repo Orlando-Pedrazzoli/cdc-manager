@@ -1,6 +1,8 @@
 // 📄 scripts/integracao/explain-processo-pacientes.ts
 // =============================================================================
 // Desempenho 2c (04/12/2026) — consultas de pacientes ordenadas/filtradas pelo
+// n.º de processo, construídas com as MESMAS funções da aplicação
+// (lib/patient-search-keys). Antes da correção:
 // n.º de processo. SÓ LEITURA (find/count/explain; liga com autoIndex e
 // autoCreate desligados — não cria índices nem coleções). Não imprime nomes.
 //
@@ -15,6 +17,7 @@
 import mongoose from 'mongoose';
 import { patientSearchOr } from '../../src/lib/patient-search';
 import { doctorPatientSearchOr } from '../../src/lib/patient-access';
+import { lastProcessNumberFilter, numberedPatientsFilter } from '../../src/lib/patient-search-keys';
 
 type Plan = { stage?: string; indexName?: string; inputStage?: Plan; inputStages?: Plan[] };
 type Ex = {
@@ -57,11 +60,11 @@ async function main() {
   // 1. Listagem /admin/pacientes (ativos, 1.ª página de 25, sem pesquisa)
   await run(
     'Listagem, 1.ª página',
-    col.find({ status: 'active', provisional: { $ne: true } }).sort({ processNumber: -1 }).limit(25),
+    col.find(numberedPatientsFilter({ status: 'active' })).sort({ processNumber: -1 }).limit(25),
   );
   await run(
     'Listagem, página 100',
-    col.find({ status: 'active', provisional: { $ne: true } }).sort({ processNumber: -1 }).skip(99 * 25).limit(25),
+    col.find(numberedPatientsFilter({ status: 'active' })).sort({ processNumber: -1 }).skip(99 * 25).limit(25),
   );
 
   // 2. Pesquisa rápida por n.º de processo (como findPatientsForSearch)
@@ -69,14 +72,14 @@ async function main() {
     const or = patientSearchOr(term);
     await run(
       `Pesquisa "${term}"`,
-      col.find({ status: { $ne: 'anonymized' }, provisional: { $ne: true }, $or: or }).sort({ processNumber: -1 }).limit(8),
+      col.find(numberedPatientsFilter({ status: { $ne: 'anonymized' }, $or: or })).sort({ processNumber: -1 }).limit(8),
     );
   }
 
   // 3. Próximo n.º de processo (criação de ficha)
   await run(
     'Próximo n.º de processo',
-    col.find({ processNumber: { $ne: null, $lt: 500000 } }).sort({ processNumber: -1 }).limit(1),
+    col.find(lastProcessNumberFilter(500000)).sort({ processNumber: -1 }).limit(1),
   );
 
   // 4. Pesquisa do médico (odontograma): nome e n.º
