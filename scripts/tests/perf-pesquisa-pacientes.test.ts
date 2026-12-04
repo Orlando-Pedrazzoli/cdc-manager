@@ -250,6 +250,7 @@ async function main() {
       'scripts/integracao/explain-dentoral-caixa.ts',
       'scripts/criar-indices-dentoral-caixa.ts',
       'scripts/integracao/explain-faturas-cdc.ts',
+      'scripts/integracao/resumo-logins-falhados.ts',
     ]) {
       const src = read(f);
       assert.ok(src.includes('mongoose.connect(uri, { autoIndex: false, autoCreate: false })'), f);
