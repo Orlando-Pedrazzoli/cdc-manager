@@ -27,6 +27,10 @@ import {
   workingRangesForDate,
 } from '@/lib/availability';
 import { followUpLabel } from '@/lib/follow-up';
+import {
+  arrivalNumber,
+  sortWaitingRoomNewestFirst,
+} from '@/lib/waiting-room-order';
 import { Badge } from '@/components/ui/Badge';
 import AutoRefresh from '@/components/ui/AutoRefresh';
 import { UndoCheckInButton } from '@/components/sala-espera/UndoCheckInButton';
@@ -133,7 +137,7 @@ export default async function SalaEsperaPage({
   const tById = new Map(treatments.map(t => [String(t._id), t.name]));
 
   const now = new Date().getTime();
-  const rows = appts
+  const unsortedRows = appts
     .map(a => {
       const checkedIn = a.checkedInAt
         ? new Date(a.checkedInAt).getTime()
@@ -179,8 +183,9 @@ export default async function SalaEsperaPage({
         followUp: followUpLabel(a.followUp),
         followUpNeeded: a.followUp?.needed === true,
       };
-    })
-    .sort((x, y) => x.orderKey - y.orderKey);
+    });
+  // Pedidos de 04/12 (08): os últimos a chegar em cima
+  const rows = sortWaitingRoomNewestFirst(unsortedRows);
 
   const waits = rows
     .filter(r => r.waitMs != null && !r.waitLive)
@@ -445,7 +450,7 @@ export default async function SalaEsperaPage({
                           : 'transparent',
                   }}
                 >
-                  <td style={tdNum}>{i + 1}</td>
+                  <td style={tdNum}>{arrivalNumber(i, rows.length)}</td>
                   <td style={tdNum}>{r.agenda}</td>
                   <td style={tdNum}>{r.checkedIn}</td>
                   <td style={tdNum}>{r.started}</td>

@@ -34,3 +34,22 @@ assert.equal(canDoctorMarkNoShow('confirmed', now, now), true); // à hora certa
 assert.equal(canDoctorMarkNoShow('confirmed', new Date('2026-12-01T10:00:00Z'), now), true);
 
 console.log('ajustes-rapidos-04-12: ok');
+
+// 08 — sala de espera: os últimos a chegar em cima; "#" = ordem de chegada
+import { arrivalNumber, sortWaitingRoomNewestFirst } from '../../src/lib/waiting-room-order';
+const sala = sortWaitingRoomNewestFirst([
+  { id: 'a', orderKey: 1000 },
+  { id: 'c', orderKey: 3000 },
+  { id: 'b', orderKey: 2000 },
+]);
+assert.deepEqual(sala.map(r => r.id), ['c', 'b', 'a']);
+assert.deepEqual(sala.map((_, i) => arrivalNumber(i, sala.length)), [3, 2, 1]);
+
+// 19c — os quadros da Faturação dizem "Faturado" e "não é a comissão"
+import { readFileSync } from 'node:fs';
+const fat = readFileSync('src/app/admin/faturacao/page.tsx', 'utf8');
+assert.ok(!fat.includes('Cobrado no conjunto'));
+assert.ok(fat.includes('Faturado pelo médico'));
+assert.ok(fat.includes('não é a comissão'));
+
+console.log('ajustes-rapidos-04-12 (08, 19c): ok');

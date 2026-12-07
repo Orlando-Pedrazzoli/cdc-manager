@@ -804,8 +804,10 @@ export default async function FaturacaoPage({
             minWidth: 180,
           }}
         >
+          {/* Pedidos de 04/12 (19c): nomes que não deixam dúvida — é o total
+              faturado, não a comissão */}
           <p style={{ margin: 0, fontSize: '12px', color: '#6A7186' }}>
-            Cobrado no conjunto
+            Faturado
           </p>
           <p
             style={{
@@ -816,6 +818,11 @@ export default async function FaturacaoPage({
             }}
           >
             {formatCents(collectedCents)}
+          </p>
+          <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#6A7186' }}>
+            {doctorFilter
+              ? 'Total das faturas onde o médico tem atos (sem anuladas)'
+              : 'Total dos documentos emitidos (sem anulados)'}
           </p>
         </div>
         {doctorFilter && (
@@ -829,13 +836,13 @@ export default async function FaturacaoPage({
             }}
           >
             <p style={{ margin: 0, fontSize: '12px', color: '#2743A6' }}>
-              Do médico ({doctorNameById.get(doctorFilter)})
+              Faturado pelo médico ({doctorNameById.get(doctorFilter)})
             </p>
             <p style={{ margin: '2px 0 0', fontSize: '20px', fontWeight: 700, color: '#1B2A6B' }}>
               {formatCents(doctorCollectedCents)}
             </p>
             <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#6A7186' }}>
-              Só as linhas dos atos dele, tal como foram faturadas
+              Só os atos dele, tal como foram faturados — não é a comissão
             </p>
           </div>
         )}
