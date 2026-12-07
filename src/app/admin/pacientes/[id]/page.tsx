@@ -13,6 +13,7 @@
 //   documentos → placeholder (Sprint 3/5: RX, consentimentos, faturas)
 // =============================================================================
 
+import { birthDateInput } from '@/lib/birth-date';
 import { ensureKodakFolder } from '@/lib/rx-folder';
 import { rxBuracaIds } from '@/lib/rx-buraca';
 import { PatientBudgets } from '@/components/orcamentos/PatientBudgets';
@@ -71,9 +72,10 @@ const TABS = [
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
 
+// Pedidos de 04/12 (09): o dia civil em Lisboa — toISOString dava um dia a
+// menos nas fichas migradas do Dentoral (gravadas à meia-noite de Lisboa)
 function toDateInput(d: Date | null | undefined): string {
-  if (!d) return '';
-  return d.toISOString().slice(0, 10); // YYYY-MM-DD
+  return birthDateInput(d);
 }
 
 export default async function PatientPage({
