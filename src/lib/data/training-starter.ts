@@ -77,8 +77,8 @@ SE O PACIENTE FALTAR
 Marque "Falta". No Dashboard, em "Faltas e cancelamentos hoje", pode enviar-lhe uma mensagem por WhatsApp ou email.
 
 DEPOIS DA CONSULTA
-1. Registe a cobrança em Cobranças.
-2. Volte à marcação e carregue em "Tudo OK — fechar atendimento". A marcação passa de cinzento a azul e fica registado quem fechou.
+1. Registe a cobrança em Cobranças. A marcação passa sozinha de cinzento ("Por cobrar") a azul ("Cobrada") e fica registado quem cobrou.
+2. Na marcação, "Marcar próxima consulta" abre a nova marcação já com o paciente e o médico.
 
 DURANTE A CONSULTA
 A marcação em curso mostra uma barra de tempo: fica âmbar nos últimos minutos e vermelha quando passa da hora.`,

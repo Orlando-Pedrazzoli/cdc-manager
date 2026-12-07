@@ -82,7 +82,6 @@ import {
   updateAppointmentDurationAction,
   updateAppointmentNoteAction,
   removeCancelledFromGridAction,
-  setAttendanceClosedAction,
   undoCheckInAction,
 } from '@/actions/appointments';
 import { AGENDA_COLORS, AGENDA_LEGEND, agendaColor } from '@/lib/agenda-colors';
@@ -563,32 +562,6 @@ export function AgendaGrid({
       setCancelReason('');
       router.refresh();
     }
-  };
-
-  /** 7.ª ronda/A3: "Tudo OK" — fechar (ou reabrir) o atendimento */
-  const setClosed = async (closed: boolean) => {
-    if (!selected) return;
-    setBusy(true);
-    const res = await setAttendanceClosedAction(selected.id, closed);
-    setBusy(false);
-    if (res.error) {
-      toast.error(res.error);
-      return;
-    }
-    toast.success(
-      closed ? 'Atendimento fechado. Tudo OK.' : 'Atendimento reaberto.',
-    );
-    // Primeiro dia (Victor, 02/12/2026, ponto 05): depois do "Tudo OK" a
-    // janela fica aberta com "Marcar próxima consulta" — o paciente sai do
-    // balcão já com a próxima marcação.
-    if (closed) {
-      setSelected(prev =>
-        prev ? { ...prev, closedAtLabel: 'agora', closedByName: 'si' } : prev,
-      );
-    } else {
-      setSelected(null);
-    }
-    router.refresh();
   };
 
   /** Primeiro dia/05: abre a Nova marcação com o paciente e o médico */
@@ -1580,7 +1553,7 @@ export function AgendaGrid({
                       border: `1px solid ${agendaColor('completed', !!selected.closedAtLabel).border}`,
                     }}
                   >
-                    {selected.closedAtLabel ? 'Tudo OK' : 'Por fechar'}
+                    {selected.closedAtLabel ? 'Cobrada' : 'Por cobrar'}
                   </span>
                 )}
                 {selected.isUrgent && <Badge variant='danger'>Urgência</Badge>}
@@ -1625,12 +1598,14 @@ export function AgendaGrid({
               )}
               {selected.closedAtLabel && (
                 <span style={{ color: AGENDA_COLORS.closed.fg }}>
-                  <strong>Atendimento fechado (Tudo OK)</strong> por{' '}
+                  <strong>Cobrada</strong> (fim do atendimento) por{' '}
                   {selected.closedByName ?? 'utilizador removido'} em{' '}
                   {selected.closedAtLabel}
                 </span>
               )}
-              {selected.closedAtLabel && newAppointment && (
+              {/* Pedidos de 04/12 (10): sem "Tudo OK" — a próxima consulta
+                  marca-se assim que a consulta está concluída */}
+              {selected.status === 'completed' && newAppointment && (
                 <span>
                   <Button size='sm' onClick={bookNext}>
                     Marcar próxima consulta
@@ -1853,30 +1828,8 @@ export function AgendaGrid({
                     {a.label}
                   </Button>
                 ))}
-                {selected.status === 'completed' && !selected.closedAtLabel && (
-                  <Button
-                    size='sm'
-                    loading={busy}
-                    onClick={() => setClosed(true)}
-                    title='Já cobrou e não há mais nada por tratar com o paciente: a marcação fica azul e regista quem fechou'
-                    style={{
-                      backgroundColor: AGENDA_COLORS.closed.border,
-                      border: `1px solid ${AGENDA_COLORS.closed.border}`,
-                    }}
-                  >
-                    Tudo OK — fechar atendimento
-                  </Button>
-                )}
-                {selected.status === 'completed' && selected.closedAtLabel && (
-                  <Button
-                    size='sm'
-                    variant='outline'
-                    disabled={busy}
-                    onClick={() => setClosed(false)}
-                  >
-                    Reabrir atendimento
-                  </Button>
-                )}
+                {/* Pedidos de 04/12 (10) + Victor C4 (07/12): sem "Tudo OK" —
+                    o atendimento fecha sozinho na cobrança */}
                 {selected.status === 'checked-in' && (
                   <Button
                     size='sm'

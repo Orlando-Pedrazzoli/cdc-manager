@@ -51,7 +51,8 @@ export const AGENDA_COLORS: Record<AgendaColorKey, AgendaColor> = {
   confirmed: { key: 'confirmed', label: 'Confirmada', bg: '#9FE0B5', border: '#1F9D55', fg: '#125C32' },
   'checked-in': { key: 'checked-in', label: 'Chegou', bg: '#CDB4F5', border: '#7A3FD0', fg: '#47217F' },
   'in-progress': { key: 'in-progress', label: 'Em consulta', bg: '#94DEDE', border: '#0E8C8C', fg: '#075353' },
-  'awaiting-close': { key: 'awaiting-close', label: 'Por fechar', bg: '#C9D0DE', border: '#7B859C', fg: '#3A4257' },
+  // Pedidos de 04/12 (10): sem "Tudo OK" — concluída e ainda por cobrar
+  'awaiting-close': { key: 'awaiting-close', label: 'Por cobrar', bg: '#C9D0DE', border: '#7B859C', fg: '#3A4257' },
   closed: { key: 'closed', label: 'Concluído', bg: '#A9C4FF', border: '#2F5BD3', fg: '#1B3A8F' },
   cancelled: { key: 'cancelled', label: 'Cancelada', bg: '#F7A9A1', border: '#D92D20', fg: '#8A1C13' },
   'no-show': { key: 'no-show', label: 'Falta', bg: '#FFC078', border: '#E0720B', fg: '#8A4300' },
@@ -70,8 +71,8 @@ export const AGENDA_LEGEND: AgendaColorKey[] = [
 ];
 
 /**
- * Cor do cartão para um estado da marcação. `closed` = a receção já deu o
- * "Tudo OK" (Appointment.closedAt preenchido). Estado desconhecido cai em
+ * Cor do cartão para um estado da marcação. `closed` = já foi cobrada
+ * (Appointment.closedAt, preenchido na cobrança desde 07/12; antes: "Tudo OK"). Estado desconhecido cai em
  * "Por confirmar", para nunca ficar sem cor.
  */
 export function agendaColor(status: string, closed = false): AgendaColor {
