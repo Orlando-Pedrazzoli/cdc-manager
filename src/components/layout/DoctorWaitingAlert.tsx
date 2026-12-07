@@ -9,11 +9,19 @@
 // fixo a pulsar; um paciente → abre a consulta dele; vários → "O meu dia".
 // Quando chega alguém novo, refresca também a página aberta, para a agenda
 // do médico deixar de mostrar o estado antigo.
+//
+// Pedidos de 04/12 (12, Victor): o botão fixo no canto de baixo tapava botões
+// (ex.: "Criar plano de tratamento" no orçamento). Passa a viver num sítio
+// que nunca está por cima do conteúdo:
+//   · computador (≥ 1024px) → dentro da barra superior (placement 'topbar');
+//   · telemóvel → faixa no topo do conteúdo, que empurra a página para baixo
+//     (placement 'content'; a barra superior do médico não existe no telemóvel).
+// O layout monta as duas; só a que corresponde ao ecrã pergunta ao servidor.
 // =============================================================================
 
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BellRing } from 'lucide-react';
@@ -21,16 +29,41 @@ import {
   doctorWaitingAction,
   type WaitingPatient,
 } from '@/actions/doctor-waiting';
+import {
+  DESKTOP_QUERY,
+  placementActive,
+  type DoctorAlertPlacement,
+} from '@/lib/doctor-alert-placement';
 
 const POLL_MS = 20_000;
 
-export function DoctorWaitingAlert() {
+function subscribeDesktop(onChange: () => void): () => void {
+  const mq = window.matchMedia(DESKTOP_QUERY);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+}
+
+export function DoctorWaitingAlert({
+  placement,
+}: {
+  placement: DoctorAlertPlacement;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const [waiting, setWaiting] = useState<WaitingPatient[]>([]);
   const known = useRef<Set<string> | null>(null);
+  // Só a instância do tamanho de ecrã atual trabalha (sem pedidos a dobrar).
+  // No servidor e na 1.ª pintura nenhuma está ativa.
+  const isDesktop = useSyncExternalStore(
+    subscribeDesktop,
+    () => window.matchMedia(DESKTOP_QUERY).matches,
+    () => null,
+  );
+  const active = isDesktop !== null && placementActive(placement, isDesktop);
 
   useEffect(() => {
+    if (!active) return;
+    known.current = null;
     let timer: ReturnType<typeof setInterval> | null = null;
     let alive = true;
 
@@ -77,9 +110,9 @@ export function DoctorWaitingAlert() {
       stop();
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [router]);
+  }, [router, active]);
 
-  if (waiting.length === 0) return null;
+  if (!active || waiting.length === 0) return null;
 
   const one = waiting.length === 1 ? waiting[0] : null;
   const href = one ? `/doutor/consulta/${one.appointmentId}` : '/doutor/dashboard';
@@ -93,7 +126,7 @@ export function DoctorWaitingAlert() {
   return (
     <Link
       href={href}
-      className='cdc-doctor-alert'
+      className={`cdc-doctor-alert cdc-doctor-alert--${placement}`}
       role='status'
       aria-live='polite'
       title={waiting.map(w => w.name).join(', ')}

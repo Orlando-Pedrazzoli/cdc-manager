@@ -30,6 +30,8 @@ import {
 } from '@/lib/availability';
 import Doctor from '@/models/Doctor';
 import { daysFrom, mondayOf, rangesLabel } from '@/lib/doctor-work-days';
+import { canDoctorMarkNoShow } from '@/lib/doctor-no-show';
+import { MarkNoShowButton } from '@/components/clinico/CloseConsultationModal';
 
 export const dynamic = 'force-dynamic';
 
@@ -187,6 +189,7 @@ export default async function DoctorAgendaPage({
   const active = appointments.filter(
     a => a.status !== 'cancelled' && a.status !== 'no-show',
   );
+  const now = new Date();
   const renderRow = (a: (typeof appointments)[number]) => {
     // Canceladas (Victor, 12/11/2026): em destaque e com o motivo, para
     // o médico ver de relance quem cancelou e porquê
@@ -325,11 +328,45 @@ export default async function DoctorAgendaPage({
         </div>
       </>
     );
-    return muted || isCancelled ? (
-      <div key={String(a._id)} className='cdc-line' style={rowStyle}>
-        {content}
-      </div>
-    ) : (
+    if (muted || isCancelled) {
+      return (
+        <div key={String(a._id)} className='cdc-line' style={rowStyle}>
+          {content}
+        </div>
+      );
+    }
+    // Pedidos de 04/12 (18): o médico marca a falta na própria agenda, como
+    // em "O meu dia" — consulta dele, por iniciar e já depois da hora
+    if (canDoctorMarkNoShow(a.status, a.startAt, now)) {
+      return (
+        <div
+          key={String(a._id)}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            borderBottom: '1px solid #F4F6FB',
+          }}
+        >
+          <Link
+            href={`/doutor/consulta/${String(a._id)}`}
+            className='cdc-line'
+            style={{
+              ...rowStyle,
+              borderBottom: 'none',
+              flex: '1 1 420px',
+              minWidth: 0,
+            }}
+          >
+            {content}
+          </Link>
+          <div style={{ padding: '6px 20px 10px' }}>
+            <MarkNoShowButton appointmentId={String(a._id)} size='sm' />
+          </div>
+        </div>
+      );
+    }
+    return (
       <Link
         key={String(a._id)}
         href={`/doutor/consulta/${String(a._id)}`}

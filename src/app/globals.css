@@ -929,19 +929,14 @@ body {
   }
 }
 .cdc-doctor-alert {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 60;
+  /* Pedidos de 04/12 (12): nunca por cima do conteúdo — ver DoctorWaitingAlert */
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  max-width: calc(100vw - 40px);
-  padding: 14px 20px;
+  min-width: 0;
   border-radius: 999px;
   background-color: #d98300;
   color: #ffffff;
-  font-size: 16px;
   font-weight: 700;
   text-decoration: none;
   animation: cdcDoctorAlert 1.4s ease-out infinite;
@@ -951,11 +946,20 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (max-width: 1023px) {
-  /* acima da barra de separadores do telemóvel */
-  .cdc-doctor-alert {
-    bottom: 84px;
-  }
+/* Computador: dentro da barra superior, à esquerda da hora */
+.cdc-doctor-alert--topbar {
+  max-width: 340px;
+  padding: 8px 16px;
+  font-size: 14px;
+}
+/* Telemóvel: faixa no topo do conteúdo, empurra a página (não flutua) */
+.cdc-doctor-alert--content {
+  display: flex;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 15px;
 }
 @media (prefers-reduced-motion: reduce) {
   .cdc-doctor-alert {

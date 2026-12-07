@@ -50,6 +50,7 @@ import {
   type RelativeRow,
 } from '@/components/pacientes/RelativesEditor';
 import { Modal } from '@/components/ui/Modal';
+import { newPatientPath } from '@/lib/patient-links';
 import {
   listTabletsAction,
   type TabletOption,
@@ -468,9 +469,10 @@ export function PatientForm({
 
     if (mode === 'create') {
       toast.success(`Paciente criado (n.º ${result.processNumber})`);
-      // Fechar o formulário: voltar à LISTA (pedido da direção pós-demo —
-      // ficar no formulário deixava dúvida se tinha gravado)
-      router.push('/admin/pacientes');
+      // Pedidos de 04/12 (06): depois do último OK, abrir a ficha criada —
+      // antes voltava à lista e a receção tinha de procurar a ficha nova.
+      // O formulário fecha na mesma (já não fica dúvida se gravou).
+      router.push(newPatientPath(result.patientId));
     } else {
       toast.success(
         completing && result.processNumber != null
@@ -487,7 +489,7 @@ export function PatientForm({
     setManualCode(null);
     setPendingNavId(null);
     if (mode === 'create' && navId) {
-      router.push('/admin/pacientes');
+      router.push(newPatientPath(navId));
     } else {
       router.refresh();
     }

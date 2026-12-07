@@ -36,6 +36,7 @@ import {
 } from '@/lib/commissions';
 import { needsAdjustmentOnVoid } from '@/lib/commission-accounting';
 import { requireDoctorWithPatient } from '@/lib/rbac';
+import { DOCTOR_NO_SHOW_FROM } from '@/lib/doctor-no-show';
 import { createVoidAdjustment } from '@/lib/commission-adjustments';
 import { reverseStockForProcedure } from '@/lib/stock-consumption';
 import {
@@ -157,11 +158,6 @@ export async function startConsultationAction(
 // marcada (antes da hora o paciente ainda pode chegar). A falta conta para o
 // histórico do paciente como as que a receção marca (lib/attendance.ts).
 // -----------------------------------------------------------------------------
-const DOCTOR_NO_SHOW_FROM: AppointmentStatus[] = [
-  'pending',
-  'confirmed',
-  'checked-in',
-];
 
 export async function markNoShowByDoctorAction(
   _prev: ConsultationActionState,
@@ -172,7 +168,7 @@ export async function markNoShowByDoctorAction(
     const { appt, userId } = await requireOwnAppointment(appointmentId);
 
     if (appt.status === 'no-show') return { success: true }; // idempotente
-    if (!DOCTOR_NO_SHOW_FROM.includes(appt.status as AppointmentStatus)) {
+    if (!(DOCTOR_NO_SHOW_FROM as readonly string[]).includes(appt.status)) {
       return {
         error: 'Só se marca falta numa consulta que ainda não começou.',
       };
