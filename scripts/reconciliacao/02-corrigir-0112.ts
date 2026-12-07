@@ -172,6 +172,7 @@ void runScript('corrigir-0112', async (args: Args) => {
     };
     if (fix.status === 'void') {
       set.voidedAt = lisbonDate(DAY, '23:59:59');
+      set.voidedByUserId = refs.systemUserId;
       set.voidReason = 'Não faturado no Dentoral a 01/12 — fora do apuramento (reconciliação 07/12, decisão da gestão)';
     }
     const res = await Procedure.updateOne(
