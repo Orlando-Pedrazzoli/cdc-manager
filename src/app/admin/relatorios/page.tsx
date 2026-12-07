@@ -52,7 +52,6 @@ import {
 import {
   loadPaidCommissionMovements,
   loadPendingCommission,
-  sumByDoctor,
 } from '@/lib/commission-on-payment-data';
 import { getActiveClinics } from '@/models/Clinic';
 import { clinicsPostFirst } from '@/lib/post-clinic';
@@ -142,8 +141,10 @@ export default async function RelatoriosPage({
     // Auditoria 3 (03/12, ponto 11): clínica do posto (ou Colombo) primeiro
     getActiveClinics().then(clinicsPostFirst),
     // 1. Produção + comissões por profissional (snapshots, regra de fecho)
+    // Pedidos de 04/12 (04.4, Victor A7): por médico E por clínica — uma
+    // tabela para cada clínica
     Procedure.aggregate<{
-      _id: mongoose.Types.ObjectId;
+      _id: { d: mongoose.Types.ObjectId; c: mongoose.Types.ObjectId };
       n: number;
       producedCents: number;
       costCents: number;
@@ -152,7 +153,7 @@ export default async function RelatoriosPage({
       { $match: producedProceduresMatch(start, end, notTest) },
       {
         $group: {
-          _id: '$doctorId',
+          _id: { d: '$doctorId', c: '$clinicId' },
           n: { $sum: 1 },
           producedCents: { $sum: '$priceCents' },
           costCents: { $sum: { $ifNull: ['$costCents', 0] } },
@@ -164,7 +165,7 @@ export default async function RelatoriosPage({
     ]),
     // 1b. Estornos com efeito neste mês (anulações de meses já fechados)
     CommissionAdjustment.aggregate<{
-      _id: mongoose.Types.ObjectId;
+      _id: { d: mongoose.Types.ObjectId; c: mongoose.Types.ObjectId };
       n: number;
       priceCents: number;
       commissionCents: number;
@@ -172,7 +173,7 @@ export default async function RelatoriosPage({
       { $match: adjustmentsMatch(start, end, notTest) },
       {
         $group: {
-          _id: '$doctorId',
+          _id: { d: '$doctorId', c: '$clinicId' },
           n: { $sum: 1 },
           priceCents: { $sum: '$priceCents' },
           commissionCents: { $sum: '$commissionCents' },
@@ -238,12 +239,18 @@ export default async function RelatoriosPage({
     ? await Procedure.find({ _id: { $in: lineProcIds } }).select('doctorId').lean()
     : [];
   const doctorOfProc = new Map(lineProcs.map(p => [String(p._id), String(p.doctorId)]));
-  const receivedByDoc = receivedByDoctor(
-    monthInvoices,
-    id => doctorOfProc.get(id) ?? null,
-    start,
-    end,
-  );
+  // chave "médico|clínica" (04.4)
+  const dc = (doctorId: unknown, clinicId: unknown) => `${String(doctorId)}|${String(clinicId)}`;
+  const receivedByDoc = new Map<string, number>();
+  for (const c of new Set(monthInvoices.map(i => String(i.clinicId)))) {
+    const perDoc = receivedByDoctor(
+      monthInvoices.filter(i => String(i.clinicId) === c),
+      id => doctorOfProc.get(id) ?? null,
+      start,
+      end,
+    );
+    for (const [d, cents] of perDoc) if (d) receivedByDoc.set(dc(d, c), cents);
+  }
   // Por clínica: o mesmo, sem a parte das contas de teste
   const invClinicCalc = new Map<string, { n: number; cents: number }>();
   for (const inv of monthInvoices) {
@@ -263,23 +270,31 @@ export default async function RelatoriosPage({
     loadPaidCommissionMovements({ from: start, to: end }),
     loadPendingCommission({}),
   ]);
-  const paidByDoctor = sumByDoctor(paidMovements);
-  for (const id of isTestDoctor) paidByDoctor.delete(id);
+  const paidByDoctor = new Map<string, number>();
+  for (const x of paidMovements) {
+    if (isTestDoctor.has(String(x.proc.doctorId))) continue;
+    const k = dc(x.proc.doctorId, x.proc.clinicId);
+    paidByDoctor.set(k, (paidByDoctor.get(k) ?? 0) + x.commissionCents);
+  }
   const pendingByDoctor = new Map<string, number>();
   for (const p of pendingRows) {
-    const k = String(p.proc.doctorId);
-    if (isTestDoctor.has(k)) continue;
+    if (isTestDoctor.has(String(p.proc.doctorId))) continue;
+    const k = dc(p.proc.doctorId, p.proc.clinicId);
     pendingByDoctor.set(k, (pendingByDoctor.get(k) ?? 0) + p.pendingCents);
   }
 
   // Junta produção + estornos por médico (um médico só com estornos no mês
   // também tem de aparecer — a negativo)
-  const adjMap = new Map(adjByDoctor.map(a => [String(a._id), a]));
+  const adjMap = new Map(adjByDoctor.map(a => [dc(a._id.d, a._id.c), a]));
   const prodByDoctor = prodByDoctorRaw.map(r => {
-    const a = adjMap.get(String(r._id));
-    adjMap.delete(String(r._id));
+    const key = dc(r._id.d, r._id.c);
+    const a = adjMap.get(key);
+    adjMap.delete(key);
     return {
       ...r,
+      _id: r._id.d,
+      clinicId: String(r._id.c),
+      key,
       adjN: a?.n ?? 0,
       adjCommissionCents: a?.commissionCents ?? 0,
       adjPriceCents: a?.priceCents ?? 0,
@@ -287,9 +302,12 @@ export default async function RelatoriosPage({
       receivedCents: 0,
     };
   });
-  for (const [id, a] of adjMap) {
+  for (const [key, a] of adjMap) {
+    const [id, clinicId] = key.split('|');
     prodByDoctor.push({
       _id: new mongoose.Types.ObjectId(id),
+      clinicId,
+      key,
       n: 0,
       producedCents: 0,
       costCents: 0,
@@ -302,14 +320,18 @@ export default async function RelatoriosPage({
     });
   }
   // Quem só tem pagamentos, recebido ou comissão por receber também aparece
-  for (const id of new Set([
+  for (const key of new Set([
     ...paidByDoctor.keys(),
     ...pendingByDoctor.keys(),
-    ...[...receivedByDoc.keys()].filter(k => k && !isTestDoctor.has(k)),
+    ...[...receivedByDoc.keys()].filter(k => !isTestDoctor.has(k.split('|')[0])),
   ])) {
-    if (prodByDoctor.some(r => String(r._id) === id)) continue;
+    if (prodByDoctor.some(r => r.key === key)) continue;
+    const [id, clinicId] = key.split('|');
+    if (!/^[0-9a-f]{24}$/i.test(id)) continue;
     prodByDoctor.push({
       _id: new mongoose.Types.ObjectId(id),
+      clinicId,
+      key,
       n: 0,
       producedCents: 0,
       costCents: 0,
@@ -322,12 +344,11 @@ export default async function RelatoriosPage({
     });
   }
   for (const r of prodByDoctor) {
-    r.commissionCents += paidByDoctor.get(String(r._id)) ?? 0;
-    r.pendingCents = pendingByDoctor.get(String(r._id)) ?? 0;
-    r.receivedCents = receivedByDoc.get(String(r._id)) ?? 0;
+    r.commissionCents += paidByDoctor.get(r.key) ?? 0;
+    r.pendingCents = pendingByDoctor.get(r.key) ?? 0;
+    r.receivedCents = receivedByDoc.get(r.key) ?? 0;
   }
-  const totalReceived = prodByDoctor.reduce((s, r) => s + r.receivedCents, 0);
-  const totalPending = prodByDoctor.reduce((s, r) => s + r.pendingCents, 0);
+  prodByDoctor.sort((a, b) => b.producedCents - a.producedCents);
   const clinicName = new Map(clinics.map(c => [String(c._id), clinicLabel(c)]));
   const prodClinic = new Map(prodByClinic.map(r => [String(r._id), r]));
   const invClinic = invClinicCalc;
@@ -341,10 +362,154 @@ export default async function RelatoriosPage({
     activity.set(key, e);
   }
 
-  const totalProduced = prodByDoctor.reduce((s, r) => s + r.producedCents, 0);
-  const totalAdj = prodByDoctor.reduce((s, r) => s + r.adjCommissionCents, 0);
-  const totalCommission =
-    prodByDoctor.reduce((s, r) => s + r.commissionCents, 0) + totalAdj;
+
+  // Pedidos de 04/12 (04.4, Victor A7): uma tabela por clínica
+  type DoctorRow = (typeof prodByDoctor)[number];
+  const doctorTable = (rows: DoctorRow[], title: string) => {
+    const adj = rows.reduce((s, r) => s + r.adjCommissionCents, 0);
+    const tot = {
+      produced: rows.reduce((s, r) => s + r.producedCents, 0),
+      received: rows.reduce((s, r) => s + r.receivedCents, 0),
+      pending: rows.reduce((s, r) => s + r.pendingCents, 0),
+      adj,
+      commission: rows.reduce((s, r) => s + r.commissionCents, 0) + adj,
+    };
+    return (
+              <div className='cdc-table-scroll'>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr>
+                      <th style={th}>Profissional</th>
+                      <th style={thNum}>Atos</th>
+                      <th style={thNum}>Produção</th>
+                      <th style={thNum}>Recebido</th>
+                      <th style={thNum}>Custo direto</th>
+                      <th style={thNum}>Comissão</th>
+                      <th style={thNum}>Estornos</th>
+                      <th style={thNum}>A pagar</th>
+                      <th style={thNum}>Parte da clínica</th>
+                      <th style={thNum}>Por receber</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map(r => {
+                      const d = doctorById.get(String(r._id));
+                      return (
+                        <tr key={r.key}>
+                          <td style={td}>
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                width: 9,
+                                height: 9,
+                                borderRadius: '50%',
+                                backgroundColor:
+                                  (d?.color as string) ?? '#C7CEE0',
+                                marginRight: 8,
+                              }}
+                            />
+                            {d ? (
+                              <Link
+                                href={`/admin/medicos/${String(r._id)}`}
+                                style={{
+                                  color: '#1B2A6B',
+                                  textDecoration: 'none',
+                                }}
+                              >
+                                {d.name}
+                              </Link>
+                            ) : (
+                              '(profissional removido)'
+                            )}
+                          </td>
+                          <td style={tdNum}>{r.n}</td>
+                          <td style={tdNum}>{formatCents(r.producedCents)}</td>
+                          <td style={{ ...tdNum, color: '#0F7B4D' }}>
+                            {formatCents(r.receivedCents)}
+                          </td>
+                          <td style={tdNum}>{formatCents(r.costCents)}</td>
+                          <td style={tdNum}>{formatCents(r.commissionCents)}</td>
+                          <td
+                            style={{
+                              ...tdNum,
+                              color:
+                                r.adjCommissionCents < 0 ? '#B3261E' : '#9AA1B4',
+                            }}
+                          >
+                            {r.adjN > 0 ? formatCents(r.adjCommissionCents) : '—'}
+                          </td>
+                          <td style={{ ...tdNum, fontWeight: 700 }}>
+                            {formatCents(
+                              r.commissionCents + r.adjCommissionCents,
+                            )}
+                          </td>
+                          <td style={tdNum}>
+                            {formatCents(
+                              r.receivedCents -
+                                (r.commissionCents + r.adjCommissionCents),
+                            )}
+                          </td>
+                          <td
+                            style={{
+                              ...tdNum,
+                              color: r.pendingCents > 0 ? '#B26A00' : '#9AA1B4',
+                            }}
+                          >
+                            {r.pendingCents > 0 ? formatCents(r.pendingCents) : '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    <tr>
+                      <td style={{ ...td, fontWeight: 700 }}>Total {title}</td>
+                      <td style={{ ...tdNum, fontWeight: 700 }}>
+                        {rows.reduce((s, r) => s + r.n, 0)}
+                      </td>
+                      <td style={{ ...tdNum, fontWeight: 700 }}>
+                        {formatCents(tot.produced)}
+                      </td>
+                      <td style={{ ...tdNum, fontWeight: 700, color: '#0F7B4D' }}>
+                        {formatCents(tot.received)}
+                      </td>
+                      <td style={{ ...tdNum, fontWeight: 700 }}>
+                        {formatCents(
+                          rows.reduce((s, r) => s + r.costCents, 0),
+                        )}
+                      </td>
+                      <td style={{ ...tdNum, fontWeight: 700 }}>
+                        {formatCents(tot.commission - tot.adj)}
+                      </td>
+                      <td
+                        style={{
+                          ...tdNum,
+                          fontWeight: 700,
+                          color: tot.adj < 0 ? '#B3261E' : '#9AA1B4',
+                        }}
+                      >
+                        {tot.adj !== 0 ? formatCents(tot.adj) : '—'}
+                      </td>
+                      <td style={{ ...tdNum, fontWeight: 700 }}>
+                        {formatCents(tot.commission)}
+                      </td>
+                      <td style={{ ...tdNum, fontWeight: 700 }}>
+                        {formatCents(tot.received - tot.commission)}
+                      </td>
+                      <td style={{ ...tdNum, fontWeight: 700, color: '#B26A00' }}>
+                        {tot.pending > 0 ? formatCents(tot.pending) : '—'}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+    );
+  };
+  const clinicTables = clinics
+    .map(c => ({
+      id: String(c._id),
+      name: clinicName.get(String(c._id)) ?? '—',
+      rows: prodByDoctor.filter(r => r.clinicId === String(c._id)),
+    }))
+    .filter(t => t.rows.length > 0);
 
   const card: React.CSSProperties = {
     backgroundColor: '#FFFFFF',
@@ -508,6 +673,7 @@ export default async function RelatoriosPage({
               <ExportCsvButton
                 filename={`comissoes-${mes}.csv`}
                 headers={[
+                  'Clínica',
                   'Profissional',
                   'Atos',
                   'Produção (€)',
@@ -525,6 +691,7 @@ export default async function RelatoriosPage({
                     (c / 100).toFixed(2).replace('.', ',');
                   const net = r.commissionCents + r.adjCommissionCents;
                   return [
+                    clinicName.get(r.clinicId) ?? '—',
                     d?.name ?? '(profissional removido)',
                     String(r.n),
                     eur(r.producedCents),
@@ -552,132 +719,24 @@ export default async function RelatoriosPage({
               Sem atos executados neste mês.
             </p>
           ) : (
-            <div className='cdc-table-scroll'>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr>
-                    <th style={th}>Profissional</th>
-                    <th style={thNum}>Atos</th>
-                    <th style={thNum}>Produção</th>
-                    <th style={thNum}>Recebido</th>
-                    <th style={thNum}>Custo direto</th>
-                    <th style={thNum}>Comissão</th>
-                    <th style={thNum}>Estornos</th>
-                    <th style={thNum}>A pagar</th>
-                    <th style={thNum}>Parte da clínica</th>
-                    <th style={thNum}>Por receber</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {prodByDoctor.map(r => {
-                    const d = doctorById.get(String(r._id));
-                    return (
-                      <tr key={String(r._id)}>
-                        <td style={td}>
-                          <span
-                            style={{
-                              display: 'inline-block',
-                              width: 9,
-                              height: 9,
-                              borderRadius: '50%',
-                              backgroundColor:
-                                (d?.color as string) ?? '#C7CEE0',
-                              marginRight: 8,
-                            }}
-                          />
-                          {d ? (
-                            <Link
-                              href={`/admin/medicos/${String(r._id)}`}
-                              style={{
-                                color: '#1B2A6B',
-                                textDecoration: 'none',
-                              }}
-                            >
-                              {d.name}
-                            </Link>
-                          ) : (
-                            '(profissional removido)'
-                          )}
-                        </td>
-                        <td style={tdNum}>{r.n}</td>
-                        <td style={tdNum}>{formatCents(r.producedCents)}</td>
-                        <td style={{ ...tdNum, color: '#0F7B4D' }}>
-                          {formatCents(r.receivedCents)}
-                        </td>
-                        <td style={tdNum}>{formatCents(r.costCents)}</td>
-                        <td style={tdNum}>{formatCents(r.commissionCents)}</td>
-                        <td
-                          style={{
-                            ...tdNum,
-                            color:
-                              r.adjCommissionCents < 0 ? '#B3261E' : '#9AA1B4',
-                          }}
-                        >
-                          {r.adjN > 0 ? formatCents(r.adjCommissionCents) : '—'}
-                        </td>
-                        <td style={{ ...tdNum, fontWeight: 700 }}>
-                          {formatCents(
-                            r.commissionCents + r.adjCommissionCents,
-                          )}
-                        </td>
-                        <td style={tdNum}>
-                          {formatCents(
-                            r.receivedCents -
-                              (r.commissionCents + r.adjCommissionCents),
-                          )}
-                        </td>
-                        <td
-                          style={{
-                            ...tdNum,
-                            color: r.pendingCents > 0 ? '#B26A00' : '#9AA1B4',
-                          }}
-                        >
-                          {r.pendingCents > 0 ? formatCents(r.pendingCents) : '—'}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  <tr>
-                    <td style={{ ...td, fontWeight: 700 }}>Total</td>
-                    <td style={{ ...tdNum, fontWeight: 700 }}>
-                      {prodByDoctor.reduce((s, r) => s + r.n, 0)}
-                    </td>
-                    <td style={{ ...tdNum, fontWeight: 700 }}>
-                      {formatCents(totalProduced)}
-                    </td>
-                    <td style={{ ...tdNum, fontWeight: 700, color: '#0F7B4D' }}>
-                      {formatCents(totalReceived)}
-                    </td>
-                    <td style={{ ...tdNum, fontWeight: 700 }}>
-                      {formatCents(
-                        prodByDoctor.reduce((s, r) => s + r.costCents, 0),
-                      )}
-                    </td>
-                    <td style={{ ...tdNum, fontWeight: 700 }}>
-                      {formatCents(totalCommission - totalAdj)}
-                    </td>
-                    <td
-                      style={{
-                        ...tdNum,
-                        fontWeight: 700,
-                        color: totalAdj < 0 ? '#B3261E' : '#9AA1B4',
-                      }}
-                    >
-                      {totalAdj !== 0 ? formatCents(totalAdj) : '—'}
-                    </td>
-                    <td style={{ ...tdNum, fontWeight: 700 }}>
-                      {formatCents(totalCommission)}
-                    </td>
-                    <td style={{ ...tdNum, fontWeight: 700 }}>
-                      {formatCents(totalReceived - totalCommission)}
-                    </td>
-                    <td style={{ ...tdNum, fontWeight: 700, color: '#B26A00' }}>
-                      {totalPending > 0 ? formatCents(totalPending) : '—'}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            clinicTables.map(ct => (
+              <div key={ct.id}>
+                <p
+                  style={{
+                    margin: 0,
+                    padding: '12px 20px 6px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    color: '#2743A6',
+                    backgroundColor: '#F9FAFD',
+                    borderBottom: '1px solid #EEF1F8',
+                  }}
+                >
+                  {ct.name}
+                </p>
+                {doctorTable(ct.rows, ct.name)}
+              </div>
+            ))
           )}
           <p
             style={{
