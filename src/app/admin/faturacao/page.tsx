@@ -16,6 +16,12 @@
 // 'pending' (paidAt null) e anuladas.
 // =============================================================================
 
+import {
+  LAST_DENTORAL_DAY,
+  periodIncludesDay,
+  transitionDocsToShow,
+  transitionTotals,
+} from '@/lib/transition-day';
 import { billingSummary, type StatusAggRow } from '@/lib/billing-summary';
 import { invoiceDueCents } from '@/lib/credit-notes';
 import { defaultClinicForPost } from '@/lib/post-clinic';
@@ -305,7 +311,29 @@ export default async function FaturacaoPage({
         }
       : null;
 
-  const [totalCount, statusAgg, doctorAgg, otherClinicCounts, legacyTotal] = await Promise.all([
+  // 19a (Victor A5): faturas do Dentoral de 01/12 (último dia no Dentoral)
+  // entram na Faturação de dezembro e nos totais — lib/transition-day
+  const showTransition =
+    !searchTerm && !statusFilter && !issuerFilter && periodIncludesDay(periodFrom, periodTo);
+  const transitionDocs = showTransition
+    ? transitionDocsToShow(
+        await LegacyInvoice.find({
+          clinicId: clinic._id,
+          issuedAt: {
+            $gte: lisbonToUtc(LAST_DENTORAL_DAY, 0),
+            $lt: lisbonToUtc(LAST_DENTORAL_DAY, 24 * 60),
+          },
+          voided: false,
+          ...(doctorFilter ? { 'lines.doctorId': new mongoose.Types.ObjectId(doctorFilter) } : {}),
+        })
+          .select('patientId legacyId displayNumber docTypeName kind series number issuedAt totalCents paidCents voided lines issuedByLegacyOperator relatedLegacyIds cdcPayments cdcResolved')
+          .sort({ issuedAt: 1 })
+          .lean(),
+      )
+    : [];
+  const transition = transitionTotals(transitionDocs);
+
+  const [totalCount, statusAgg, doctorAgg, otherClinicCounts, legacyTotalSearch] = await Promise.all([
     Invoice.countDocuments(fullFilter(clinic._id) as unknown as InvoiceFilter),
     // Totais por estado de TODO o conjunto filtrado (não só da página)
     Invoice.aggregate<StatusAggRow>([
@@ -342,8 +370,9 @@ export default async function FaturacaoPage({
     legacyFilter ? LegacyInvoice.countDocuments(legacyFilter) : Promise.resolve(0),
   ]);
   const pg = pageWindow(totalCount, sp.pagina, BILLING_PAGE_SIZE);
+  const legacyTotal = showTransition ? transitionDocs.length : legacyTotalSearch;
   const lpg = pageWindow(legacyTotal, sp.lpagina, LEGACY_PAGE_SIZE);
-  const [invoices, legacyFoundRaw] = await Promise.all([
+  const [invoices, legacyFoundSearch] = await Promise.all([
     Invoice.find(fullFilter(clinic._id) as unknown as InvoiceFilter)
       .sort({ createdAt: -1 })
       .skip(pg.skip)
@@ -358,6 +387,7 @@ export default async function FaturacaoPage({
           .lean()
       : Promise.resolve([]),
   ]);
+  const legacyFoundRaw = showTransition ? transitionDocs : legacyFoundSearch;
   // O tipo escrito ("FT 156") afina por cima do número
   const legacyFound = legacyQuery?.kind
     ? legacyFoundRaw.filter(
@@ -513,14 +543,20 @@ export default async function FaturacaoPage({
   // Totais do conjunto filtrado + repartição por estado (anuladas fora do
   // total cobrado — dinheiro devolvido não é receita)
   // Victor, 07/12: faturado, recebido e por receber (lib/billing-summary)
-  const {
-    billedCents: collectedCents,
-    receivedCents,
-    dueCents,
-    byStatus,
-  } = billingSummary(statusAgg);
+  const summary = billingSummary(statusAgg);
+  const { byStatus } = summary;
+  // + faturas do Dentoral de 01/12 quando o período o inclui (19a)
+  const collectedCents = summary.billedCents + transition.billedCents;
+  const receivedCents = summary.receivedCents + transition.receivedCents;
+  const dueCents = summary.dueCents + transition.dueCents;
   // Parte 2/01: só as linhas do médico escolhido (todo o conjunto filtrado)
-  const doctorCollectedCents = doctorAgg[0]?.cents ?? 0;
+  const doctorCollectedCents =
+    (doctorAgg[0]?.cents ?? 0) +
+    (doctorFilter
+      ? transitionDocs
+          .filter(d => d.kind !== 'NC')
+          .reduce((a, d) => a + legacyDoctorCents(d.lines ?? [], doctorFilter), 0)
+      : 0);
 
   const qs = (over: Partial<{ mes: string; estado: string | null }>) => {
     const params = new URLSearchParams();
@@ -1180,8 +1216,9 @@ export default async function FaturacaoPage({
         </div>
       )}
 
-      {/* Parte 2/02: documentos do Dentoral encontrados pela pesquisa */}
-      {searchTerm && (
+      {/* Parte 2/02: documentos do Dentoral encontrados pela pesquisa;
+          19a: e as faturas do Dentoral de 01/12 quando o período o inclui */}
+      {(searchTerm || showTransition) && (
         <div
           style={{
             backgroundColor: '#FFFFFF',
@@ -1191,7 +1228,9 @@ export default async function FaturacaoPage({
           }}
         >
           <p style={{ margin: '0 0 6px', fontSize: '14px', fontWeight: 700, color: '#1B2A6B' }}>
-            Documentos do Dentoral (até 01/12/2026)
+            {showTransition
+              ? `Faturas do Dentoral de 01/12/2026 (último dia no Dentoral) — ${transitionDocs.length} documentos, incluídas nos totais acima`
+              : 'Documentos do Dentoral (até 01/12/2026)'}
           </p>
           <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#6A7186' }}>
             Foram emitidos pelo Dentoral, por isso a 2.ª via certificada imprime-se no
@@ -1201,6 +1240,13 @@ export default async function FaturacaoPage({
               ? ` Só os documentos com linhas de ${doctorNameById.get(doctorFilter) ?? 'este médico'}.`
               : ''}
           </p>
+          {showTransition && (
+            <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#6A7186' }}>
+              Os recibos de dívidas antigas do Dentoral não entram aqui (controlo manual).
+              Faturado {formatCents(transition.billedCents)} · recebido{' '}
+              {formatCents(transition.receivedCents)} · por receber {formatCents(transition.dueCents)}.
+            </p>
+          )}
           {legacyFound.length === 0 ? (
             <p style={{ margin: 0, fontSize: '13px', color: '#6A7186' }}>Nenhum documento do Dentoral encontrado.</p>
           ) : (
