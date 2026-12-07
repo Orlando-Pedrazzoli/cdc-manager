@@ -16,6 +16,7 @@
 // 'pending' (paidAt null) e anuladas.
 // =============================================================================
 
+import { billingSummary, type StatusAggRow } from '@/lib/billing-summary';
 import { invoiceDueCents } from '@/lib/credit-notes';
 import { defaultClinicForPost } from '@/lib/post-clinic';
 import { auth } from '@/lib/auth';
@@ -307,14 +308,23 @@ export default async function FaturacaoPage({
   const [totalCount, statusAgg, doctorAgg, otherClinicCounts, legacyTotal] = await Promise.all([
     Invoice.countDocuments(fullFilter(clinic._id) as unknown as InvoiceFilter),
     // Totais por estado de TODO o conjunto filtrado (não só da página)
-    Invoice.aggregate<{ _id: InvoiceStatus; count: number; cents: number }>([
+    Invoice.aggregate<StatusAggRow>([
       { $match: fullFilter(clinic._id) },
-      { $group: { _id: '$status', count: { $sum: 1 }, cents: { $sum: '$totalCents' } } },
+      {
+        $group: {
+          _id: '$status',
+          count: { $sum: 1 },
+          cents: { $sum: '$totalCents' },
+          // Victor, 07/12: o que já foi pago (paidCents null ⇒ pago na totalidade)
+          paid: { $sum: { $ifNull: ['$paidCents', '$totalCents'] } },
+        },
+      },
     ]),
     // Só as linhas do médico escolhido, tal como foram faturadas
     doctorFilter
       ? Invoice.aggregate<{ _id: null; cents: number }>([
-          { $match: { ...fullFilter(clinic._id), status: { $nin: ['voided', 'pending'] } } },
+          // faturado = todos os documentos não anulados (também os pagos em parte)
+          { $match: { ...fullFilter(clinic._id), status: { $ne: 'voided' } } },
           { $unwind: '$lines' },
           { $match: { 'lines.procedureId': { $in: doctorProcIds } } },
           { $group: { _id: null, cents: { $sum: '$lines.priceCents' } } },
@@ -502,12 +512,13 @@ export default async function FaturacaoPage({
 
   // Totais do conjunto filtrado + repartição por estado (anuladas fora do
   // total cobrado — dinheiro devolvido não é receita)
-  const byStatus = new Map<InvoiceStatus, { count: number; cents: number }>(
-    statusAgg.map(r => [r._id, { count: r.count, cents: r.cents }]),
-  );
-  const collectedCents = statusAgg
-    .filter(r => r._id !== 'voided' && r._id !== 'pending')
-    .reduce((acc, r) => acc + r.cents, 0);
+  // Victor, 07/12: faturado, recebido e por receber (lib/billing-summary)
+  const {
+    billedCents: collectedCents,
+    receivedCents,
+    dueCents,
+    byStatus,
+  } = billingSummary(statusAgg);
   // Parte 2/01: só as linhas do médico escolhido (todo o conjunto filtrado)
   const doctorCollectedCents = doctorAgg[0]?.cents ?? 0;
 
@@ -825,6 +836,48 @@ export default async function FaturacaoPage({
               : 'Total dos documentos emitidos (sem anulados)'}
           </p>
         </div>
+        {[
+          {
+            label: 'Recebido',
+            cents: receivedCents,
+            hint: 'O que já foi pago nestes documentos',
+            color: '#1E7A46',
+          },
+          {
+            label: 'Por receber',
+            cents: dueCents,
+            hint: 'O que falta pagar (pagamentos por regularizar)',
+            color: dueCents > 0 ? '#B42318' : '#1B2A6B',
+          },
+        ].map(c => (
+          <div
+            key={c.label}
+            style={{
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #EEF1F8',
+              borderRadius: '14px',
+              padding: '14px 18px',
+              minWidth: 180,
+            }}
+          >
+            <p style={{ margin: 0, fontSize: '12px', color: '#6A7186' }}>
+              {c.label}
+            </p>
+            <p
+              style={{
+                margin: '2px 0 0',
+                fontSize: '20px',
+                fontWeight: 700,
+                color: c.color,
+              }}
+            >
+              {formatCents(c.cents)}
+            </p>
+            <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#6A7186' }}>
+              {c.hint}
+            </p>
+          </div>
+        ))}
         {doctorFilter && (
           <div
             style={{
@@ -869,6 +922,12 @@ export default async function FaturacaoPage({
               }}
             >
               {v.count} · {formatCents(v.cents)}
+              {v.dueOnly && (
+                <span style={{ fontSize: '12px', fontWeight: 600, color: '#B42318' }}>
+                  {' '}
+                  em dívida
+                </span>
+              )}
             </p>
           </div>
         ))}
