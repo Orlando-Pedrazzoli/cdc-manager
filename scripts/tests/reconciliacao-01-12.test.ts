@@ -37,3 +37,40 @@ assert.equal(comissao, 257100);
 assert.notEqual(3999 * 0.4, 1600);
 
 console.log('reconciliacao-01-12: ok');
+
+// --- ligação ato → linha da fatura e plano de correção ----------------------
+import { matchActsToDocLines, plannedFix } from '../reconciliacao/regras-dentoral';
+
+const acts = [
+  { aux: 1, pac: 90869, code: '028', clinico: 10 }, // 2 restaurações iguais (Dra. Flávia)
+  { aux: 2, pac: 90869, code: '028', clinico: 10 },
+  { aux: 3, pac: 49878, code: '650', clinico: 9 }, // desconto 10 % (Dra. Camila)
+  { aux: 4, pac: 49489, code: '002', clinico: 8 }, // sem fatura (Dr. Éder)
+  { aux: 5, pac: 58143, code: '082', clinico: 9 }, // faturado acima do registo (250 → 320)
+];
+const docLines = [
+  { terc: 90869, code: '028', clinico: 10, doc: 'FR 177669', netCents: 7000, discountPct: 0 },
+  { terc: 90869, code: '028', clinico: 10, doc: 'FR 177669', netCents: 7000, discountPct: 0 },
+  { terc: 49878, code: '650', clinico: 9, doc: 'FR 177699', netCents: 5400, discountPct: 10 },
+  { terc: 58143, code: '082', clinico: 9, doc: 'FR 177681', netCents: 32000, discountPct: 0 },
+];
+const m = matchActsToDocLines(acts, docLines);
+assert.equal(m.get(1)?.doc, 'FR 177669');
+assert.equal(m.get(2)?.doc, 'FR 177669');
+assert.equal(m.get(4), null);
+// mesmo código noutro médico não liga
+assert.equal(matchActsToDocLines([{ aux: 9, pac: 90869, code: '028', clinico: 99 }], docLines).get(9), null);
+
+const flavia = plannedFix(7500, m.get(1)!, 'anular');
+assert.deepEqual([flavia.priceCents, flavia.commissionCents, flavia.status, flavia.discountCents], [7000, 2800, 'invoiced', 0]);
+const camila = plannedFix(6000, m.get(3)!, 'anular');
+assert.deepEqual([camila.priceCents, camila.discountMode, camila.discountPct, camila.discountCents, camila.commissionCents], [5400, 'percent', 10, 600, 2160]);
+const branq = plannedFix(25000, m.get(5)!, 'anular');
+assert.deepEqual([branq.priceCents, branq.commissionCents, branq.discountCents], [32000, 12800, 0]);
+assert.equal(branq.commissionRate, 0.4);
+// sem fatura: as três decisões possíveis do Victor
+assert.deepEqual([plannedFix(1500, null, 'anular').status, plannedFix(1500, null, 'anular').commissionCents], ['void', 0]);
+assert.deepEqual([plannedFix(1500, null, 'cobrar').status, plannedFix(1500, null, 'cobrar').commissionCents], ['completed', 600]);
+assert.deepEqual([plannedFix(1500, null, 'manter').status, plannedFix(1500, null, 'manter').priceCents], ['invoiced', 1500]);
+
+console.log('reconciliacao-01-12 (ligação e correção): ok');

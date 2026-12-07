@@ -21,8 +21,10 @@
 //   resumo.csv      por médico: atos, produção, comissão (Dentoral × CDC)
 //   + no ecrã: o resumo e o rastreio da fatura indicada em --fatura
 //
-// Estados de um ato: matched · amount mismatch · doctor mismatch ·
-//   clinic mismatch · missing in CDC · missing in Dentoral · duplicate
+// Estados de um ato: matched · amount mismatch · commission mismatch ·
+//   doctor mismatch · clinic mismatch · missing in CDC · missing in Dentoral ·
+//   duplicate · sem fatura no Dentoral (fora do apuramento do Dentoral)
+// Valor do Dentoral = o FATURADO (doclin), como nos relatórios do Dentoral.
 // =============================================================================
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -30,7 +32,7 @@ import { join } from 'node:path';
 import { Types } from 'mongoose';
 import { runScript, q, cents, str, lisbonDate, log, loadRefs, type Args } from '../migracao/lib/common';
 import { safeCols } from '../migracao/lib/dyn';
-import { dentoralCommissionCents } from './regras-dentoral';
+import { dentoralCommissionCents, matchActsToDocLines, type DentoralDocLine } from './regras-dentoral';
 
 type TratRow = {
   AuxAuto: number;
@@ -132,16 +134,27 @@ void runScript('reconciliacao-01-12', async (args: Args) => {
     : [];
   log(`Dentoral ${day}: ${trat.length} atos, ${heads.length} documentos, ${lines.length} linhas de documento`);
 
-  // Linha de documento de cada ato: mesmo paciente, código e médico (1.ª livre)
-  const freeLines = new Map<string, { doc: string; net: number; discount: number }[]>();
-  for (const l of lines) {
-    if (String(l.Anul ?? '').toLowerCase() === 'sim') continue;
-    const k = `${Number(l.Terc)}|${str(l.CodTT) ?? ''}|${Number(l.Clinico)}`;
-    const kind = DOC_KIND[Number(l.TipDoc)] ?? `T${Number(l.TipDoc)}`;
-    const gross = cents(l.ValPac);
-    const discount = cents(l.Desconto);
-    (freeLines.get(k) ?? freeLines.set(k, []).get(k)!).push({ doc: `${kind} ${Number(l.NDoc)}`, net: gross - discount, discount });
-  }
+  // Linha da fatura de cada ato (só FR/FT/TV não anuladas — recibos e NC não
+  // faturam atos). doclin.ValPac já vem líquido; doclin.Desconto é a percentagem.
+  const BILLING_KIND: Record<number, string> = { 120: 'FR', 121: 'FT', 122: 'TV', 126: 'FR', 127: 'FT', 128: 'TV' };
+  const billingLines: DentoralDocLine[] = lines
+    .filter(l => BILLING_KIND[Number(l.TipDoc)] && String(l.Anul ?? '').toLowerCase() !== 'sim')
+    .filter(l => {
+      const h = heads.find(x => Number(x.TipDoc) === Number(l.TipDoc) && Number(x.Terc) === Number(l.Terc) && Number(x.DocPri) === Number(l.NDoc));
+      return h && String(h.Anulado ?? '').toLowerCase() !== 'sim';
+    })
+    .map(l => ({
+      terc: Number(l.Terc),
+      code: str(l.CodTT) ?? '',
+      clinico: Number(l.Clinico),
+      doc: `${BILLING_KIND[Number(l.TipDoc)]} ${Number(l.NDoc)}`,
+      netCents: cents(l.ValPac),
+      discountPct: Number(l.Desconto) || 0,
+    }));
+  const lineOf = matchActsToDocLines(
+    trat.map(t => ({ aux: Number(t.AuxAuto), pac: Number(t.Pac), code: str(t.Trat) ?? '', clinico: Number(t.Clinico) })),
+    billingLines,
+  );
 
   // ---------------------------------------------------------------------------
   // 2) CDC: atos do dia (pela chave legacy E pela data — para apanhar extras)
@@ -167,24 +180,30 @@ void runScript('reconciliacao-01-12', async (args: Args) => {
   const seen = new Set<string>();
   for (const t of trat) {
     const key = `tratexec:${Number(t.AuxAuto)}`;
-    const dPrice = cents(t.ValuePac) + cents(t.ValueEnt);
+    // Valor do Dentoral = o FATURADO (como nos relatórios do Dentoral); os atos
+    // sem fatura não contam na produção nem na comissão do Dentoral
+    const registered = cents(t.ValuePac) + cents(t.ValueEnt);
+    const docLine = lineOf.get(Number(t.AuxAuto)) ?? null;
+    const dPrice = docLine ? docLine.netCents : registered;
     const dDoctorId = dentoralDoctor(t.Clinico);
     const dDoctor = dDoctorId ? nameOf(dDoctorId) : `Dentoral ${Number(t.Clinico)}`;
-    const lineKey = `${Number(t.Pac)}|${str(t.Trat) ?? ''}|${Number(t.Clinico)}`;
-    const docLine = freeLines.get(lineKey)?.shift() ?? null;
     const a = agg(dDoctor);
-    a.dAtos++;
-    a.dProd += dPrice;
-    a.dCom += dentoralCommissionCents(dPrice);
+    if (docLine) {
+      a.dAtos++;
+      a.dProd += dPrice;
+      a.dCom += dentoralCommissionCents(dPrice);
+    }
 
     const found = cdcMap.get(key) ?? [];
     const p = found[0];
     let estado = 'matched';
     if (found.length === 0) estado = 'missing in CDC';
     else if (found.length > 1) estado = 'duplicate';
+    else if (!docLine) estado = p.status === 'void' ? 'sem fatura (anulado no CDC)' : 'sem fatura no Dentoral';
     else if (p.status === 'void') estado = 'missing in CDC (anulado no CDC)';
     else if (String(p.doctorId) !== String(dDoctorId)) estado = 'doctor mismatch';
     else if (p.priceCents !== dPrice) estado = 'amount mismatch';
+    else if (p.commissionCents !== dentoralCommissionCents(dPrice)) estado = 'commission mismatch';
     else if (String(p.clinicId) !== String(refs.clinicId)) estado = 'clinic mismatch';
 
     if (p) {
@@ -203,11 +222,11 @@ void runScript('reconciliacao-01-12', async (args: Args) => {
       codigo: str(t.Trat),
       hora: str(t.Time),
       medico_dentoral: dDoctor,
-      valor_dentoral: eur(dPrice),
-      comissao_dentoral_40: eur(dentoralCommissionCents(dPrice)),
+      valor_registado_dentoral: eur(registered),
+      valor_faturado_dentoral: docLine ? eur(docLine.netCents) : '',
+      comissao_dentoral_40: docLine ? eur(dentoralCommissionCents(dPrice)) : '',
       documento_dentoral: docLine?.doc ?? '',
-      linha_doc_liquido: docLine ? eur(docLine.net) : '',
-      linha_doc_desconto: docLine ? eur(docLine.discount) : '',
+      desconto_pct: docLine ? String(docLine.discountPct) : '',
       sitfac_dentoral: Number(t.SitFac),
       cdc_id: p ? String(p._id) : '',
       medico_cdc: p ? nameOf(p.doctorId) : '',
@@ -219,7 +238,7 @@ void runScript('reconciliacao-01-12', async (args: Args) => {
       comissao_cdc: p ? eur(p.commissionCents) : '',
       regra_comissao_cdc: p ? `${p.commissionMode ?? ''} ${p.commissionRate ?? ''}`.trim() : '',
       fatura_cdc: p?.invoiceId ? String(p.invoiceId) : '',
-      diferenca: p ? eur((p.priceCents ?? 0) - dPrice) : eur(-dPrice),
+      diferenca: p && docLine ? eur((p.priceCents ?? 0) - dPrice) : '',
     });
   }
 
@@ -238,11 +257,11 @@ void runScript('reconciliacao-01-12', async (args: Args) => {
       codigo: p.legacyData?.dentoralCode ?? '',
       hora: '',
       medico_dentoral: '',
-      valor_dentoral: '',
+      valor_registado_dentoral: '',
+      valor_faturado_dentoral: '',
       comissao_dentoral_40: '',
       documento_dentoral: '',
-      linha_doc_liquido: '',
-      linha_doc_desconto: '',
+      desconto_pct: '',
       sitfac_dentoral: '',
       cdc_id: String(p._id),
       medico_cdc: nameOf(p.doctorId),
