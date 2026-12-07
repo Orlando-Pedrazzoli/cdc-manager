@@ -36,7 +36,7 @@ import {
 } from '@/lib/commissions';
 import { needsAdjustmentOnVoid } from '@/lib/commission-accounting';
 import { requireDoctorWithPatient } from '@/lib/rbac';
-import { DOCTOR_NO_SHOW_FROM } from '@/lib/doctor-no-show';
+import { doctorNoShowBlock } from '@/lib/doctor-no-show';
 import { createVoidAdjustment } from '@/lib/commission-adjustments';
 import { reverseStockForProcedure } from '@/lib/stock-consumption';
 import {
@@ -168,16 +168,10 @@ export async function markNoShowByDoctorAction(
     const { appt, userId } = await requireOwnAppointment(appointmentId);
 
     if (appt.status === 'no-show') return { success: true }; // idempotente
-    if (!(DOCTOR_NO_SHOW_FROM as readonly string[]).includes(appt.status)) {
-      return {
-        error: 'Só se marca falta numa consulta que ainda não começou.',
-      };
-    }
-    if ((appt.startAt as Date).getTime() > Date.now()) {
-      return {
-        error: 'Ainda não chegou a hora da consulta — a falta só se marca depois.',
-      };
-    }
+    // Regra única (lib/doctor-no-show): por iniciar, depois da hora e só no
+    // dia da consulta (Victor, C6 de 07/12)
+    const block = doctorNoShowBlock(appt.status, appt.startAt as Date);
+    if (block) return { error: block };
 
     const from = appt.status;
     const res = await Appointment.updateOne(

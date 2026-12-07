@@ -12,6 +12,7 @@
 // pickers da agenda (apontamento 02 da 2.ª reunião: homónimos).
 // =============================================================================
 
+import { mergePreBookings } from '@/lib/patient-list-order';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, UserPlus } from 'lucide-react';
 import { dbConnect } from '@/lib/mongodb';
@@ -77,10 +78,10 @@ export default async function PatientsPage({
 
   // --- Query paginada -------------------------------------------------------
   // 6.ª ronda/01: as pré-marcações não têm n.º de processo — ordenadas por
-  // número ficariam no fim da lista. Vão à parte, no topo da 1.ª página
-  // (são poucas: saem daqui assim que a ficha é completada).
+  // número ficariam no fim da lista. Vão à parte e entram na 1.ª página pela
+  // data da ficha (pedidos de 04/12, 07 — lib/patient-list-order)
   const SELECT =
-    'processNumber name phone email status birthDate deceasedAt nif snsNumber';
+    'processNumber name phone email status birthDate deceasedAt nif snsNumber createdAt';
   // Desempenho 2c (04/12): numeradas com $type — a ordem por n.º vem do
   // índice parcial em vez de ordenar ~100 mil fichas em memória
   const numbered = onlyFirst
@@ -103,7 +104,8 @@ export default async function PatientsPage({
           .lean()
       : Promise.resolve([]),
   ]);
-  const patients = [...preBookings, ...numberedRows];
+  // Pedidos de 04/12 (07): na mesma ordem das outras fichas (pela data)
+  const patients = mergePreBookings(numberedRows, preBookings);
   const total = totalNumbered + preBookings.length;
   const totalPages = Math.max(1, Math.ceil(total / perPage));
 

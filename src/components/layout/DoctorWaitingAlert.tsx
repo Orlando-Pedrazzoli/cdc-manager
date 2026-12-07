@@ -24,13 +24,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BellRing } from 'lucide-react';
+import { BellRing, X } from 'lucide-react';
 import {
   doctorWaitingAction,
   type WaitingPatient,
 } from '@/actions/doctor-waiting';
 import {
   DESKTOP_QUERY,
+  hasUndismissed,
   placementActive,
   type DoctorAlertPlacement,
 } from '@/lib/doctor-alert-placement';
@@ -51,6 +52,9 @@ export function DoctorWaitingAlert({
   const router = useRouter();
   const pathname = usePathname();
   const [waiting, setWaiting] = useState<WaitingPatient[]>([]);
+  // C7 (Victor, 07/12): "X" para fechar — fica fechado até chegar outro
+  // paciente (um que ainda não estava na lista quando se fechou)
+  const [dismissed, setDismissed] = useState<string[]>([]);
   const known = useRef<Set<string> | null>(null);
   // Só a instância do tamanho de ecrã atual trabalha (sem pedidos a dobrar).
   // No servidor e na 1.ª pintura nenhuma está ativa.
@@ -113,6 +117,7 @@ export function DoctorWaitingAlert({
   }, [router, active]);
 
   if (!active || waiting.length === 0) return null;
+  if (!hasUndismissed(waiting.map(w => w.appointmentId), dismissed)) return null;
 
   const one = waiting.length === 1 ? waiting[0] : null;
   const href = one ? `/doutor/consulta/${one.appointmentId}` : '/doutor/dashboard';
@@ -124,15 +129,25 @@ export function DoctorWaitingAlert({
     : `${waiting.length} pacientes à espera — ver`;
 
   return (
-    <Link
-      href={href}
+    <div
       className={`cdc-doctor-alert cdc-doctor-alert--${placement}`}
       role='status'
       aria-live='polite'
       title={waiting.map(w => w.name).join(', ')}
     >
-      <BellRing size={20} aria-hidden='true' />
-      <span>{label}</span>
-    </Link>
+      <Link href={href} className='cdc-doctor-alert__link'>
+        <BellRing size={20} aria-hidden='true' />
+        <span>{label}</span>
+      </Link>
+      <button
+        type='button'
+        className='cdc-doctor-alert__close'
+        aria-label='Fechar o aviso'
+        title='Fechar (volta a aparecer quando chegar outro paciente)'
+        onClick={() => setDismissed(waiting.map(w => w.appointmentId))}
+      >
+        <X size={16} aria-hidden='true' />
+      </button>
+    </div>
   );
 }

@@ -16,3 +16,9 @@ export function placementActive(
 ): boolean {
   return placement === 'topbar' ? isDesktop : !isDesktop;
 }
+
+/** C7 (07/12): o aviso fechado volta quando há um paciente que não estava lá */
+export function hasUndismissed(waitingIds: string[], dismissedIds: string[]): boolean {
+  const d = new Set(dismissedIds);
+  return waitingIds.some(id => !d.has(id));
+}

@@ -30,8 +30,13 @@ for (const st of ['in-progress', 'completed', 'cancelled', 'no-show']) {
   assert.equal(canDoctorMarkNoShow(st, before, now), false, st);
 }
 assert.equal(canDoctorMarkNoShow('confirmed', now, now), true); // à hora certa
-// dias anteriores também (consulta esquecida sem falta)
-assert.equal(canDoctorMarkNoShow('confirmed', new Date('2026-12-01T10:00:00Z'), now), true);
+// C6 (Victor, 07/12): só no dia da consulta — dias anteriores não
+assert.equal(canDoctorMarkNoShow('confirmed', new Date('2026-12-01T10:00:00Z'), now), false);
+// o dia é o de Lisboa: 23:30 de ontem em UTC no verão já é hoje em Lisboa
+assert.equal(
+  canDoctorMarkNoShow('confirmed', new Date('2026-07-14T23:30:00Z'), new Date('2026-07-15T10:00:00Z')),
+  true,
+);
 
 console.log('ajustes-rapidos-04-12: ok');
 
@@ -53,3 +58,22 @@ assert.ok(fat.includes('Faturado pelo médico'));
 assert.ok(fat.includes('não é a comissão'));
 
 console.log('ajustes-rapidos-04-12 (08, 19c): ok');
+
+// C7 — "X" no aviso: fechado até chegar outro paciente
+import { hasUndismissed } from '../../src/lib/doctor-alert-placement';
+assert.equal(hasUndismissed(['a', 'b'], []), true);
+assert.equal(hasUndismissed(['a', 'b'], ['a', 'b']), false);
+assert.equal(hasUndismissed(['a'], ['a', 'b']), false); // um foi chamado
+assert.equal(hasUndismissed(['a', 'c'], ['a', 'b']), true); // chegou outro
+console.log('ajustes-rapidos-04-12 (C7): ok');
+
+// C1 / 07 — pré-marcações na mesma ordem (pela data da ficha)
+import { mergePreBookings } from '../../src/lib/patient-list-order';
+const d = (s: string) => new Date(`2026-12-${s}T10:00:00Z`);
+const lista = mergePreBookings(
+  [{ id: 'n7', createdAt: d('07') }, { id: 'n5', createdAt: d('05') }, { id: 'n3', createdAt: d('03') }],
+  [{ id: 'p4', createdAt: d('04') }, { id: 'p6', createdAt: d('06') }, { id: 'p1', createdAt: d('01') }],
+);
+assert.deepEqual(lista.map(x => x.id), ['n7', 'p6', 'n5', 'p4', 'n3', 'p1']);
+assert.deepEqual(mergePreBookings([], [{ id: 'p', createdAt: d('02') }]).map(x => x.id), ['p']);
+console.log('ajustes-rapidos-04-12 (C1): ok');
