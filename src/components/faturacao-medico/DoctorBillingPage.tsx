@@ -147,10 +147,16 @@ export async function DoctorBillingPage({
     return <p style={{ color: '#B3261E' }}>Esta conta não está ligada a um médico. Fale com a administração.</p>;
   }
 
-  const doctors = await Doctor.find({ excludeFromReports: { $ne: true } }).select('name').sort({ name: 1 }).lean();
-  const doctorName = new Map(doctors.map(d => [String(d._id), String(d.name)]));
+  const allDoctors = await Doctor.find({ excludeFromReports: { $ne: true } }).select('name active').sort({ name: 1 }).lean();
+  const doctorName = new Map(allDoctors.map(d => [String(d._id), String(d.name)]));
 
   const { rows } = await loadDoctorClinicTotals({ start, end, doctorId: doctorId || null, clinicId: clinicId || null });
+  // Na lista de escolha: médicos ativos + quem tem movimento no período (sem
+  // as fichas antigas do Dentoral: BACKOFFICE, ORTOPANTOMOGRAFO…)
+  const withRows = new Set(rows.map(r => String(r._id)));
+  const doctors = allDoctors.filter(
+    d => (d.active !== false && !/^(BACKOFFICE|ORTOPANTOMOGRAFO|MONTEIRO)$/i.test(String(d.name)) && !/não identificado/i.test(String(d.name))) || withRows.has(String(d._id)) || String(d._id) === doctorId,
+  );
 
   // ligação mantendo o período e a clínica
   const qs = (extra: Record<string, string>) => {
