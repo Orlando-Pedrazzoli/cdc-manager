@@ -43,4 +43,7 @@ assert.equal(compareWithDentoral('1980-07-14', '1980-07-15'), 'menos-um-dia');
 assert.equal(compareWithDentoral('1980-03-01', '1980-03-02'), 'menos-um-dia');
 assert.equal(compareWithDentoral('1981-07-15', '1980-07-15'), 'diferente');
 
+// dias impossíveis no Dentoral não rebentam o passo 23 (08/12)
+assert.equal(compareWithDentoral('1990-02-28', '1990-02-30'), 'diferente');
+assert.equal(compareWithDentoral('1985-01-11', '1985-00-12'), 'diferente');
 console.log('datas-nascimento-04-12: ok');
