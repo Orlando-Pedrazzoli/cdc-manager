@@ -110,6 +110,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
       // Auditoria 3 (primeiro dia/14): fecho de caixa por turno, com PDF
       { href: '/admin/caixa', label: 'Fecho de caixa', icon: Wallet },
       { href: '/admin/faturacao', label: 'Faturação', icon: FileText },
+      // Pedidos de 04/12 (19b/19d): faturação, comissão e parte da clínica por médico
+      { href: '/admin/faturacao-medico', label: 'Faturação do médico', icon: FileText },
     ],
   },
   {

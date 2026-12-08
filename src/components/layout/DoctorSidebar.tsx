@@ -60,6 +60,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
       // 9.ª ronda/06: protocolos da clínica e tabela de preços, só leitura
       { href: '/doutor/protocolos', label: 'Protocolos', icon: ClipboardList },
       { href: '/doutor/precos', label: 'Tabela de preços', icon: Euro },
+      // Pedidos de 04/12 (01): os seus atos e documentos, valores ocultos
+      { href: '/doutor/faturacao', label: 'A minha faturação', icon: Euro },
     ],
   },
 ];

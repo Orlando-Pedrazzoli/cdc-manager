@@ -106,3 +106,30 @@ export function transitionReceivedByDoctorClinic(
   }
   return out;
 }
+
+/**
+ * O que ainda falta pagar (hoje) nas faturas do Dentoral de 01/12, por
+ * "médico|clínica", dividido pelas linhas (ex.: os 90 € da Helena → Dra.
+ * Nataliia). "Dar como resolvida" tira a dívida.
+ */
+export function transitionDueByDoctorClinic(docs: DocWithLines[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const d of docs) {
+    if (d.voided || !INVOICE_KINDS.has(d.kind) || d.cdcResolved) continue;
+    const total = Math.max(0, d.totalCents);
+    const cdc = (d.cdcPayments ?? []).reduce((a, p) => a + p.amountCents, 0);
+    const due = total - Math.min(total, Math.max(0, d.paidCents ?? 0) + cdc);
+    if (due <= 0) continue;
+    const lines = (d.lines ?? []).filter(l => !l.voided && l.doctorId && l.patientCents > 0);
+    const weight = lines.reduce((a, l) => a + l.patientCents, 0);
+    if (weight <= 0) continue;
+    let given = 0;
+    lines.forEach((l, i) => {
+      const cents = i === lines.length - 1 ? due - given : Math.round((due * l.patientCents) / weight);
+      given += cents;
+      const k = `${String(l.doctorId)}|${String(d.clinicId)}`;
+      out.set(k, (out.get(k) ?? 0) + cents);
+    });
+  }
+  return out;
+}

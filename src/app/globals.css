@@ -1038,3 +1038,15 @@ body {
   -webkit-overflow-scrolling: touch;
   border-radius: 0 0 12px 12px;
 }
+
+/* Faturação do médico (pedidos de 04/12: 01, 19b): no acesso do médico os
+   valores abrem ocultos; "Mostrar valores" revela-os. */
+.cdc-billing[data-hidden='true'] .cdc-money {
+  filter: blur(7px);
+  user-select: none;
+}
+@media print {
+  .cdc-no-print {
+    display: none !important;
+  }
+}
