@@ -468,6 +468,19 @@ export default async function RelatoriosPage({
               >
                 Acessos às fichas
               </Link>
+              {/* Pedidos de 04/12: ranking (20) e faturação do médico (19b) */}
+              <Link
+                href={`/admin/relatorios/ranking?mes=${mes}`}
+                style={{ ...navBtn, padding: '7px 12px', fontSize: '12px' }}
+              >
+                Ranking dos médicos
+              </Link>
+              <Link
+                href={`/admin/faturacao-medico?mes=${mes}`}
+                style={{ ...navBtn, padding: '7px 12px', fontSize: '12px' }}
+              >
+                Faturação do médico
+              </Link>
               {/* Respostas de 25/11 (A3): tempo para lá do fim marcado */}
               <Link
                 href='/admin/relatorios/atrasos'
