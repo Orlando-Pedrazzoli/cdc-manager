@@ -793,7 +793,14 @@ export function NewAppointmentModal({
                           }}
                         >
                           <span style={{ flex: 1, minWidth: 160 }}>
-                            Fase {i.phase} · {i.name}
+                            Fase {i.phase}
+                            {/* Pedidos de 04/12 (15): a fase seguinte à vista */}
+                            {i.phase === b.pending[0]?.phase && (
+                              <strong style={{ marginLeft: 6, padding: '1px 6px', borderRadius: 6, backgroundColor: '#1F7A4C', color: '#FFFFFF', fontSize: '11px' }}>
+                                próxima
+                              </strong>
+                            )}{' '}
+                            · {i.name}
                             {i.teeth ? ` · dente(s) ${i.teeth}` : ''}
                             {i.durationMin
                               ? ` · ${durationLabel(i.durationMin)}`

@@ -25,6 +25,9 @@
 'use server';
 
 import { actsEditable, ACTS_LOCKED_MESSAGE } from '@/lib/acts-until-billing';
+import { pickPlanItemForAct } from '@/lib/plan-auto-advance';
+import TreatmentPlan from '@/models/TreatmentPlan';
+import mongoose from 'mongoose';
 import { revalidatePath } from 'next/cache';
 import { getVerifiedSession } from '@/lib/get-verified-session';
 import { dbConnect } from '@/lib/mongodb';
@@ -308,6 +311,16 @@ export async function addProcedureAction(
       notes: data.notes,
       executedAt: now,
       createdByUserId: userId, // auditoria 4: quem registou (≠ médico do ato)
+    });
+
+    // Pedidos de 04/12 (15): o item igual de um orçamento aprovado fica
+    // feito — a fase do orçamento avança sozinha (best-effort)
+    await advancePlanForAct({
+      procedureId: String(proc._id),
+      patientId: String(appt.patientId),
+      treatmentTypeId: data.treatmentTypeId,
+      toothNumbers: data.toothNumbers,
+      userId,
     });
 
     const discountLabel =
@@ -696,5 +709,87 @@ export async function saveOdontogramAction(
     return { success: true };
   } catch (e) {
     return fail(e);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Pedidos de 04/12 (15): ato registado na consulta = item do orçamento feito
+// -----------------------------------------------------------------------------
+async function advancePlanForAct(input: {
+  procedureId: string;
+  patientId: string;
+  treatmentTypeId: string;
+  toothNumbers: (string | number)[];
+  userId: string;
+}): Promise<void> {
+  try {
+    const plans = await TreatmentPlan.find({
+      patientId: input.patientId,
+      status: { $in: ['approved', 'in-progress'] },
+      'items.treatmentTypeId': input.treatmentTypeId,
+    });
+    if (plans.length === 0) return;
+    const itemProcIds = plans.flatMap(p =>
+      (p.items ?? []).flatMap(i => (i.procedureId ? [String(i.procedureId)] : [])),
+    );
+    const planned = await Procedure.find({ _id: { $in: itemProcIds }, status: 'planned' })
+      .select('_id')
+      .lean();
+    const plannedIds = new Set(planned.map(p => String(p._id)));
+    const candidates = plans.flatMap(p =>
+      (p.items ?? [])
+        .filter(i => i.procedureId && plannedIds.has(String(i.procedureId)))
+        .map(i => ({
+          procedureId: String(i.procedureId),
+          planId: String(p._id),
+          treatmentTypeId: String(i.treatmentTypeId),
+          toothNumbers: ((i.toothNumbers ?? []) as unknown as (string | number)[]),
+          phase: Number(i.phase ?? 1),
+        })),
+    );
+    const pick = pickPlanItemForAct(candidates, {
+      treatmentTypeId: input.treatmentTypeId,
+      toothNumbers: input.toothNumbers,
+    });
+    if (!pick) return;
+
+    // O ato 'planned' do orçamento sai (nunca foi executado: sem
+    // executedAt, não conta na produção); o item passa a apontar para o ato
+    // feito na consulta.
+    const res = await Procedure.updateOne(
+      { _id: pick.procedureId, status: 'planned' },
+      {
+        $set: {
+          status: 'void',
+          voidedAt: new Date(),
+          voidedByUserId: input.userId,
+          voidReason: `Feito na consulta (ato ${input.procedureId})`,
+        },
+      },
+    );
+    if (res.modifiedCount !== 1) return;
+    await Procedure.updateOne(
+      { _id: input.procedureId },
+      { $set: { treatmentPlanId: pick.planId } },
+    );
+    const plan = plans.find(p => String(p._id) === pick.planId)!;
+    for (const item of plan.items ?? []) {
+      if (String(item.procedureId) === pick.procedureId) {
+        item.procedureId = new mongoose.Types.ObjectId(input.procedureId);
+      }
+    }
+    const stillPlanned = await Procedure.countDocuments({
+      treatmentPlanId: plan._id,
+      status: 'planned',
+    });
+    if (stillPlanned === 0) {
+      plan.set('status', 'completed');
+      plan.set('completedAt', new Date());
+    } else if (plan.status === 'approved') {
+      plan.set('status', 'in-progress');
+    }
+    await plan.save();
+  } catch (e) {
+    console.error('[advancePlanForAct]', e);
   }
 }
