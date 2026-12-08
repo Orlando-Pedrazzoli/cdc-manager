@@ -107,8 +107,8 @@ export function MoloniButtons({
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <p style={{ margin: 0, fontSize: '13px', color: '#3D4257', lineHeight: 1.5 }}>
-            Confirme os dados. É emitida a fatura; o pagamento é registado
-            pela clínica diretamente no Moloni. Depois de emitido, o documento é
+            Confirme os dados. É emitida a fatura e, com os recibos ligados,
+            o recibo de cada pagamento. Depois de emitido, o documento é
             certificado e não pode ser apagado — só anulado (no próprio dia)
             ou corrigido com nota de crédito.
           </p>
