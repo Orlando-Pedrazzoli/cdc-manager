@@ -60,3 +60,49 @@ export function transitionTotals(docs: Doc[]): { billedCents: number; receivedCe
   }
   return { billedCents, receivedCents, dueCents };
 }
+
+type DocWithLines = Omit<Doc, 'cdcPayments'> & {
+  clinicId: unknown;
+  lines?: { doctorId?: unknown; patientCents: number; voided?: boolean | null }[] | null;
+  cdcPayments?: { amountCents: number; paidAt?: Date | string | null }[] | null;
+};
+
+/**
+ * Relatórios (Recebido por médico e clínica): o dinheiro das faturas do
+ * Dentoral de 01/12 entra no mês, dividido pelas linhas (valor ao paciente)
+ * de cada médico. Conta o que foi pago no Dentoral (paidCents) e o que foi
+ * pago no CDC dentro do período [from, to). Sem isto, os médicos de 01/12
+ * tinham a comissão desses atos mas não o recebido — "Parte da clínica"
+ * ficava negativa (ex.: Dra. Christina −132 €).
+ * Chave do mapa: "médico|clínica".
+ */
+export function transitionReceivedByDoctorClinic(
+  docs: DocWithLines[],
+  from: Date,
+  to: Date,
+  includeDentoralPaid: boolean,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const d of docs) {
+    if (d.voided || !INVOICE_KINDS.has(d.kind)) continue;
+    const total = Math.max(0, d.totalCents);
+    const cdc = (d.cdcPayments ?? [])
+      .filter(p => p.paidAt && new Date(p.paidAt) >= from && new Date(p.paidAt) < to)
+      .reduce((a, p) => a + p.amountCents, 0);
+    const dentoral = includeDentoralPaid ? Math.max(0, d.paidCents ?? 0) : 0;
+    const paid = Math.min(total, dentoral + cdc);
+    if (paid <= 0) continue;
+    const lines = (d.lines ?? []).filter(l => !l.voided && l.doctorId && l.patientCents > 0);
+    const weight = lines.reduce((a, l) => a + l.patientCents, 0);
+    if (weight <= 0) continue;
+    // divisão proporcional, com o resto de arredondamento na última linha
+    let given = 0;
+    lines.forEach((l, i) => {
+      const cents = i === lines.length - 1 ? paid - given : Math.round((paid * l.patientCents) / weight);
+      given += cents;
+      const k = `${String(l.doctorId)}|${String(d.clinicId)}`;
+      out.set(k, (out.get(k) ?? 0) + cents);
+    });
+  }
+  return out;
+}
