@@ -13,9 +13,9 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
-  // Scripts de migração Dentoral: linhas MySQL sem tipagem → `any` tolerado
+  // Scripts de migração e reconciliação Dentoral: linhas MySQL sem tipagem → `any` tolerado
   {
-    files: ["scripts/migracao/**/*.ts"],
+    files: ["scripts/migracao/**/*.ts", "scripts/reconciliacao/**/*.ts"],
     rules: { "@typescript-eslint/no-explicit-any": "off" },
   },
 ]);
