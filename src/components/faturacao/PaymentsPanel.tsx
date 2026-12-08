@@ -26,6 +26,9 @@ export interface PaymentRow {
   note: string | null;
   /** N.º do recibo Moloni (25/11: um recibo por pagamento) */
   receiptNumber?: string | null;
+  /** Áudio do Victor (07/12): o recibo deste pagamento já está no Moloni
+   *  e pode imprimir-se */
+  receiptPrintable?: boolean;
 }
 
 export function PaymentsPanel({
@@ -141,6 +144,18 @@ export function PaymentsPanel({
               <tr key={p.id}>
                 <td style={{ ...td, color: '#6A7186', whiteSpace: 'nowrap' }}>
                   {p.receiptNumber ?? `Recibo ${i + 1}`}
+                  {p.receiptPrintable && (
+                    <>
+                      {' · '}
+                      <a href={`/api/faturas/${invoiceId}/pdf?papel=a5&recibo=${p.id}`} target='_blank' rel='noreferrer' style={{ color: '#2743A6', fontWeight: 700 }}>
+                        Imprimir A5
+                      </a>
+                      {' · '}
+                      <a href={`/api/faturas/${invoiceId}/pdf?papel=a4&recibo=${p.id}`} target='_blank' rel='noreferrer' style={{ color: '#2743A6', fontWeight: 700 }}>
+                        A4
+                      </a>
+                    </>
+                  )}
                 </td>
                 <td style={{ ...td, whiteSpace: 'nowrap' }}>{p.paidAtLabel}</td>
                 <td style={td}>

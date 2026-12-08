@@ -126,9 +126,10 @@ export function MoloniPanel({
       </p>
       <p style={{ margin: 0, fontSize: 13, color: '#6A7186' }}>
         A emissão liga-se com MOLONI_EMISSION = on. O CDC Clínicas emite a
-        fatura e as notas de crédito; os pagamentos são registados pela
-        clínica diretamente no Moloni (MOLONI_RECEIPTS e
-        MOLONI_PAYMENT_METHODS ficam por preencher).
+        fatura e as notas de crédito.{' '}
+        {present.MOLONI_RECEIPTS && present.MOLONI_PAYMENT_METHODS
+          ? 'Recibos ligados (08/12): cada pagamento registado no CDC emite o seu recibo no Moloni — não fazer recibos à mão.'
+          : 'Recibos desligados: os pagamentos são registados pela clínica diretamente no Moloni (ligam-se com MOLONI_RECEIPTS = on e MOLONI_PAYMENT_METHODS).'}
       </p>
       <ul style={{ margin: 0, paddingLeft: 18, columns: 2 }}>
         {Object.entries(present).map(([k, ok]) => li(k, ok))}
