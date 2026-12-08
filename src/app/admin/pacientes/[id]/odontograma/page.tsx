@@ -142,10 +142,11 @@ export default async function AdminOdontogramPage({
     // 4.ª ronda/07: atos por dente + histórico por data (sem notas clínicas
     // na área administrativa — só as observações dos atos)
     // 02/12/2026: a gestão (não a receção) pode corrigir as observações
-    // Pedidos de 04/12 (17): a gestão vê também as notas clínicas (as
-    // "Observações" do Dentoral, migradas); a receção continua sem elas
+    // Pedidos de 04/12 (17): gestão e receção veem também as notas clínicas
+    // (as "Observações" do Dentoral, migradas). Victor, 08/12: "a receção
+    // também pode ter acesso, ajuda muito no dia-a-dia".
     loadOdontogramHistory(id, {
-      includeClinicalNotes: canCorrect,
+      includeClinicalNotes: true,
       viewer: canCorrect ? { isAdmin: true } : null,
     }),
     // executado/planeado derivados dos atos e planos (sem 'initial': vem de initialTeeth)
