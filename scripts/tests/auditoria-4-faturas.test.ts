@@ -84,7 +84,9 @@ test('12. paginação: nada fica escondido acima de 500/2000', () => {
   assert.ok(src.includes("'lines.procedureId': { $in: doctorProcIds }"));
   assert.ok(src.includes('issuedByUserId: new mongoose.Types.ObjectId(issuerFilter)'));
   // totais de todo o conjunto, não só da página
-  assert.ok(src.includes("$group: { _id: '$status', count: { $sum: 1 }, cents: { $sum: '$totalCents' } }"));
+  // (07/12: o grupo também soma o que já foi pago — lib/billing-summary)
+  assert.ok(src.includes("_id: '$status',") && src.includes("cents: { $sum: '$totalCents' }"));
+  assert.ok(src.includes("paid: { $sum: { $ifNull: ['$paidCents', '$totalCents'] } }"));
 });
 
 test('quem registou o ato ≠ médico do ato (createdByUserId)', () => {

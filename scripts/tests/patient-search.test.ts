@@ -67,12 +67,13 @@ test('telemóvel com espaços/prefixo: contido nos dígitos', () => {
   assert.equal(phone[0].phoneKeys, '345678');
 });
 
-test('data dd/mm/aaaa → intervalo do dia em UTC', () => {
+test('data dd/mm/aaaa → intervalo do dia (apanha 00:00Z e a meia-noite de Lisboa)', () => {
   const or = patientSearchOr('10/10/1980');
   assert.deepEqual(keys(or), ['birthDate']);
   const r = (or[0] as { birthDate: { $gte: Date; $lt: Date } }).birthDate;
-  assert.equal(r.$gte.toISOString(), '1980-10-10T00:00:00.000Z');
-  assert.equal(r.$lt.toISOString(), '1980-10-11T00:00:00.000Z');
+  // pedidos de 04/12 (09): [D − 2 h, D + 22 h) — lib/birth-date.birthDayRange
+  assert.equal(r.$gte.toISOString(), '1980-10-09T22:00:00.000Z');
+  assert.equal(r.$lt.toISOString(), '1980-10-10T22:00:00.000Z');
 });
 
 test('data aaaa-mm-dd e dd-mm-aaaa também', () => {

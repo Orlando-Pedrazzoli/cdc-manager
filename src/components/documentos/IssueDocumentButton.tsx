@@ -299,8 +299,8 @@ export function IssueDocumentButton({
                 onChange={e => setAppointmentId(e.target.value)}
                 help={
                   staff
-                    ? 'Preenche o médico, a data e as horas registadas dessa consulta (entrada = "Chegou", saída = "Tudo OK"). Sem as duas horas, o comprovativo de presença não é emitido'
-                    : 'Preenche a data e as horas registadas no sistema: entrada = "Chegou", saída = "Tudo OK". Sem as duas, o comprovativo de presença não é emitido'
+                    ? 'Preenche o médico, a data e as horas registadas dessa consulta (entrada = "Chegou", saída = cobrança ou fim da consulta). Sem as duas horas, o comprovativo de presença não é emitido'
+                    : 'Preenche a data e as horas registadas no sistema: entrada = "Chegou", saída = cobrança ou fim da consulta. Sem as duas, o comprovativo de presença não é emitido'
                 }
               >
                 <option value=''>— Hoje, sem consulta associada —</option>
@@ -387,7 +387,7 @@ export function IssueDocumentButton({
                 }}
               >
                 Entrada = hora a que a receção marcou &quot;Chegou&quot;; saída =
-                hora a que o atendimento foi fechado com &quot;Tudo OK&quot;. Este
+                hora da cobrança (ou, sem cobrança, do fim da consulta). Este
                 comprovativo não pode ser editado.
               </p>
             )}

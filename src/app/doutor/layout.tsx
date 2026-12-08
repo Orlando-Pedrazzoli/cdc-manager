@@ -63,6 +63,9 @@ export default async function DoctorLayout({
         marginLeft: 'auto',
       }}
     >
+      {/* 9.ª ronda/10 + pedidos de 04/12 (12): aviso de paciente lançado
+          dentro da barra — nunca tapa botões da página */}
+      <DoctorWaitingAlert placement='topbar' />
       {/* Hora de Lisboa + temperatura — o ecrã fica aberto o dia todo */}
       <ClockWeather />
       <div
@@ -183,9 +186,9 @@ export default async function DoctorLayout({
       {org.uppercaseDisplay && (
         <style dangerouslySetInnerHTML={{ __html: UPPERCASE_DISPLAY_CSS }} />
       )}
+      {/* Telemóvel: o mesmo aviso no topo do conteúdo (não há barra superior) */}
+      <DoctorWaitingAlert placement='content' />
       {children}
-      {/* 9.ª ronda/10: aviso luminoso de paciente lançado pela receção */}
-      <DoctorWaitingAlert />
     </AppShell>
   );
 }

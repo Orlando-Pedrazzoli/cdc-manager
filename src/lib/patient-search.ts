@@ -28,6 +28,7 @@
 // importam apenas o TIPO PatientSearchHit (`import type` — apagado no build).
 // =============================================================================
 
+import { birthDayRange } from '@/lib/birth-date';
 import { previewUrl } from '@/lib/storage';
 import { PROCESS_NUMBER_RESERVED_FROM } from '@/lib/domain';
 import Patient from '@/models/Patient';
@@ -64,7 +65,7 @@ const birthFmt = new Intl.DateTimeFormat('pt-PT', {
   timeZone: 'Europe/Lisbon',
 });
 
-/** dd/mm/aaaa · dd-mm-aaaa · aaaa-mm-dd → intervalo [00:00Z, +24h) ou null */
+/** dd/mm/aaaa · dd-mm-aaaa · aaaa-mm-dd → intervalo do dia (lib/birth-date.birthDayRange) ou null */
 function birthRangeFromTerm(term: string): { $gte: Date; $lt: Date } | null {
   let y: number, m: number, d: number;
   let match = term.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
@@ -82,7 +83,9 @@ function birthRangeFromTerm(term: string): { $gte: Date; $lt: Date } | null {
   if (m < 1 || m > 12 || d < 1 || d > 31) return null;
   const start = new Date(Date.UTC(y, m - 1, d));
   if (start.getUTCMonth() !== m - 1 || start.getUTCDate() !== d) return null;
-  return { $gte: start, $lt: new Date(start.getTime() + 86_400_000) };
+  // Pedidos de 04/12 (09): apanha também as fichas migradas, gravadas à
+  // meia-noite de Lisboa (22:00Z/23:00Z do dia anterior) — lib/birth-date
+  return birthDayRange(y, m, d);
 }
 
 /**

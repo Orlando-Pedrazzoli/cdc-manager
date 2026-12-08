@@ -68,6 +68,8 @@ import { FINAL_CONSUMER_ADDRESS_THRESHOLD_CENTS } from '@/lib/validations/patien
 import { splitCheckoutPayments } from '@/lib/checkout-payments';
 import Invoice from '@/models/Invoice';
 import Procedure from '@/models/Procedure';
+import Appointment from '@/models/Appointment';
+import { appointmentsToClose } from '@/lib/attendance-close';
 import Patient from '@/models/Patient';
 import User, { canOperateClinic } from '@/models/User';
 
@@ -335,6 +337,18 @@ export async function checkoutAction(
       });
     } finally {
       await mongooseSession.endSession();
+    }
+
+    // Pedidos de 04/12 (10) + Victor C4 de 07/12: o "Tudo OK" deixou de
+    // existir — o atendimento fecha sozinho na cobrança, à hora da fatura
+    // (fim administrativo). O fim clínico (completedAt) não muda.
+    const apptIds = appointmentsToClose(procedures);
+    if (apptIds.length) {
+      await Appointment.updateMany(
+        { _id: { $in: apptIds }, status: 'completed', closedAt: null },
+        { $set: { closedAt: now, closedByUserId: session.user.id } },
+      );
+      revalidatePath('/admin/agenda');
     }
 
     await logAudit({

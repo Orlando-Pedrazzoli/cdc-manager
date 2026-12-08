@@ -49,15 +49,24 @@ test('comprovativo: sem entrada ou sem saída registadas não é emitido', () =>
   const base = { startAt: at('10:00'), endAt: at('10:30') };
   assert.match(certificateTimes(null).blockReason ?? '', /Escolha a consulta/);
   assert.match(certificateTimes(base).blockReason ?? '', /nem a saída/);
-  // consulta concluída pelo médico, mas ainda sem "Tudo OK"
-  const noExit = certificateTimes({
+  // Pedidos de 04/12 (10) + Victor C4 (07/12): sem "Tudo OK", a saída é a
+  // cobrança ou, sem ela, o fim da consulta registado pelo médico
+  const doneNotBilled = certificateTimes({
     ...base,
     checkedInAt: at('09:55'),
     startedAt: at('10:00'),
     completedAt: at('10:30'),
   });
+  assert.equal(doneNotBilled.recorded, true);
+  assert.equal(doneNotBilled.exit?.toISOString(), at('10:30').toISOString());
+  // consulta ainda a decorrer: sem saída
+  const noExit = certificateTimes({
+    ...base,
+    checkedInAt: at('09:55'),
+    startedAt: at('10:00'),
+  });
   assert.equal(noExit.recorded, false);
-  assert.match(noExit.blockReason ?? '', /Tudo OK/);
+  assert.match(noExit.blockReason ?? '', /ainda não terminou/);
   // fechada, mas a receção nunca marcou "Chegou"
   const noEntry = certificateTimes({
     ...base,
