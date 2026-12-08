@@ -64,6 +64,12 @@ import {
   type ReceivedInvoice,
 } from '@/lib/received-by-doctor';
 import { ExportCsvButton } from '@/components/relatorios/ExportCsvButton';
+import LegacyInvoice from '@/models/LegacyInvoice';
+import { lisbonToUtc } from '@/lib/availability';
+import {
+  LAST_DENTORAL_DAY,
+  transitionReceivedByDoctorClinic,
+} from '@/lib/transition-day';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Relatórios' };
@@ -250,6 +256,31 @@ export default async function RelatoriosPage({
       end,
     );
     for (const [d, cents] of perDoc) if (d) receivedByDoc.set(dc(d, c), cents);
+  }
+  // Faturas do Dentoral de 01/12 (último dia no Dentoral): o recebido delas
+  // conta para os médicos — pago no Dentoral só no mês que inclui 01/12;
+  // pagamentos de dívidas feitos depois no CDC, no mês em que entram.
+  {
+    const dayStart = lisbonToUtc(LAST_DENTORAL_DAY, 0);
+    const dayEnd = lisbonToUtc(LAST_DENTORAL_DAY, 24 * 60);
+    const includesDay = start <= dayStart && dayStart < end;
+    const legacy = await LegacyInvoice.find({
+      issuedAt: { $gte: dayStart, $lt: dayEnd },
+      voided: false,
+      ...(includesDay ? {} : { 'cdcPayments.paidAt': { $gte: start, $lt: end } }),
+    })
+      .select('clinicId kind totalCents paidCents voided lines.doctorId lines.patientCents lines.voided cdcPayments legacyId')
+      .lean();
+    const extra = transitionReceivedByDoctorClinic(
+      legacy as unknown as Parameters<typeof transitionReceivedByDoctorClinic>[0],
+      start,
+      end,
+      includesDay,
+    );
+    for (const [k, cents] of extra) {
+      if (isTestDoctor.has(k.split('|')[0])) continue;
+      receivedByDoc.set(k, (receivedByDoc.get(k) ?? 0) + cents);
+    }
   }
   // Por clínica: o mesmo, sem a parte das contas de teste
   const invClinicCalc = new Map<string, { n: number; cents: number }>();
@@ -755,8 +786,8 @@ export default async function RelatoriosPage({
             &quot;Por receber&quot; é a comissão de atos já feitos que ainda
             falta pagar (hoje). &quot;Recebido&quot; = pagamentos do mês divididos
             pelos atos de cada fatura; &quot;Parte da clínica&quot; = recebido −
-            comissão a pagar. O que foi cobrado no Dentoral (por exemplo, os atos
-            de 01/12/2026) não está no recebido do CDC. Contas de teste não
+            comissão a pagar. O recebido inclui as faturas do Dentoral de
+            01/12/2026 (último dia no Dentoral), pelos médicos dos atos. Contas de teste não
             entram.
           </p>
         </div>
