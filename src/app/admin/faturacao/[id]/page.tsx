@@ -410,6 +410,7 @@ export default async function InvoiceDetailPage({
           creditedCents={credited}
           payments={(inv.payments ?? []).map(p => ({
             receiptNumber: receiptOf.get(String(p._id)) ?? null,
+            receiptPrintable: receiptOf.has(String(p._id)),
             id: String(p._id),
             amountCents: p.amountCents,
             method: p.method,
