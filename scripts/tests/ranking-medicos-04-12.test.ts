@@ -25,6 +25,7 @@ assert.deepEqual(sortRanking([row('a', 100, 1), row('b', 300, 1), row('c', 100, 
 const page = readFileSync('src/app/admin/relatorios/ranking/page.tsx', 'utf8');
 assert.ok(page.includes("session.user.role !== 'admin'"));
 assert.ok(page.includes('/admin/faturacao-medico?'));
+assert.ok(page.includes('Date.UTC(ty, tm - 1, tday - 1)'));
 const lib = readFileSync('src/lib/doctor-ranking.ts', 'utf8');
 assert.ok(lib.includes('proposedAt: { $gte: start, $lt: end }'));
 assert.ok(lib.includes('exitAt: (v.closedAt ?? v.completedAt)'));

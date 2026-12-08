@@ -119,5 +119,9 @@ export async function loadDoctorRanking(params: { start: Date; end: Date; clinic
     );
     r.days = distinctLisbonDays(list.map(v => v.startAt as Date));
   }
-  return sortRanking([...byDoctor.values()].filter(r => !isTestDoctor.has(r.doctorId)));
+  // Só quem trabalhou no período (sem atos nem consultas, só orçamentos de
+  // migração — ex.: "Médico não identificado (Dentoral)" — fica de fora)
+  return sortRanking(
+    [...byDoctor.values()].filter(r => !isTestDoctor.has(r.doctorId) && (r.acts > 0 || r.days > 0 || r.producedCents !== 0)),
+  );
 }

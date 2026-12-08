@@ -59,7 +59,8 @@ export default async function RankingPage({
   ]);
   const name = new Map(doctors.map(d => [String(d._id), String(d.name)]));
   const dmy = (s: string) => s.split('-').reverse().join('/');
-  const lastDay = new Date(Date.UTC(...(toDay.split('-').map(Number) as [number, number, number])) - 86400000).toISOString().slice(0, 10);
+  const [ty, tm, tday] = toDay.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(ty, tm - 1, tday - 1)).toISOString().slice(0, 10); // fim exclusivo → último dia
   const periodText = fromDay === lastDay ? dmy(fromDay) : `${dmy(fromDay)} a ${dmy(lastDay)}`;
   const billingLink = (doctorId: string) => {
     const p = new URLSearchParams({ medico: doctorId });
