@@ -28,6 +28,10 @@ import {
 } from '@/lib/domain';
 import { LabCaseToolbar } from '@/components/proteses/NewLabCaseModal';
 import { LabCaseRowActions } from '@/components/proteses/LabCaseRowActions';
+import { EditLabCaseButton } from '@/components/proteses/EditLabCaseButton';
+import { ExportCsvButton } from '@/components/relatorios/ExportCsvButton';
+import { patientSearchOr } from '@/lib/patient-search';
+import { birthDateInput } from '@/lib/birth-date';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,15 +60,22 @@ function ptDate(d: Date): string {
   }).format(d);
 }
 
+function lisbonDay(d: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
 export default async function ProtesesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filtro?: string }>;
+  searchParams: Promise<{ filtro?: string; q?: string }>;
 }) {
   const sp = await searchParams;
   const filtro: FilterKey = FILTERS.some(f => f.key === sp.filtro)
     ? (sp.filtro as FilterKey)
     : 'em-curso';
+  // Pedidos de 04/12 (14): pesquisa por nome, data de nascimento, NIF,
+  // n.º de processo ou telemóvel (a mesma pesquisa da lista de pacientes)
+  const q = (sp.q ?? '').trim().slice(0, 80);
 
   await dbConnect();
   const today0 = lisbonToUtc(todayLisbon(), 0);
@@ -103,18 +114,24 @@ export default async function ProtesesPage({
             ? { status: 'received' as const }
             : {};
 
-  const cases = await LabCase.find(query)
+  const searchOr = q ? patientSearchOr(q) : [];
+  const matchedPatientIds = searchOr.length
+    ? (await Patient.find({ $or: searchOr }).select('_id').limit(500).lean()).map(p => p._id)
+    : null;
+  const cases = await LabCase.find(
+    matchedPatientIds ? { ...query, patientId: { $in: matchedPatientIds } } : query,
+  )
     .sort(
       filtro === 'todas' ? { createdAt: -1 } : { dueDate: 1 }, // atrasadas primeiro
     )
-    .limit(200)
+    .limit(500)
     .lean();
 
   const [clinics, patients, doctors] = await Promise.all([
     // Auditoria 3 (03/12, ponto 11): clínica do posto (ou Colombo) primeiro
     getActiveClinics().then(clinicsPostFirst),
     Patient.find({ _id: { $in: cases.map(c => c.patientId) } })
-      .select('name processNumber phone')
+      .select('name processNumber phone nif birthDate')
       .lean(),
     Doctor.find({ active: true }).select('name').sort({ name: 1 }).lean(),
   ]);
@@ -234,7 +251,7 @@ export default async function ProtesesPage({
           return (
             <Link
               key={f.key}
-              href={`/admin/proteses?filtro=${f.key}`}
+              href={`/admin/proteses?filtro=${f.key}${q ? `&q=${encodeURIComponent(q)}` : ''}`}
               style={{
                 padding: '7px 14px',
                 borderRadius: '999px',
@@ -256,6 +273,58 @@ export default async function ProtesesPage({
             </Link>
           );
         })}
+      </div>
+
+      {/* Pedidos de 04/12 (14): pesquisa e exportação (todos os campos) */}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <form method='get' action='/admin/proteses' style={{ display: 'flex', gap: 6, flex: 1, minWidth: 260 }}>
+          <input type='hidden' name='filtro' value={filtro} />
+          <input
+            name='q'
+            defaultValue={q}
+            placeholder='Paciente: nome, nascimento (dd/mm/aaaa), NIF, n.º ou telemóvel'
+            style={{ flex: 1, border: '1px solid #D8DEEF', borderRadius: 10, padding: '8px 12px', fontSize: 13, color: '#1B2A6B' }}
+          />
+          <button type='submit' style={{ border: 'none', borderRadius: 10, padding: '8px 14px', fontSize: 13, fontWeight: 700, color: '#fff', backgroundColor: '#2743A6', cursor: 'pointer' }}>
+            Procurar
+          </button>
+          {q && (
+            <Link href={`/admin/proteses?filtro=${filtro}`} style={{ alignSelf: 'center', fontSize: 12, color: '#2743A6' }}>
+              Limpar
+            </Link>
+          )}
+        </form>
+        <ExportCsvButton
+          filename={`proteses-${filtro}${q ? '-pesquisa' : ''}.csv`}
+          label='Excel'
+          headers={['Clínica', 'Laboratório', 'Trabalho', 'Dentes / zona', 'Cor', 'Notas', 'Custo', 'Paciente', 'N.º processo', 'Nascimento', 'NIF', 'Médico', 'Enviada', 'Prevista', 'Recebida', 'Colocada', 'Estado', 'Consulta ligada', 'Motivo do cancelamento']}
+          rows={cases.map(c => {
+            const p = patientById.get(String(c.patientId));
+            const status = c.status as LabCaseStatus;
+            const overdue = status === 'sent' && c.dueDate.getTime() < nowMs;
+            return [
+              clinicById.get(String(c.clinicId)) ?? '',
+              c.labName,
+              labWorkLabel(c.workType, c.workDescription),
+              c.toothNotes ?? '',
+              c.shade ?? '',
+              c.notes ?? '',
+              c.costCents != null ? (c.costCents / 100).toFixed(2).replace('.', ',') : '',
+              p?.name ?? '',
+              p?.processNumber != null ? String(p.processNumber) : '',
+              p?.birthDate ? birthDateInput(p.birthDate as Date).split('-').reverse().join('/') : '',
+              (p?.nif as string | null | undefined) ?? '',
+              c.doctorId ? (doctorById.get(String(c.doctorId)) ?? '') : '',
+              ptDate(c.sentAt),
+              ptDate(c.dueDate),
+              c.receivedAt ? ptDate(c.receivedAt) : '',
+              c.deliveredAt ? ptDate(c.deliveredAt) : '',
+              overdue ? 'Atrasada' : LAB_CASE_STATUS_LABEL[status],
+              c.appointmentId ? (apptLabelById.get(String(c.appointmentId)) ?? '') : '',
+              c.cancelReason ?? '',
+            ];
+          })}
+        />
       </div>
 
       {/* Fila */}
@@ -374,6 +443,25 @@ export default async function ProtesesPage({
                 </span>
 
                 <LabCaseRowActions id={String(c._id)} status={status} />
+                {status !== 'cancelled' && (
+                  <EditLabCaseButton
+                    lab={{
+                      id: String(c._id),
+                      doctorId: c.doctorId ? String(c.doctorId) : '',
+                      supplierId: c.supplierId ? String(c.supplierId) : '',
+                      workType: c.workType,
+                      workDescription: c.workDescription ?? '',
+                      toothNotes: c.toothNotes ?? '',
+                      shade: c.shade ?? '',
+                      notes: c.notes ?? '',
+                      costEuros: c.costCents != null ? (c.costCents / 100).toFixed(2).replace('.', ',') : '',
+                      sentDate: lisbonDay(c.sentAt),
+                      dueDate: lisbonDay(c.dueDate),
+                    }}
+                    labs={labs.map(l => ({ id: l.id, name: l.name }))}
+                    doctors={doctors.map(d => ({ id: String(d._id), name: d.name }))}
+                  />
+                )}
               </div>
             );
           })}

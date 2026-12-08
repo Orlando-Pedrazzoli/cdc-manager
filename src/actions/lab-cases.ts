@@ -28,6 +28,7 @@ import {
   labCaseIdSchema,
   rescheduleLabCaseSchema,
   cancelLabCaseSchema,
+  updateLabCaseSchema,
 } from '@/lib/validations/lab';
 
 export type LabCaseActionState =
@@ -327,6 +328,77 @@ export async function cancelLabCaseAction(
       summary: `Prótese cancelada — ${parsed.data.reason}`,
     });
 
+    revalidateAll();
+    return { success: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// EDITAR o pedido (pedidos de 04/12, ponto 14; Victor C9: a receção edita)
+// -----------------------------------------------------------------------------
+export async function updateLabCaseAction(formData: FormData): Promise<LabCaseActionState> {
+  try {
+    const user = await requireStaff();
+    const parsed = updateLabCaseSchema.safeParse({
+      id: formData.get('id'),
+      doctorId: formData.get('doctorId'),
+      supplierId: formData.get('supplierId'),
+      workType: formData.get('workType'),
+      workDescription: formData.get('workDescription'),
+      toothNotes: formData.get('toothNotes'),
+      shade: formData.get('shade'),
+      notes: formData.get('notes'),
+      costCents: formData.get('costEuros'),
+      sentDate: formData.get('sentDate'),
+      dueDate: formData.get('dueDate'),
+    });
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' };
+    }
+    const data = parsed.data;
+    const [lab, supplier] = await Promise.all([
+      LabCase.findById(data.id),
+      Supplier.findById(data.supplierId).select('name isLab active'),
+    ]);
+    if (!lab) return { error: 'Pedido não encontrado.' };
+    if (lab.status === 'cancelled') return { error: 'Pedido cancelado — não se edita.' };
+    const sameLab = String(lab.supplierId ?? '') === String(supplier?._id ?? '');
+    if (!supplier || !supplier.isLab || (!supplier.active && !sameLab)) {
+      return { error: 'Laboratório inválido ou inativo.' };
+    }
+    const before = {
+      labName: lab.labName,
+      work: labWorkLabel(lab.workType, lab.workDescription),
+      toothNotes: lab.toothNotes,
+      shade: lab.shade,
+      costCents: lab.costCents,
+      dueDate: lab.dueDate,
+    };
+    lab.set({
+      doctorId: data.doctorId,
+      supplierId: supplier._id,
+      labName: supplier.name,
+      workType: data.workType,
+      workDescription: data.workType === 'outro' ? data.workDescription : null,
+      toothNotes: data.toothNotes,
+      shade: data.shade,
+      notes: data.notes,
+      costCents: data.costCents,
+      sentAt: midday(data.sentDate),
+      dueDate: midday(data.dueDate),
+    });
+    await lab.save();
+    await logAudit({
+      userId: user.id,
+      action: 'update',
+      entityType: 'LabCase',
+      entityId: String(lab._id),
+      patientId: String(lab.patientId),
+      clinicId: String(lab.clinicId),
+      summary: `Pedido ao laboratório editado: ${before.labName} · ${before.work} → ${supplier.name} · ${labWorkLabel(data.workType, data.workDescription)} (prevista ${data.dueDate})`,
+    });
     revalidateAll();
     return { success: true };
   } catch (e) {

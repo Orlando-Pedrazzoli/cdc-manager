@@ -84,3 +84,28 @@ export const cancelLabCaseSchema = z.object({
     .min(3, 'Indique o motivo do cancelamento')
     .max(200, 'Motivo demasiado longo'),
 });
+
+// Pedidos de 04/12 (14) + Victor C9: a receção edita um pedido já enviado.
+// Paciente, clínica e estado não mudam aqui (estado: ações próprias).
+export const updateLabCaseSchema = z
+  .object({
+    id: z.string().regex(OBJECT_ID, 'Caso inválido'),
+    doctorId: z.preprocess(emptyToNull, z.string().regex(OBJECT_ID, 'Médico inválido').nullable()),
+    supplierId: z.string().regex(OBJECT_ID, 'Selecione o laboratório'),
+    workType: z.enum(LAB_WORK_TYPES, { error: 'Selecione o tipo de trabalho' }),
+    workDescription: optionalShort(120, 'Descrição do trabalho'),
+    toothNotes: optionalShort(60, 'Campo dentes/zona'),
+    shade: optionalShort(20, 'Cor'),
+    notes: optionalShort(300, 'Notas'),
+    costCents: euroToCentsField,
+    sentDate: z.string().regex(DATE_RE, 'Data de envio inválida'),
+    dueDate: z.string().regex(DATE_RE, 'Data prevista inválida'),
+  })
+  .refine(d => d.workType !== 'outro' || (d.workDescription ?? '').length >= 3, {
+    message: 'Em "Outro trabalho", escreva qual é o trabalho',
+    path: ['workDescription'],
+  })
+  .refine(d => d.dueDate >= d.sentDate, {
+    message: 'A data prevista não pode ser anterior ao envio',
+    path: ['dueDate'],
+  });
