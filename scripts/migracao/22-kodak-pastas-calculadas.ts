@@ -44,6 +44,11 @@ void runScript('22-kodak-pastas-calculadas', async args => {
   const apply = args.flags['apply'] === true && !args.dryRun;
   const onlyProcess = typeof args.flags['processo'] === 'string' ? Number(args.flags['processo']) : null;
   const out = typeof args.flags['out'] === 'string' ? args.flags['out'] : null;
+  // 08/12 (ponto 16): pastas partilhadas por pessoas diferentes repõem-se só
+  // a pedido, ficha a ficha (--processo N --incluir-partilhadas): fica como
+  // no Dentoral, que abria essa pasta para as duas fichas.
+  const includeShared = args.flags['incluir-partilhadas'] === true;
+  if (includeShared && !onlyProcess) throw new Error('--incluir-partilhadas só com --processo <n.º> (uma ficha de cada vez)');
 
   // --- rx_kodak do Colombo (refclinica 1) ---------------------------------
   const rows = await q<Row>('SELECT pac, folder FROM rx_kodak WHERE refclinica = 1 ORDER BY pac');
@@ -100,7 +105,7 @@ void runScript('22-kodak-pastas-calculadas', async args => {
     if (sameOne) partilhadaMesmaPessoa++;
     csvRows.push([p.processNumber ?? pac, current ?? '', calculated ?? '', c.dentoralFolder ?? (raws.at(-1) ?? ''), c.sharedWith || '', sameOne ? 'partilhada (mesma pessoa: repor)' : c.motivo].join(';'));
     if (onlyProcess) log(`n.º ${p.processNumber}`, { pastaNoCdc: current, pastaCalculada: calculated, rxKodak: raws, motivo: c.motivo, pacientesNaPasta: c.sharedWith, mesmaPessoa: sameOne });
-    if ((c.motivo === 'repor' || sameOne) && c.dentoralFolder && current === calculated) {
+    if ((c.motivo === 'repor' || sameOne || (includeShared && c.motivo === 'partilhada')) && c.dentoralFolder && current === calculated) {
       ops.push({
         updateOne: {
           // só se a ficha ainda tiver a pasta calculada (nunca sobrepõe outra)
