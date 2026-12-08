@@ -53,10 +53,32 @@ void runScript('22-kodak-pastas-calculadas', async args => {
     (rawByPac.get(pac) ?? rawByPac.set(pac, []).get(pac)!).push(String(r.folder ?? ''));
   }
   const patientsPerFolder = new Map<string, number>();
-  for (const raws of rawByPac.values()) {
+  const pacsPerFolder = new Map<string, number[]>();
+  for (const [pac, raws] of rawByPac) {
     const code = normalizeKodakFolder(raws[raws.length - 1]); // a última linha prevalece (como no passo 16)
-    if (code) patientsPerFolder.set(code, (patientsPerFolder.get(code) ?? 0) + 1);
+    if (!code) continue;
+    patientsPerFolder.set(code, (patientsPerFolder.get(code) ?? 0) + 1);
+    (pacsPerFolder.get(code) ?? pacsPerFolder.set(code, []).get(code)!).push(pac);
   }
+  // 08/12 (ponto 16, n.º 89148): uma pasta "partilhada" pode ser a MESMA
+  // pessoa com duas fichas no Dentoral (ex.: ficha antiga e ficha nova). Aí
+  // repõe-se como no Dentoral. Mesma pessoa = mesmo nome (sem acentos nem
+  // espaços a mais) e mesma data de nascimento.
+  const personKey = (name: unknown, birth: unknown) =>
+    `${String(name ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase()}|${birth ? new Date(birth as Date).toISOString().slice(0, 10) : ''}`;
+  const sharedPacs = [...new Set([...pacsPerFolder.values()].filter(v => v.length > 1).flat())];
+  const sharedPeople = new Map<number, string>();
+  for (let i = 0; i < sharedPacs.length; i += 1000) {
+    const chunk = sharedPacs.slice(i, i + 1000).map(n => `dentoral:${n}`);
+    for (const sp of await Patient.find({ legacyId: { $in: chunk } }, { legacyId: 1, name: 1, birthDate: 1 }).lean()) {
+      sharedPeople.set(Number(String(sp.legacyId).slice('dentoral:'.length)), personKey(sp.name, sp.birthDate));
+    }
+  }
+  const samePersonFolder = (code: string) => {
+    const keys = (pacsPerFolder.get(code) ?? []).map(n => sharedPeople.get(n));
+    return keys.length > 1 && keys.every(k => k && k === keys[0] && !k.startsWith('|'));
+  };
+  let partilhadaMesmaPessoa = 0;
 
   // --- fichas migradas do Dentoral ------------------------------------------
   const filter: Record<string, unknown> = { legacyId: /^dentoral:\d+$/ };
@@ -74,9 +96,11 @@ void runScript('22-kodak-pastas-calculadas', async args => {
     const c = classifyKodakFolder({ current, calculated, dentoralRaw: raws.length ? raws[raws.length - 1] : null, patientsPerFolder });
     counts[c.motivo]++;
     if (c.motivo === 'ok') continue;
-    csvRows.push([p.processNumber ?? pac, current ?? '', calculated ?? '', c.dentoralFolder ?? (raws.at(-1) ?? ''), c.sharedWith || '', c.motivo].join(';'));
-    if (onlyProcess) log(`n.º ${p.processNumber}`, { pastaNoCdc: current, pastaCalculada: calculated, rxKodak: raws, motivo: c.motivo, pacientesNaPasta: c.sharedWith });
-    if (c.motivo === 'repor' && c.dentoralFolder && current === calculated) {
+    const sameOne = c.motivo === 'partilhada' && c.dentoralFolder ? samePersonFolder(c.dentoralFolder) : false;
+    if (sameOne) partilhadaMesmaPessoa++;
+    csvRows.push([p.processNumber ?? pac, current ?? '', calculated ?? '', c.dentoralFolder ?? (raws.at(-1) ?? ''), c.sharedWith || '', sameOne ? 'partilhada (mesma pessoa: repor)' : c.motivo].join(';'));
+    if (onlyProcess) log(`n.º ${p.processNumber}`, { pastaNoCdc: current, pastaCalculada: calculated, rxKodak: raws, motivo: c.motivo, pacientesNaPasta: c.sharedWith, mesmaPessoa: sameOne });
+    if ((c.motivo === 'repor' || sameOne) && c.dentoralFolder && current === calculated) {
       ops.push({
         updateOne: {
           // só se a ficha ainda tiver a pasta calculada (nunca sobrepõe outra)
@@ -89,6 +113,7 @@ void runScript('22-kodak-pastas-calculadas', async args => {
 
   log(apply ? 'A gravar' : 'SIMULAÇÃO (nada foi gravado — usar --apply)', {
     ...counts,
+    partilhadaMesmaPessoa,
     aRepor: ops.length,
   });
   if (out) {
