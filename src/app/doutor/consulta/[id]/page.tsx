@@ -15,6 +15,7 @@
 // vermelho permanente — o requisito de segurança clínica nº 1.
 // =============================================================================
 
+import { actsEditable } from '@/lib/acts-until-billing';
 import { ensureKodakFolder } from '@/lib/rx-folder';
 import { RX_BURACA_SELECT, rxBuracaIds } from '@/lib/rx-buraca';
 import { logDoctorPatientView } from '@/lib/patient-access-data';
@@ -259,6 +260,8 @@ export default async function ConsultationPage({
   const allergies = record?.allergies ?? [];
   const medications = record?.currentMedications ?? [];
   const canEdit = status === 'in-progress';
+  // Pedidos de 04/12 (11): atos acrescentam-se e corrigem-se até à cobrança
+  const canEditActs = actsEditable({ status, closedAt: (appt.closedAt as Date | null) ?? null });
 
   // 5.ª ronda/04 (Victor, nov. 2026): anamnese obrigatória ao chamar o
   // paciente — com a consulta EM CURSO, sem anamnese (ou com mais de 12
@@ -690,12 +693,17 @@ export default async function ConsultationPage({
         </div>
       ) : (
         <>
-          {(canEdit || procedureItems.length > 0) && (
+          {status === 'completed' && canEditActs && (
+            <p style={{ margin: 0, padding: '10px 14px', borderRadius: 10, backgroundColor: '#FFF7E6', border: '1px solid #F5D9A8', fontSize: '13px', color: '#7A4B00' }}>
+              Consulta concluída e ainda por cobrar: pode acrescentar ou corrigir atos até a receção cobrar.
+            </p>
+          )}
+          {(canEditActs || procedureItems.length > 0) && (
             <ProcedureList
               appointmentId={id}
               procedures={procedureItems}
               treatments={treatmentOptions}
-              canEdit={canEdit}
+              canEdit={canEditActs}
               prefill={prefill}
             />
           )}

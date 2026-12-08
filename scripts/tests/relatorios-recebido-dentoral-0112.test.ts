@@ -29,6 +29,6 @@ const jan = transitionReceivedByDoctorClinic(withCdc, to, new Date('2027-02-01T0
 assert.equal(jan.get(`${B}|${C}`), 9000);
 
 const page = readFileSync('src/app/admin/relatorios/page.tsx', 'utf8');
-assert.ok(page.includes('transitionReceivedByDoctorClinic('));
+assert.ok(readFileSync('src/lib/doctor-month-totals.ts', 'utf8').includes('transitionReceivedByDoctorClinic('));
 assert.ok(!page.includes('não está no recebido do CDC'));
 console.log('relatorios-recebido-dentoral-0112: ok');

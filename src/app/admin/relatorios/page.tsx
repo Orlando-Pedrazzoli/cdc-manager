@@ -38,38 +38,22 @@ import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import mongoose from 'mongoose';
 import Procedure from '@/models/Procedure';
-import Invoice from '@/models/Invoice';
 import Appointment from '@/models/Appointment';
 import Doctor from '@/models/Doctor';
-import CommissionAdjustment from '@/models/CommissionAdjustment';
 import {
   monthBoundsUtc,
   shiftMonth,
   producedProceduresMatch,
-  adjustmentsMatch,
-  OLD_RULE_COMMISSION_SUM,
 } from '@/lib/commission-accounting';
-import {
-  loadPaidCommissionMovements,
-  loadPendingCommission,
-} from '@/lib/commission-on-payment-data';
 import { getActiveClinics } from '@/models/Clinic';
 import { clinicsPostFirst } from '@/lib/post-clinic';
 import { clinicLabel } from '@/lib/branding';
 import { formatCents } from '@/lib/commissions';
 import {
   missRatePct,
-  paymentsInRange,
-  receivedByDoctor,
-  type ReceivedInvoice,
 } from '@/lib/received-by-doctor';
 import { ExportCsvButton } from '@/components/relatorios/ExportCsvButton';
-import LegacyInvoice from '@/models/LegacyInvoice';
-import { lisbonToUtc } from '@/lib/availability';
-import {
-  LAST_DENTORAL_DAY,
-  transitionReceivedByDoctorClinic,
-} from '@/lib/transition-day';
+import { loadDoctorClinicTotals } from '@/lib/doctor-month-totals';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Relatórios' };
@@ -132,60 +116,20 @@ export default async function RelatoriosPage({
   const notTest = testDoctorIds.length
     ? { doctorId: { $nin: testDoctorIds } }
     : {};
-  const isTestDoctor = new Set(testDoctorIds.map(String));
 
   const [
     clinics,
-    prodByDoctorRaw,
-    adjByDoctor,
+    totals,
     prodByClinic,
-    invByClinic,
     toCollect,
     activityByClinic,
     doctors,
   ] = await Promise.all([
     // Auditoria 3 (03/12, ponto 11): clínica do posto (ou Colombo) primeiro
     getActiveClinics().then(clinicsPostFirst),
-    // 1. Produção + comissões por profissional (snapshots, regra de fecho)
-    // Pedidos de 04/12 (04.4, Victor A7): por médico E por clínica — uma
-    // tabela para cada clínica
-    Procedure.aggregate<{
-      _id: { d: mongoose.Types.ObjectId; c: mongoose.Types.ObjectId };
-      n: number;
-      producedCents: number;
-      costCents: number;
-      commissionCents: number;
-    }>([
-      { $match: producedProceduresMatch(start, end, notTest) },
-      {
-        $group: {
-          _id: { d: '$doctorId', c: '$clinicId' },
-          n: { $sum: 1 },
-          producedCents: { $sum: '$priceCents' },
-          costCents: { $sum: { $ifNull: ['$costCents', 0] } },
-          // Só a regra antiga; os atos de 03/12 em diante contam ao receber
-          commissionCents: OLD_RULE_COMMISSION_SUM,
-        },
-      },
-      { $sort: { producedCents: -1 } },
-    ]),
-    // 1b. Estornos com efeito neste mês (anulações de meses já fechados)
-    CommissionAdjustment.aggregate<{
-      _id: { d: mongoose.Types.ObjectId; c: mongoose.Types.ObjectId };
-      n: number;
-      priceCents: number;
-      commissionCents: number;
-    }>([
-      { $match: adjustmentsMatch(start, end, notTest) },
-      {
-        $group: {
-          _id: { d: '$doctorId', c: '$clinicId' },
-          n: { $sum: 1 },
-          priceCents: { $sum: '$priceCents' },
-          commissionCents: { $sum: '$commissionCents' },
-        },
-      },
-    ]),
+    // 1. Produção, comissões e recebido por médico × clínica (04.4, Victor
+    // A7) — o mesmo cálculo da Faturação do médico (lib/doctor-month-totals)
+    loadDoctorClinicTotals({ start, end }),
     // 2a. Produção por clínica
     Procedure.aggregate<{
       _id: mongoose.Types.ObjectId;
@@ -201,16 +145,6 @@ export default async function RelatoriosPage({
         },
       },
     ]),
-    // 2b. Faturas com pagamentos no mês (cobrado por clínica e por médico)
-    Invoice.find({
-      status: { $ne: 'voided' },
-      $or: [
-        { 'payments.paidAt': { $gte: start, $lt: end } },
-        { payments: { $exists: false }, paidAt: { $gte: start, $lt: end } },
-      ],
-    })
-      .select('clinicId totalCents status lines payments paidCents paidAt')
-      .lean(),
     // 2c. Por cobrar (snapshot atual, sem filtro de mês)
     Procedure.aggregate<{ _id: mongoose.Types.ObjectId; cents: number }>([
       { $match: { status: 'completed', invoiceId: null, ...notTest } },
@@ -233,153 +167,8 @@ export default async function RelatoriosPage({
   ]);
 
   const doctorById = new Map(doctors.map(d => [String(d._id), d]));
-
-  // Recebido no mês: cada pagamento dividido pelas linhas da fatura
-  const monthInvoices = invByClinic as unknown as (ReceivedInvoice & {
-    clinicId: mongoose.Types.ObjectId;
-  })[];
-  const lineProcIds = [
-    ...new Set(monthInvoices.flatMap(i => i.lines.map(l => String(l.procedureId)))),
-  ];
-  const lineProcs = lineProcIds.length
-    ? await Procedure.find({ _id: { $in: lineProcIds } }).select('doctorId').lean()
-    : [];
-  const doctorOfProc = new Map(lineProcs.map(p => [String(p._id), String(p.doctorId)]));
-  // chave "médico|clínica" (04.4)
-  const dc = (doctorId: unknown, clinicId: unknown) => `${String(doctorId)}|${String(clinicId)}`;
-  const receivedByDoc = new Map<string, number>();
-  for (const c of new Set(monthInvoices.map(i => String(i.clinicId)))) {
-    const perDoc = receivedByDoctor(
-      monthInvoices.filter(i => String(i.clinicId) === c),
-      id => doctorOfProc.get(id) ?? null,
-      start,
-      end,
-    );
-    for (const [d, cents] of perDoc) if (d) receivedByDoc.set(dc(d, c), cents);
-  }
-  // Faturas do Dentoral de 01/12 (último dia no Dentoral): o recebido delas
-  // conta para os médicos — pago no Dentoral só no mês que inclui 01/12;
-  // pagamentos de dívidas feitos depois no CDC, no mês em que entram.
-  {
-    const dayStart = lisbonToUtc(LAST_DENTORAL_DAY, 0);
-    const dayEnd = lisbonToUtc(LAST_DENTORAL_DAY, 24 * 60);
-    const includesDay = start <= dayStart && dayStart < end;
-    const legacy = await LegacyInvoice.find({
-      issuedAt: { $gte: dayStart, $lt: dayEnd },
-      voided: false,
-      ...(includesDay ? {} : { 'cdcPayments.paidAt': { $gte: start, $lt: end } }),
-    })
-      .select('clinicId kind totalCents paidCents voided lines.doctorId lines.patientCents lines.voided cdcPayments legacyId')
-      .lean();
-    const extra = transitionReceivedByDoctorClinic(
-      legacy as unknown as Parameters<typeof transitionReceivedByDoctorClinic>[0],
-      start,
-      end,
-      includesDay,
-    );
-    for (const [k, cents] of extra) {
-      if (isTestDoctor.has(k.split('|')[0])) continue;
-      receivedByDoc.set(k, (receivedByDoc.get(k) ?? 0) + cents);
-    }
-  }
-  // Por clínica: o mesmo, sem a parte das contas de teste
-  const invClinicCalc = new Map<string, { n: number; cents: number }>();
-  for (const inv of monthInvoices) {
-    const perDoc = receivedByDoctor([inv], id => doctorOfProc.get(id) ?? null, start, end);
-    let cents = 0;
-    for (const [d, c] of perDoc) if (!isTestDoctor.has(d)) cents += c;
-    if (cents === 0 && paymentsInRange(inv, start, end).length === 0) continue;
-    const k = String(inv.clinicId);
-    const e = invClinicCalc.get(k) ?? { n: 0, cents: 0 };
-    e.n += 1;
-    e.cents += cents;
-    invClinicCalc.set(k, e);
-  }
-
-  // Comissão ao receber (03/12/2026): pagamentos do mês e por receber hoje
-  const [paidMovements, pendingRows] = await Promise.all([
-    loadPaidCommissionMovements({ from: start, to: end }),
-    loadPendingCommission({}),
-  ]);
-  const paidByDoctor = new Map<string, number>();
-  for (const x of paidMovements) {
-    if (isTestDoctor.has(String(x.proc.doctorId))) continue;
-    const k = dc(x.proc.doctorId, x.proc.clinicId);
-    paidByDoctor.set(k, (paidByDoctor.get(k) ?? 0) + x.commissionCents);
-  }
-  const pendingByDoctor = new Map<string, number>();
-  for (const p of pendingRows) {
-    if (isTestDoctor.has(String(p.proc.doctorId))) continue;
-    const k = dc(p.proc.doctorId, p.proc.clinicId);
-    pendingByDoctor.set(k, (pendingByDoctor.get(k) ?? 0) + p.pendingCents);
-  }
-
-  // Junta produção + estornos por médico (um médico só com estornos no mês
-  // também tem de aparecer — a negativo)
-  const adjMap = new Map(adjByDoctor.map(a => [dc(a._id.d, a._id.c), a]));
-  const prodByDoctor = prodByDoctorRaw.map(r => {
-    const key = dc(r._id.d, r._id.c);
-    const a = adjMap.get(key);
-    adjMap.delete(key);
-    return {
-      ...r,
-      _id: r._id.d,
-      clinicId: String(r._id.c),
-      key,
-      adjN: a?.n ?? 0,
-      adjCommissionCents: a?.commissionCents ?? 0,
-      adjPriceCents: a?.priceCents ?? 0,
-      pendingCents: 0,
-      receivedCents: 0,
-    };
-  });
-  for (const [key, a] of adjMap) {
-    const [id, clinicId] = key.split('|');
-    prodByDoctor.push({
-      _id: new mongoose.Types.ObjectId(id),
-      clinicId,
-      key,
-      n: 0,
-      producedCents: 0,
-      costCents: 0,
-      commissionCents: 0,
-      adjN: a.n,
-      adjCommissionCents: a.commissionCents,
-      adjPriceCents: a.priceCents,
-      pendingCents: 0,
-      receivedCents: 0,
-    });
-  }
-  // Quem só tem pagamentos, recebido ou comissão por receber também aparece
-  for (const key of new Set([
-    ...paidByDoctor.keys(),
-    ...pendingByDoctor.keys(),
-    ...[...receivedByDoc.keys()].filter(k => !isTestDoctor.has(k.split('|')[0])),
-  ])) {
-    if (prodByDoctor.some(r => r.key === key)) continue;
-    const [id, clinicId] = key.split('|');
-    if (!/^[0-9a-f]{24}$/i.test(id)) continue;
-    prodByDoctor.push({
-      _id: new mongoose.Types.ObjectId(id),
-      clinicId,
-      key,
-      n: 0,
-      producedCents: 0,
-      costCents: 0,
-      commissionCents: 0,
-      adjN: 0,
-      adjCommissionCents: 0,
-      adjPriceCents: 0,
-      pendingCents: 0,
-      receivedCents: 0,
-    });
-  }
-  for (const r of prodByDoctor) {
-    r.commissionCents += paidByDoctor.get(r.key) ?? 0;
-    r.pendingCents = pendingByDoctor.get(r.key) ?? 0;
-    r.receivedCents = receivedByDoc.get(r.key) ?? 0;
-  }
-  prodByDoctor.sort((a, b) => b.producedCents - a.producedCents);
+  const prodByDoctor = totals.rows;
+  const invClinicCalc = totals.invClinicCalc;
   const clinicName = new Map(clinics.map(c => [String(c._id), clinicLabel(c)]));
   const prodClinic = new Map(prodByClinic.map(r => [String(r._id), r]));
   const invClinic = invClinicCalc;
@@ -678,6 +467,19 @@ export default async function RelatoriosPage({
                 }}
               >
                 Acessos às fichas
+              </Link>
+              {/* Pedidos de 04/12: ranking (20) e faturação do médico (19b) */}
+              <Link
+                href={`/admin/relatorios/ranking?mes=${mes}`}
+                style={{ ...navBtn, padding: '7px 12px', fontSize: '12px' }}
+              >
+                Ranking dos médicos
+              </Link>
+              <Link
+                href={`/admin/faturacao-medico?mes=${mes}`}
+                style={{ ...navBtn, padding: '7px 12px', fontSize: '12px' }}
+              >
+                Faturação do médico
               </Link>
               {/* Respostas de 25/11 (A3): tempo para lá do fim marcado */}
               <Link

@@ -24,6 +24,7 @@
 
 'use server';
 
+import { actsEditable, ACTS_LOCKED_MESSAGE } from '@/lib/acts-until-billing';
 import { revalidatePath } from 'next/cache';
 import { getVerifiedSession } from '@/lib/get-verified-session';
 import { dbConnect } from '@/lib/mongodb';
@@ -234,8 +235,14 @@ export async function addProcedureAction(
     const { appt, userId, doctorId } = await requireOwnAppointment(
       data.appointmentId,
     );
-    if (appt.status !== 'in-progress') {
-      return { error: 'Só é possível registar atos com a consulta em curso.' };
+    // Pedidos de 04/12 (11): também depois de concluir, até à cobrança
+    if (!actsEditable({ status: appt.status, closedAt: appt.closedAt as Date | null })) {
+      return {
+        error:
+          appt.status === 'completed'
+            ? ACTS_LOCKED_MESSAGE
+            : 'Só é possível registar atos com a consulta em curso.',
+      };
     }
 
     const [treatment, doctor, clinic] = await Promise.all([
