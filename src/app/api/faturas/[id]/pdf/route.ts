@@ -23,6 +23,10 @@ import { documentPdfLink, moloniEmitsReceipts, paymentGetsAutomaticReceipt } fro
 import { fetchMoloniPdf, parseCopies, parsePaper, pdfToA5, pdfsToA5, receiptsExpected } from '@/lib/invoice-pdf';
 
 export const dynamic = 'force-dynamic';
+// 10/12/2026 (P2): a impressão nunca fica pendurada — tempo máximo da rota
+export const maxDuration = 60;
+/** Depois deste tempo já não se juntam mais recibos (os headers dizem quantos faltam) */
+const RECEIPTS_BUDGET_MS = 35_000;
 
 const OID = /^[0-9a-fA-F]{24}$/;
 const text = (msg: string, status: number) =>
@@ -94,7 +98,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         })
       : 0;
     if (withReceipts) {
+      const started = Date.now();
       for (const r of linked) {
+        if (Date.now() - started > RECEIPTS_BUDGET_MS) {
+          console.error('[fatura pdf] tempo esgotado a juntar recibos — impressão parcial (o aviso indica quantos faltam)');
+          break;
+        }
         try {
           const rUrl = await documentPdfLink(r.documentId);
           if (rUrl) extra.push(await fetchMoloniPdf(rUrl));

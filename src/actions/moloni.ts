@@ -211,21 +211,27 @@ export async function retryCreditNoteAction(
 
 /**
  * Auditoria de 10/12/2026 (P0): resolver uma emissão Moloni com resultado
- * incerto. Só administração ativa, na clínica da fatura. 'search' procura o
- * documento no Moloni (associa se houver exatamente um); 'absent' regista
- * que a administração confirmou no Moloni que ele não existe. Nunca emite.
+ * incerto. Só administração ativa, na clínica da fatura. Nunca emite.
+ * · 'search' — fatura: procura por referência (associa se houver 1);
+ *   recibo/NC: devolve os CANDIDATOS, sem associar (riscos residuais, P1)
+ * · 'link'   — a administração escolhe o candidato `documentId`
+ * · 'absent' — a administração confirmou no Moloni que não existe (só
+ *   depois da quarentena; nunca se o Moloni confirmou a criação)
  */
 export async function reconcileMoloniAction(
   invoiceId: string,
   target: ReconcileTarget,
-  mode: 'search' | 'absent',
+  mode: 'search' | 'absent' | 'link',
+  documentId?: number,
 ): Promise<{ error?: string; result?: ReconcileResult }> {
   try {
     const session = await auth();
     if (!session?.user?.id || session.user.role !== 'admin')
       return { error: 'Apenas a administração pode resolver emissões por confirmar.' };
     if (!OID.test(invoiceId)) return { error: 'Documento inválido.' };
-    if (mode !== 'search' && mode !== 'absent') return { error: 'Pedido inválido.' };
+    if (mode !== 'search' && mode !== 'absent' && mode !== 'link') return { error: 'Pedido inválido.' };
+    if (mode === 'link' && (target?.kind === 'invoice' || !Number.isInteger(documentId) || (documentId ?? 0) <= 0))
+      return { error: 'Pedido inválido.' };
     if (
       !target ||
       !['invoice', 'receipt', 'creditNote'].includes(target.kind) ||
@@ -241,7 +247,7 @@ export async function reconcileMoloniAction(
     if (!user || user.status !== 'active' || user.role !== 'admin' || !inv || !canOperateClinic(user, String(inv.clinicId)))
       return { error: 'Sem permissões para esta clínica.' };
     if (!isMoloniEmissionReady()) return { error: 'Moloni não está totalmente configurado.' };
-    const result = await reconcileEmission(invoiceId, target, mode, session.user.id);
+    const result = await reconcileEmission(invoiceId, target, mode, session.user.id, mode === 'link' ? documentId : undefined);
     revalidatePath(`/admin/faturacao/${invoiceId}`);
     revalidatePath('/admin/faturacao');
     return { result };

@@ -16,6 +16,7 @@
 // · emitPendingReceipts — um recibo por pagamento ainda sem recibo
 // · emitCreditNoteFor   — nota de crédito (total ou parcial) já registada em
 //   invoice.creditNotes, associada à fatura Moloni
+// · reconcileEmission   — só administração: resultados incertos (10/12/2026)
 // · tryEmitInvoice / tryEmitReceipts — emissão automática, best-effort
 //   (tryEmitInvoice devolve o que aconteceu, para a cobrança o dizer à receção)
 // Erros do Moloni voltam como mensagem; o registo interno nunca fica
@@ -42,9 +43,13 @@ import {
   invoiceOurReference,
   documentLabel,
   findInvoicesByOurReference,
-  findReceiptCandidates,
+  findAssociatedCandidates,
   paymentGetsAutomaticReceipt,
+  MoloniNotSentError,
+  MOLONI_TIMEOUT_MS,
+  type BeforeCreate,
   type EmitLine,
+  type MoloniCandidate,
 } from '@/lib/moloni';
 import {
   creditRequestFor,
@@ -156,15 +161,35 @@ function insuranceNotes(inv: {
 // · O Moloni não tem chave de idempotência (API v1). Por isso:
 //   – recusa do Moloni (4xx/validação) → 'failed': pode repetir-se;
 //   – resultado incerto (rede, timeout, 5xx, resposta sem id) →
-//     'reconciliation_required': NÃO se repete; a administração verifica
-//     (reconcile* abaixo — a fatura leva our_reference CDC-<id>).
-// · Um 'processing' com mais de EMISSION_LOCK_MS também passa a
-//   'reconciliation_required' (o posto pode ter caído a meio).
+//     'reconciliation_required': NÃO se repete; a administração verifica.
 // · O id devolvido pelo Moloni grava-se primeiro; o número/ATCUD lêem-se
 //   depois e, se falharem, completam-se mais tarde (fillMissingLabels).
+//
+// Riscos residuais (10/12/2026, 2.ª passagem):
+// · FENCING: o pedido que CRIA o documento só sai depois de uma atualização
+//   condicional que confirma, nesse instante, que este posto ainda tem o
+//   direito de emitir (mesmo opId, ainda 'processing', ainda não enviado) e
+//   que ainda há tempo de o pedido acabar antes de o lock expirar
+//   (SEND_DEADLINE_MS). Essa atualização grava `sentAt`. Uma execução antiga
+//   que perdeu o direito NUNCA chega a enviar.
+// · `sentAt` null explícito = o pedido nunca saiu → um lock expirado nesse
+//   estado liberta-se sozinho (é seguro). Com `sentAt` (ou registos antigos,
+//   sem o campo) → 'reconciliation_required'.
+// · Quarentena: a administração só pode dizer "não existe no Moloni" passado
+//   RELEASE_QUARANTINE_MS do início — o Moloni pode acabar de processar um
+//   pedido que recebeu antes de o posto desistir.
+// · Se o Moloni confirmou a criação e a gravação no CDC falhou, o id fica em
+//   `createdDocumentId` e o estado em 'reconciliation_required': nunca
+//   'failed'. A reconciliação associa esse id; libertar fica proibido.
 // -----------------------------------------------------------------------------
 
 export const EMISSION_LOCK_MS = 3 * 60 * 1000;
+/** O pedido de criação só sai se, até o lock expirar, ainda couber o timeout
+ *  do pedido ao Moloni e uma margem (25 s + 10 s) */
+export const SEND_DEADLINE_MS = EMISSION_LOCK_MS - (MOLONI_TIMEOUT_MS + 10_000);
+/** Tempo, desde o início da emissão, antes de a administração poder libertar
+ *  um resultado incerto (o Moloni pode acabar um pedido já recebido) */
+export const RELEASE_QUARANTINE_MS = 15 * 60 * 1000;
 
 export const RECONCILE_MESSAGE =
   'O resultado da emissão no Moloni ficou por confirmar. Não volte a emitir: a administração tem de verificar no Moloni (botão "Verificar no Moloni" nesta fatura).';
@@ -181,7 +206,7 @@ const FREE_STATES: ('failed' | null)[] = [null, 'failed'];
 /**
  * Regra pura (testada): o que fazer com um estado de emissão existente.
  * 'claim' = pode tentar; 'busy' = outro posto está a emitir; 'reconcile' =
- * resultado por confirmar (inclui 'processing' expirado).
+ * resultado por confirmar; 'expired' = 'processing' para lá do lock.
  */
 export function emissionGate(
   state: string | null | undefined,
@@ -190,6 +215,234 @@ export function emissionGate(
 ): 'claim' | 'busy' | 'reconcile' | 'expired' {
   if (!state || state === 'failed') return 'claim';
   if (state === 'processing') return isExpired(startedAt, now) ? 'expired' : 'busy';
+  return 'reconcile';
+}
+
+/** `sentAt`: null explícito = não saiu; data = saiu; ausente = registo antigo */
+export function sendStatus(sentAt: Date | string | null | undefined): 'not-sent' | 'sent' | 'unknown' {
+  if (sentAt === null) return 'not-sent';
+  if (sentAt === undefined) return 'unknown';
+  return 'sent';
+}
+
+export interface EmissionSnapshot {
+  state?: string | null;
+  startedAt?: Date | null;
+  sentAt?: Date | null;
+  createdDocumentId?: number | null;
+}
+
+/**
+ * Regra pura (testada): a administração pode confirmar "não existe no
+ * Moloni" e libertar a emissão?
+ */
+export function releaseDecision(
+  s: EmissionSnapshot,
+  now = Date.now(),
+): { allowed: true } | { allowed: false; reason: 'created' | 'active' | 'quarantine' | 'not-pending'; until?: Date } {
+  if (s.createdDocumentId) return { allowed: false, reason: 'created' };
+  const gate = emissionGate(s.state ?? null, s.startedAt ?? null, now);
+  if (gate === 'claim') return { allowed: false, reason: 'not-pending' };
+  if (gate === 'busy') return { allowed: false, reason: 'active' };
+  if (sendStatus(s.sentAt) === 'not-sent') return { allowed: true };
+  if (!s.startedAt) return { allowed: true };
+  const until = new Date(new Date(s.startedAt).getTime() + RELEASE_QUARANTINE_MS);
+  return now >= until.getTime() ? { allowed: true } : { allowed: false, reason: 'quarantine', until };
+}
+
+// --- "slot" = o sítio onde vive o estado de emissão de um documento ----------
+type Logical = 'state' | 'opId' | 'startedAt' | 'sentAt' | 'created' | 'error';
+type SlotKind = 'invoice' | 'receipt' | 'creditNote';
+const FIELDS: Record<SlotKind, Record<Logical, string>> = {
+  invoice: { state: 'state', opId: 'opId', startedAt: 'startedAt', sentAt: 'sentAt', created: 'createdDocumentId', error: 'lastError' },
+  receipt: {
+    state: 'moloniReceiptState',
+    opId: 'moloniReceiptOpId',
+    startedAt: 'moloniReceiptStartedAt',
+    sentAt: 'moloniReceiptSentAt',
+    created: 'moloniReceiptCreatedDocumentId',
+    error: 'moloniReceiptError',
+  },
+  creditNote: {
+    state: 'moloniState',
+    opId: 'moloniOpId',
+    startedAt: 'moloniStartedAt',
+    sentAt: 'moloniSentAt',
+    created: 'moloniCreatedDocumentId',
+    error: 'moloniError',
+  },
+};
+
+type Cond = Partial<Record<Logical, unknown>>;
+interface Slot {
+  kind: SlotKind;
+  /** filtro: a fatura + este slot com as condições dadas */
+  filter(cond: Cond, extra?: { top?: Record<string, unknown>; inner?: Record<string, unknown> }): Record<string, unknown>;
+  /** caminhos $set para os campos lógicos dados */
+  set(values: Cond): Record<string, unknown>;
+  /** caminho $set de um campo do próprio elemento (ex.: moloniDocumentId da NC) */
+  raw(field: string): string;
+  opts: { arrayFilters?: Record<string, unknown>[] };
+}
+
+function slotFor(kind: SlotKind, invoiceId: unknown, subId?: unknown): Slot {
+  const f = FIELDS[kind];
+  const map = (cond: Cond) =>
+    Object.fromEntries(Object.entries(cond).map(([k, v]) => [f[k as Logical], v]));
+  if (kind === 'invoice') {
+    return {
+      kind,
+      filter: (cond, extra) => ({
+        _id: invoiceId,
+        ...Object.fromEntries(Object.entries(map(cond)).map(([k, v]) => [`moloniEmission.${k}`, v])),
+        ...(extra?.top ?? {}),
+      }),
+      set: values => Object.fromEntries(Object.entries(map(values)).map(([k, v]) => [`moloniEmission.${k}`, v])),
+      raw: field => field,
+      opts: {},
+    };
+  }
+  const arr = kind === 'receipt' ? 'payments' : 'creditNotes';
+  const id = kind === 'receipt' ? 'p' : 'c';
+  return {
+    kind,
+    filter: (cond, extra) => ({
+      _id: invoiceId,
+      [arr]: { $elemMatch: { _id: subId, ...map(cond), ...(extra?.inner ?? {}) } },
+      ...(extra?.top ?? {}),
+    }),
+    set: values => Object.fromEntries(Object.entries(map(values)).map(([k, v]) => [`${arr}.$[${id}].${k}`, v])),
+    raw: field => `${arr}.$[${id}].${field}`,
+    opts: { arrayFilters: [{ [`${id}._id`]: subId }] },
+  };
+}
+
+/** Direito de emitir: uma atualização condicional (estado livre, nada criado) */
+async function claimSlot(
+  sl: Slot,
+  opts: { top?: Record<string, unknown>; inner?: Record<string, unknown>; extraSet?: Record<string, unknown>; inc?: Record<string, number> } = {},
+): Promise<{ opId: string; claimedAt: number } | null> {
+  const opId = newOpId();
+  const claimedAt = Date.now();
+  const free =
+    sl.kind === 'invoice'
+      ? {
+          $or: [
+            { moloniEmission: { $exists: false } },
+            { moloniEmission: null },
+            { 'moloniEmission.state': { $in: FREE_STATES }, 'moloniEmission.createdDocumentId': null },
+          ],
+        }
+      : {};
+  const inner =
+    sl.kind === 'invoice'
+      ? opts.inner
+      : {
+          $or: [{ [FIELDS[sl.kind].state]: { $exists: false } }, { [FIELDS[sl.kind].state]: { $in: FREE_STATES } }],
+          [FIELDS[sl.kind].created]: null,
+          ...(opts.inner ?? {}),
+        };
+  const w = await Invoice.updateOne(
+    sl.filter({}, { top: { ...free, ...(opts.top ?? {}) }, inner }),
+    {
+      $set: {
+        ...sl.set({ state: 'processing', opId, startedAt: new Date(claimedAt), sentAt: null, error: null }),
+        ...(opts.extraSet ?? {}),
+      },
+      ...(opts.inc ? { $inc: opts.inc } : {}),
+    },
+    sl.opts,
+  );
+  return w.modifiedCount === 1 ? { opId, claimedAt } : null;
+}
+
+/**
+ * Fencing: corre IMEDIATAMENTE antes do pedido de criação. Se lançar
+ * (sempre MoloniNotSentError), o pedido não sai. `onSent` só é chamado
+ * quando o pedido vai mesmo sair.
+ */
+function makeFence(sl: Slot, opId: string, claimedAt: number, onSent: () => void): BeforeCreate {
+  return async () => {
+    if (Date.now() - claimedAt > SEND_DEADLINE_MS)
+      throw new MoloniNotSentError('Tempo de emissão esgotado antes do envio — nada foi enviado ao Moloni. Pode tentar de novo.');
+    let w: { modifiedCount: number };
+    try {
+      w = await Invoice.updateOne(
+        sl.filter({ opId, state: 'processing', sentAt: { $type: 'null' } }),
+        { $set: sl.set({ sentAt: new Date() }) },
+        sl.opts,
+      );
+    } catch (e) {
+      throw new MoloniNotSentError(`Base de dados indisponível antes do envio (${short(e)}) — nada foi enviado ao Moloni.`);
+    }
+    if (w.modifiedCount !== 1)
+      throw new MoloniNotSentError('Este posto perdeu o direito de emitir antes do envio — nada foi enviado ao Moloni.');
+    // a escrita pode ter demorado: volta a confirmar o prazo antes de enviar
+    if (Date.now() - claimedAt > SEND_DEADLINE_MS)
+      throw new MoloniNotSentError('Tempo de emissão esgotado antes do envio — nada foi enviado ao Moloni. Pode tentar de novo.');
+    onSent();
+  };
+}
+
+/**
+ * Depois de uma falha na emissão (o documento NÃO foi confirmado pelo
+ * Moloni). Incerto só se o pedido saiu e a falha não é uma recusa.
+ */
+async function markFailure(sl: Slot, opId: string, e: unknown, sent: boolean): Promise<boolean> {
+  const uncertain = sent && isUnknownOutcome(e);
+  try {
+    await Invoice.updateOne(
+      sl.filter({ opId }, sl.kind === 'invoice' ? { top: { moloniDocumentId: null } } : sl.kind === 'creditNote' ? { inner: { moloniDocumentId: null } } : {}),
+      {
+        $set: sl.set({
+          state: uncertain ? 'reconciliation_required' : 'failed',
+          error: (uncertain ? `${RECONCILE_MESSAGE} (${short(e)})` : short(e)).slice(0, 300),
+          // não saiu → volta a "não enviado" (expirar liberta sozinho)
+          ...(sent ? {} : { sentAt: null }),
+        }),
+      },
+      sl.opts,
+    );
+  } catch (err) {
+    // fica 'processing'; ao expirar, `sentAt` decide (nunca 'failed' às cegas)
+    console.error('[moloni] gravar o estado depois da falha:', short(err));
+  }
+  return uncertain;
+}
+
+/** O Moloni CRIOU o documento mas o CDC não o gravou: nunca 'failed' */
+async function markCreatedNotSaved(sl: Slot, opId: string, documentId: number) {
+  try {
+    await Invoice.updateOne(sl.filter({ opId }), {
+      $set: sl.set({
+        state: 'reconciliation_required',
+        created: documentId,
+        error: `Criado no Moloni (id ${documentId}) mas não ficou gravado no CDC — associar na reconciliação.`,
+      }),
+    }, sl.opts);
+  } catch (e) {
+    console.error('[moloni] CRÍTICO: não foi possível registar o id criado', documentId, short(e));
+  }
+}
+
+/**
+ * Lock expirado. Se o pedido nunca saiu, liberta (seguro); senão
+ * 'reconciliation_required'. Devolve 'released' | 'reconcile' | 'busy'.
+ */
+async function resolveExpired(sl: Slot, cur: EmissionSnapshot & { opId?: string | null }): Promise<'released' | 'reconcile' | 'busy'> {
+  if (sendStatus(cur.sentAt) === 'not-sent' && !cur.createdDocumentId) {
+    const w = await Invoice.updateOne(
+      sl.filter({ opId: cur.opId ?? null, state: 'processing', sentAt: { $type: 'null' } }),
+      { $set: sl.set({ state: 'failed', error: 'Emissão interrompida antes do envio — nada foi enviado ao Moloni.' }) },
+      sl.opts,
+    );
+    return w.modifiedCount === 1 ? 'released' : 'busy';
+  }
+  await Invoice.updateOne(
+    sl.filter({ opId: cur.opId ?? null, state: 'processing' }),
+    { $set: sl.set({ state: 'reconciliation_required', error: 'Emissão interrompida (tempo esgotado) — o pedido pode ter chegado ao Moloni.' }) },
+    sl.opts,
+  );
   return 'reconcile';
 }
 
@@ -215,40 +468,27 @@ export async function emitInvoiceFor(
   if ((inv.totalCents ?? 0) <= 0)
     throw new Error('Documento de 0,00 €: não há fatura a emitir no Moloni.');
 
+  const sl = slotFor('invoice', inv._id);
   const em = inv.moloniEmission ?? null;
+  if (em?.createdDocumentId) throw new Error(RECONCILE_MESSAGE);
   const gate = emissionGate(em?.state ?? null, em?.startedAt ?? null);
   if (gate === 'busy') throw new Error(BUSY_MESSAGE);
-  if (gate === 'expired') {
-    // o posto que tinha a emissão não terminou: o resultado é incerto
-    await Invoice.updateOne(
-      { _id: inv._id, 'moloniEmission.opId': em?.opId ?? null, 'moloniEmission.state': 'processing' },
-      { $set: { 'moloniEmission.state': 'reconciliation_required', 'moloniEmission.lastError': 'Emissão interrompida (tempo esgotado).' } },
-    );
-    throw new Error(RECONCILE_MESSAGE);
-  }
   if (gate === 'reconcile') throw new Error(RECONCILE_MESSAGE);
+  if (gate === 'expired') {
+    const r = await resolveExpired(sl, { opId: em?.opId, sentAt: em?.sentAt, createdDocumentId: em?.createdDocumentId });
+    if (r === 'reconcile') throw new Error(RECONCILE_MESSAGE);
+    if (r === 'busy') throw new Error(BUSY_MESSAGE);
+    // 'released': o pedido nunca tinha saído → pode emitir-se agora
+  }
 
   // --- direito de emitir: uma só atualização condicional ---------------------
-  const opId = newOpId();
-  const claimed = await Invoice.updateOne(
-    {
-      _id: inv._id,
-      moloniDocumentId: null,
-      status: { $ne: 'voided' },
-      $or: [{ moloniEmission: { $exists: false } }, { moloniEmission: null }, { 'moloniEmission.state': { $in: FREE_STATES } }],
-    },
-    {
-      $set: {
-        'moloniEmission.state': 'processing',
-        'moloniEmission.opId': opId,
-        'moloniEmission.startedAt': new Date(),
-        'moloniEmission.byUserId': new mongoose.Types.ObjectId(opts.auditUserId),
-        'moloniEmission.lastError': null,
-      },
-      $inc: { 'moloniEmission.attempts': 1 },
-    },
-  );
-  if (claimed.modifiedCount !== 1) throw new Error(BUSY_MESSAGE);
+  const claim = await claimSlot(sl, {
+    top: { moloniDocumentId: null, status: { $ne: 'voided' } },
+    extraSet: { 'moloniEmission.byUserId': new mongoose.Types.ObjectId(opts.auditUserId) },
+    inc: { 'moloniEmission.attempts': 1 },
+  });
+  if (!claim) throw new Error(BUSY_MESSAGE);
+  const { opId } = claim;
   const mine = { _id: inv._id, 'moloniEmission.opId': opId };
 
   // --- preparar (sem criar a fatura): falhas aqui são seguras ---------------
@@ -259,11 +499,12 @@ export async function emitInvoiceFor(
     const { lines, doctors } = await linesFor(inv);
     prepared = { clinicSlug, customerId, lines, doctors };
   } catch (e) {
-    await Invoice.updateOne(mine, { $set: { 'moloniEmission.state': 'failed', 'moloniEmission.lastError': short(e) } });
+    await markFailure(sl, opId, e, false);
     throw e;
   }
 
-  // --- criar no Moloni ---------------------------------------------------------
+  // --- criar no Moloni (só depois do fencing) ---------------------------------
+  let sent = false;
   let r: Awaited<ReturnType<typeof insertInvoice>>;
   try {
     r = await insertInvoice({
@@ -273,16 +514,11 @@ export async function emitInvoiceFor(
       lines: prepared.lines,
       notes: invoiceNotesWithDoctors(prepared.doctors, insuranceNotes(inv)),
       ourReference: invoiceOurReference(invoiceId),
+      beforeCreate: makeFence(sl, opId, claim.claimedAt, () => (sent = true)),
     });
   } catch (e) {
-    const unknown = isUnknownOutcome(e);
-    await Invoice.updateOne(mine, {
-      $set: {
-        'moloniEmission.state': unknown ? 'reconciliation_required' : 'failed',
-        'moloniEmission.lastError': short(e),
-      },
-    });
-    console.error('[moloni] fatura', invoiceId, unknown ? 'RESULTADO INCERTO' : 'recusada', short(e));
+    const unknown = await markFailure(sl, opId, e, sent);
+    console.error('[moloni] fatura', invoiceId, unknown ? 'RESULTADO INCERTO' : sent ? 'recusada' : 'não enviada', short(e));
     if (unknown) throw new Error(`${RECONCILE_MESSAGE} (${short(e)})`);
     throw e;
   }
@@ -307,12 +543,13 @@ export async function emitInvoiceFor(
     }
   }
   if (!persisted) {
-    // O documento EXISTE no Moloni mas não ficou gravado: fica 'processing'
-    // e, expirado, vai para reconciliação (encontra-se por our_reference).
+    // O documento EXISTE no Moloni mas não ficou gravado: por confirmar, com
+    // o id guardado (a reconciliação associa-o; nunca se reemite)
     console.error('[moloni] CRÍTICO: fatura criada no Moloni sem id gravado no CDC', {
       invoiceId,
       moloniDocumentId: r.documentId,
     });
+    await markCreatedNotSaved(sl, opId, r.documentId);
     throw new Error(RECONCILE_MESSAGE);
   }
   await Invoice.updateOne({ _id: inv._id, status: 'awaiting-emission' }, { $set: { status: 'issued' } });
@@ -407,48 +644,41 @@ export async function emitPendingReceipts(
     let ctx: { clinicSlug: string; customerId: number } | null = null;
     for (const p of todo) {
       const euros = `${(p.amountCents / 100).toFixed(2)} €`;
-      const gate = emissionGate(p.moloniReceiptState ?? null, p.moloniReceiptStartedAt ?? null);
-      if (gate === 'busy') continue; // outro posto está a emitir este recibo
-      if (gate === 'expired') {
-        await Invoice.updateOne(
-          { _id: inv._id, payments: { $elemMatch: { _id: p._id, moloniReceiptOpId: p.moloniReceiptOpId ?? null, moloniReceiptState: 'processing' } } },
-          { $set: { 'payments.$[p].moloniReceiptState': 'reconciliation_required', 'payments.$[p].moloniReceiptError': 'Emissão interrompida (tempo esgotado).' } }, { arrayFilters: [{ 'p._id': p._id }] });
+      const sl = slotFor('receipt', inv._id, p._id);
+      if (p.moloniReceiptCreatedDocumentId) {
         errors.push(`Recibo de ${euros}: ${RECONCILE_MESSAGE}`);
         continue;
       }
+      const gate = emissionGate(p.moloniReceiptState ?? null, p.moloniReceiptStartedAt ?? null);
+      if (gate === 'busy') continue; // outro posto está a emitir este recibo
       if (gate === 'reconcile') {
         errors.push(`Recibo de ${euros}: ${RECONCILE_MESSAGE}`);
         continue;
       }
-      const opId = newOpId();
-      const claim = await Invoice.updateOne(
-        {
-          _id: inv._id,
-          'moloniReceipts.paymentId': { $ne: p._id },
-          payments: {
-            $elemMatch: {
-              _id: p._id,
-              $or: [{ moloniReceiptState: { $exists: false } }, { moloniReceiptState: { $in: FREE_STATES } }],
-            },
-          },
-        },
-        {
-          $set: {
-            'payments.$[p].moloniReceiptState': 'processing',
-            'payments.$[p].moloniReceiptOpId': opId,
-            'payments.$[p].moloniReceiptStartedAt': new Date(),
-            'payments.$[p].moloniReceiptError': null,
-          },
-        }, { arrayFilters: [{ 'p._id': p._id }] });
-      if (claim.modifiedCount !== 1) continue; // outro posto ganhou
+      if (gate === 'expired') {
+        const r = await resolveExpired(sl, {
+          opId: p.moloniReceiptOpId,
+          sentAt: p.moloniReceiptSentAt,
+          createdDocumentId: p.moloniReceiptCreatedDocumentId,
+        });
+        if (r === 'busy') continue;
+        if (r === 'reconcile') {
+          errors.push(`Recibo de ${euros}: ${RECONCILE_MESSAGE}`);
+          continue;
+        }
+      }
+      const claim = await claimSlot(sl, { top: { 'moloniReceipts.paymentId': { $ne: p._id } } });
+      if (!claim) continue; // outro posto ganhou
+      const { opId } = claim;
       const minePayment = { _id: inv._id, payments: { $elemMatch: { _id: p._id, moloniReceiptOpId: opId } } };
       try {
         ctx ??= { clinicSlug: await clinicSlugOf(inv.clinicId), customerId: await customerFor(inv) };
       } catch (e) {
-        await Invoice.updateOne(minePayment, { $set: { 'payments.$[p].moloniReceiptState': 'failed', 'payments.$[p].moloniReceiptError': short(e) } }, { arrayFilters: [{ 'p._id': p._id }] });
+        await markFailure(sl, opId, e, false);
         errors.push(short(e));
         continue;
       }
+      let sent = false;
       let rc: Awaited<ReturnType<typeof insertReceipt>>;
       try {
         rc = await insertReceipt({
@@ -459,15 +689,10 @@ export async function emitPendingReceipts(
           method: p.method,
           valueCents: p.amountCents,
           notes: p.note ?? null,
+          beforeCreate: makeFence(sl, opId, claim.claimedAt, () => (sent = true)),
         });
       } catch (e) {
-        const unknown = isUnknownOutcome(e);
-        await Invoice.updateOne(minePayment, {
-          $set: {
-            'payments.$[p].moloniReceiptState': unknown ? 'reconciliation_required' : 'failed',
-            'payments.$[p].moloniReceiptError': short(e),
-          },
-        }, { arrayFilters: [{ 'p._id': p._id }] });
+        const unknown = await markFailure(sl, opId, e, sent);
         errors.push(unknown ? `Recibo de ${euros}: ${RECONCILE_MESSAGE} (${short(e)})` : short(e));
         continue;
       }
@@ -496,6 +721,7 @@ export async function emitPendingReceipts(
           paymentId: String(p._id),
           moloniDocumentId: rc.documentId,
         });
+        await markCreatedNotSaved(sl, opId, rc.documentId);
         errors.push(`Recibo de ${euros}: ${RECONCILE_MESSAGE}`);
         continue;
       }
@@ -521,115 +747,135 @@ export async function emitPendingReceipts(
  * Nota de crédito no Moloni para uma entrada de `invoice.creditNotes` já
  * gravada (anulação, total ou parcial). Sem fatura Moloni, ou já emitida →
  * não faz nada. Erros ficam gravados na própria entrada (moloniError) e
- * voltam na resposta; o registo interno nunca se perde. Mesmo controlo de
- * emissão que a fatura (10/12/2026).
+ * voltam na resposta; o registo interno nunca se perde.
+ *
+ * 10/12/2026 (riscos residuais, P0): as fases estão separadas —
+ *   preparar / fencing  → falha segura ('failed', pode repetir-se);
+ *   pedido enviado      → recusa = 'failed'; sem resposta = por confirmar;
+ *   Moloni confirmou    → a gravação no CDC pode falhar, mas o estado NUNCA
+ *                         volta a 'failed': fica por confirmar com o id.
  */
 export async function emitCreditNoteFor(
   invoiceId: string,
   creditNoteId: string,
 ): Promise<{ error?: string; number?: string }> {
-  let opId: string | null = null;
+  if (!isMoloniEmissionReady()) return {};
+  let inv: InvoiceDoc | null;
   try {
-    if (!isMoloniEmissionReady()) return {};
     await dbConnect();
-    const inv = await Invoice.findById(invoiceId);
-    if (!inv?.moloniDocumentId) return {};
-    const cn = (inv.creditNotes ?? []).find(c => String(c._id) === creditNoteId);
-    if (!cn || cn.moloniDocumentId) return {};
+    inv = await Invoice.findById(invoiceId);
+  } catch (e) {
+    return { error: short(e) };
+  }
+  if (!inv?.moloniDocumentId) return {};
+  const cn = (inv.creditNotes ?? []).find(c => String(c._id) === creditNoteId);
+  if (!cn || cn.moloniDocumentId) return {};
+  if (cn.moloniCreatedDocumentId) return { error: RECONCILE_MESSAGE };
+  const sl = slotFor('creditNote', inv._id, cn._id);
+
+  // --- estado atual ---------------------------------------------------------
+  try {
     const gate = emissionGate(cn.moloniState ?? null, cn.moloniStartedAt ?? null);
     if (gate === 'busy') return { error: BUSY_MESSAGE };
-    if (gate === 'expired' || gate === 'reconcile') {
-      await Invoice.updateOne(
-        { _id: inv._id, creditNotes: { $elemMatch: { _id: cn._id, moloniDocumentId: null } } },
-        { $set: { 'creditNotes.$.moloniState': 'reconciliation_required' } },
-      );
-      return { error: RECONCILE_MESSAGE };
+    if (gate === 'reconcile') return { error: RECONCILE_MESSAGE };
+    if (gate === 'expired') {
+      const r = await resolveExpired(sl, {
+        opId: cn.moloniOpId,
+        sentAt: cn.moloniSentAt,
+        createdDocumentId: cn.moloniCreatedDocumentId,
+      });
+      if (r === 'reconcile') return { error: RECONCILE_MESSAGE };
+      if (r === 'busy') return { error: BUSY_MESSAGE };
     }
-    opId = newOpId();
-    const claim = await Invoice.updateOne(
-      {
-        _id: inv._id,
-        creditNotes: {
-          $elemMatch: {
-            _id: cn._id,
-            moloniDocumentId: null,
-            $or: [{ moloniState: { $exists: false } }, { moloniState: { $in: FREE_STATES } }],
-          },
-        },
-      },
-      {
-        $set: {
-          'creditNotes.$.moloniState': 'processing',
-          'creditNotes.$.moloniOpId': opId,
-          'creditNotes.$.moloniStartedAt': new Date(),
-        },
-      },
-    );
-    if (claim.modifiedCount !== 1) return { error: BUSY_MESSAGE };
+  } catch (e) {
+    return { error: short(e) };
+  }
 
+  // --- direito de emitir ------------------------------------------------------
+  let claim: Awaited<ReturnType<typeof claimSlot>>;
+  try {
+    claim = await claimSlot(sl, { inner: { moloniDocumentId: null } });
+  } catch (e) {
+    return { error: short(e) };
+  }
+  if (!claim) return { error: BUSY_MESSAGE };
+  const { opId } = claim;
+
+  // --- preparar (nada é criado aqui) ----------------------------------------------
+  let prepared: { clinicSlug: string; customerId: number; credit: ReturnType<typeof creditRequestFor> };
+  try {
     // As linhas da nota de crédito são montadas a partir da fatura no
     // Moloni (lib/moloni-payloads); aqui só se decide O QUE creditar.
-    const before = (inv.creditNotes ?? []).filter(
-      c => String(c._id) !== creditNoteId,
-    );
+    const before = (inv.creditNotes ?? []).filter(c => String(c._id) !== creditNoteId);
     const credit = creditRequestFor(
       { kind: cn.kind, lineIndexes: cn.lineIndexes, totalCents: cn.totalCents },
       before.map(c => ({ kind: c.kind, lineIndexes: c.lineIndexes })),
       inv.lines.length,
     );
+    prepared = { clinicSlug: await clinicSlugOf(inv.clinicId), customerId: await customerFor(inv), credit };
+  } catch (e) {
+    await markFailure(sl, opId, e, false);
+    return { error: short(e) };
+  }
 
-    const r = await insertCreditNote({
-      clinicSlug: await clinicSlugOf(inv.clinicId),
-      customerId: await customerFor(inv),
+  // --- criar no Moloni (só depois do fencing) ---------------------------------
+  let sent = false;
+  let r: Awaited<ReturnType<typeof insertCreditNote>>;
+  try {
+    r = await insertCreditNote({
+      clinicSlug: prepared.clinicSlug,
+      customerId: prepared.customerId,
       date: lisbonDate(new Date()),
       associatedDocumentId: inv.moloniDocumentId,
       totalCents: cn.totalCents,
-      credit,
+      credit: prepared.credit,
       notes: cn.reason,
-    }).catch(e => {
-      throw Object.assign(new Error(short(e)), { insertFailed: true, unknown: isUnknownOutcome(e) });
+      beforeCreate: makeFence(sl, opId, claim.claimedAt, () => (sent = true)),
     });
-    const w = await Invoice.updateOne(
-      { _id: inv._id, creditNotes: { $elemMatch: { _id: cn._id, moloniOpId: opId, moloniDocumentId: null } } },
-      {
-        $set: {
-          'creditNotes.$.moloniDocumentId': r.documentId,
-          'creditNotes.$.moloniDocumentNumber': r.number,
-          'creditNotes.$.moloniError': null,
-          'creditNotes.$.moloniState': null,
+  } catch (e) {
+    const unknown = await markFailure(sl, opId, e, sent);
+    console.error('[moloni] nota de crédito', invoiceId, creditNoteId, unknown ? 'RESULTADO INCERTO' : sent ? 'recusada' : 'não enviada', short(e));
+    return { error: unknown ? RECONCILE_MESSAGE : short(e) };
+  }
+
+  // --- o Moloni confirmou: gravar (a partir daqui nunca 'failed') --------------
+  let persisted = false;
+  for (let attempt = 0; attempt < 2 && !persisted; attempt++) {
+    try {
+      const w = await Invoice.updateOne(
+        sl.filter({ opId }, { inner: { moloniDocumentId: null } }),
+        {
+          $set: {
+            [sl.raw('moloniDocumentId')]: r.documentId,
+            [sl.raw('moloniDocumentNumber')]: r.number,
+            ...sl.set({ state: null, error: null }),
+          },
         },
-      },
-    );
-    if (w.modifiedCount !== 1) {
-      console.error('[moloni] CRÍTICO: nota de crédito criada no Moloni sem registo no CDC', {
-        invoiceId,
-        creditNoteId,
-        moloniDocumentId: r.documentId,
-      });
-      return { error: RECONCILE_MESSAGE };
+        sl.opts,
+      );
+      persisted = w.modifiedCount === 1;
+      if (!persisted) break;
+    } catch (e) {
+      console.error('[moloni] gravar nota de crédito (tentativa', attempt + 1, ')', short(e));
     }
+  }
+  if (!persisted) {
+    console.error('[moloni] CRÍTICO: nota de crédito criada no Moloni sem registo no CDC', {
+      invoiceId,
+      creditNoteId,
+      moloniDocumentId: r.documentId,
+    });
+    await markCreatedNotSaved(sl, opId, r.documentId);
+    return { error: RECONCILE_MESSAGE };
+  }
+  try {
     // compatibilidade: o 1.º campo de NC continua a apontar para a anulação
     if (cn.kind === 'void' || cn.kind === 'total')
       await Invoice.updateOne({ _id: inv._id, creditNoteMoloniId: null }, { $set: { creditNoteMoloniId: r.documentId } });
-    return { number: r.number ?? `id ${r.documentId}` };
   } catch (e) {
-    const msg = short(e);
-    const unknown = !!(e as { insertFailed?: boolean; unknown?: boolean }).insertFailed && !!(e as { unknown?: boolean }).unknown;
-    try {
-      await Invoice.updateOne(
-        { _id: invoiceId, creditNotes: { $elemMatch: { _id: creditNoteId, ...(opId ? { moloniOpId: opId } : {}) } } },
-        {
-          $set: {
-            'creditNotes.$.moloniError': (unknown ? `${RECONCILE_MESSAGE} (${msg})` : msg).slice(0, 300),
-            ...(opId ? { 'creditNotes.$.moloniState': unknown ? 'reconciliation_required' : 'failed' } : {}),
-          },
-        },
-      );
-    } catch {
-      /* best-effort */
-    }
-    return { error: unknown ? RECONCILE_MESSAGE : msg };
+    console.error('[moloni] creditNoteMoloniId (compatibilidade):', short(e));
   }
+  return { number: r.number ?? `id ${r.documentId}` };
 }
 
 /**
@@ -683,14 +929,19 @@ export async function tryEmitReceipts(invoiceId: string): Promise<void> {
 }
 
 // -----------------------------------------------------------------------------
-// Reconciliação (administração) — 10/12/2026, auditoria P0
-// Para emissões com resultado incerto ('reconciliation_required', ou
-// 'processing' expirado). Nunca se emite nada daqui:
-//   · search  → procura o documento no Moloni. Exatamente 1 → associa.
-//               0 ou vários → não decide; devolve o que encontrou.
-//   · absent  → a administração confirma, depois de ver no Moloni, que o
-//               documento NÃO existe → volta a 'failed' (pode emitir-se).
-// Tudo fica na auditoria.
+// Reconciliação (administração) — 10/12/2026, auditoria P0 + riscos residuais
+// Para emissões com resultado incerto. Nunca se emite nada daqui:
+//   · search → fatura: procura por our_reference (CDC-<id>) — é inequívoca,
+//              exatamente 1 → associa; vários → possível duplicado.
+//              recibo / nota de crédito: o Moloni não aceita referência
+//              nestes documentos → devolve CANDIDATOS (cliente, data, valor,
+//              fatura associada); NUNCA associa sozinho.
+//              Se o Moloni confirmou a criação (id guardado), associa esse id.
+//   · link   → a administração escolhe UM candidato (recibo/NC). Volta a
+//              confirmar no Moloni que ele é candidato e que não está ligado
+//              a outro registo; fica na auditoria.
+//   · absent → a administração confirma que o documento NÃO existe → volta a
+//              'failed'. Só depois da quarentena e nunca com id confirmado.
 // -----------------------------------------------------------------------------
 
 export type ReconcileTarget =
@@ -702,19 +953,35 @@ export type ReconcileResult =
   | { status: 'linked'; number: string }
   | { status: 'not-found' }
   | { status: 'ambiguous'; numbers: string[] }
+  | { status: 'candidates'; candidates: MoloniCandidate[] }
   | { status: 'released' }
+  | { status: 'too-early'; until: string }
+  | { status: 'exists'; documentId: number }
   | { status: 'not-needed' };
 
-const needsReconcile = (state: string | null | undefined, startedAt: Date | null | undefined) => {
-  const g = emissionGate(state ?? null, startedAt ?? null);
+const needsReconcile = (s: EmissionSnapshot) => {
+  if (s.createdDocumentId) return true;
+  const g = emissionGate(s.state ?? null, s.startedAt ?? null);
   return g === 'reconcile' || g === 'expired';
 };
+
+const pt = (d: Date) =>
+  new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', dateStyle: 'short', timeStyle: 'short' }).format(d);
+
+async function labelOf(documentId: number): Promise<string | null> {
+  try {
+    return (await documentLabel(documentId)).number;
+  } catch {
+    return null; // completa-se depois (fillMissingLabels)
+  }
+}
 
 export async function reconcileEmission(
   invoiceId: string,
   target: ReconcileTarget,
-  mode: 'search' | 'absent',
+  mode: 'search' | 'absent' | 'link',
   adminUserId: string,
+  documentId?: number,
 ): Promise<ReconcileResult> {
   await dbConnect();
   const inv = await Invoice.findById(invoiceId).lean();
@@ -730,37 +997,61 @@ export async function reconcileEmission(
       summary,
     });
   const resolved = { at: new Date(), by: new mongoose.Types.ObjectId(adminUserId) };
+  const refuseRelease = async (snap: EmissionSnapshot, label: string): Promise<ReconcileResult | null> => {
+    const d = releaseDecision(snap);
+    if (d.allowed) return null;
+    if (d.reason === 'created') {
+      await audit(`${label}: pedido para libertar RECUSADO — o Moloni confirmou a criação (id ${snap.createdDocumentId}).`);
+      return { status: 'exists', documentId: Number(snap.createdDocumentId) };
+    }
+    if (d.reason === 'quarantine') return { status: 'too-early', until: d.until!.toISOString() };
+    return { status: 'not-needed' };
+  };
 
+  // --- FATURA -------------------------------------------------------------------
   if (target.kind === 'invoice') {
     const em = inv.moloniEmission ?? null;
-    if (inv.moloniDocumentId || !needsReconcile(em?.state, em?.startedAt)) return { status: 'not-needed' };
-    const guard = { _id: inv._id, moloniDocumentId: null, 'moloniEmission.opId': em?.opId ?? null };
+    const snap: EmissionSnapshot = { state: em?.state, startedAt: em?.startedAt, sentAt: em?.sentAt, createdDocumentId: em?.createdDocumentId };
+    if (inv.moloniDocumentId || !em || !needsReconcile(snap)) return { status: 'not-needed' };
+    const guard = { _id: inv._id, moloniDocumentId: null, 'moloniEmission.opId': em.opId ?? null };
+    if (mode === 'link') return { status: 'not-needed' }; // a fatura encontra-se por referência
     if (mode === 'absent') {
-      const w = await Invoice.updateOne(guard, {
-        $set: {
-          'moloniEmission.state': 'failed',
-          'moloniEmission.lastError': 'Administração confirmou que não existe no Moloni.',
-          'moloniEmission.resolvedAt': resolved.at,
-          'moloniEmission.resolvedByUserId': resolved.by,
+      const refused = await refuseRelease(snap, 'Fatura por confirmar');
+      if (refused) return refused;
+      const w = await Invoice.updateOne(
+        { ...guard, 'moloniEmission.state': { $in: ['processing', 'reconciliation_required'] }, 'moloniEmission.createdDocumentId': null },
+        {
+          $set: {
+            'moloniEmission.state': 'failed',
+            'moloniEmission.lastError': 'Administração confirmou que não existe no Moloni.',
+            'moloniEmission.resolvedAt': resolved.at,
+            'moloniEmission.resolvedByUserId': resolved.by,
+          },
         },
-      });
+      );
       if (w.modifiedCount !== 1) return { status: 'not-needed' };
       await audit('Emissão Moloni por confirmar: a administração confirmou que a fatura NÃO existe no Moloni — pode emitir-se de novo.');
       return { status: 'released' };
     }
-    const hits = await findInvoicesByOurReference(invoiceOurReference(invoiceId));
-    if (hits.length === 0) return { status: 'not-found' };
-    if (hits.length > 1) {
-      await audit(`Emissão Moloni por confirmar: POSSÍVEL DUPLICADO — ${hits.map(h => h.number).join(', ')}.`);
-      return { status: 'ambiguous', numbers: hits.map(h => h.number) };
+    let hit: { documentId: number; number: string | null; atcud: string | null; setId: number | null } | null = null;
+    if (em.createdDocumentId) {
+      const l = await documentLabel(em.createdDocumentId).catch(() => ({ number: null, atcud: null }));
+      hit = { documentId: em.createdDocumentId, number: l.number, atcud: l.atcud, setId: null };
+    } else {
+      const hits = await findInvoicesByOurReference(invoiceOurReference(invoiceId));
+      if (hits.length === 0) return { status: 'not-found' };
+      if (hits.length > 1) {
+        await audit(`Emissão Moloni por confirmar: POSSÍVEL DUPLICADO — ${hits.map(h => h.number).join(', ')}.`);
+        return { status: 'ambiguous', numbers: hits.map(h => h.number) };
+      }
+      hit = hits[0];
     }
-    const h = hits[0];
     const w = await Invoice.updateOne(guard, {
       $set: {
-        moloniDocumentId: h.documentId,
-        moloniDocumentNumber: h.number,
-        atcud: h.atcud,
-        ...(h.setId != null ? { moloniDocumentSetId: h.setId } : {}),
+        moloniDocumentId: hit.documentId,
+        moloniDocumentNumber: hit.number,
+        atcud: hit.atcud,
+        ...(hit.setId != null ? { moloniDocumentSetId: hit.setId } : {}),
         'moloniEmission.state': null,
         'moloniEmission.lastError': null,
         'moloniEmission.resolvedAt': resolved.at,
@@ -769,102 +1060,247 @@ export async function reconcileEmission(
     });
     if (w.modifiedCount !== 1) return { status: 'not-needed' };
     await Invoice.updateOne({ _id: inv._id, status: 'awaiting-emission' }, { $set: { status: 'issued' } });
-    await audit(`Emissão Moloni reconciliada: a fatura ${h.number} já existia no Moloni e ficou associada (sem nova emissão).`);
+    const label = hit.number ?? `id ${hit.documentId}`;
+    await audit(`Emissão Moloni reconciliada: a fatura ${label} já existia no Moloni e ficou associada (sem nova emissão).`);
     await emitPendingReceipts(invoiceId);
-    return { status: 'linked', number: h.number };
+    return { status: 'linked', number: label };
   }
 
+  if (!inv.moloniDocumentId) return { status: 'not-needed' };
+  const invoiceDocumentId = inv.moloniDocumentId;
+
+  // --- RECIBO -------------------------------------------------------------------
   if (target.kind === 'receipt') {
     const p = (inv.payments ?? []).find(x => String(x._id) === target.paymentId);
-    if (!p || !inv.moloniDocumentId) return { status: 'not-needed' };
+    if (!p) return { status: 'not-needed' };
     if ((inv.moloniReceipts ?? []).some(r => String(r.paymentId) === target.paymentId)) return { status: 'not-needed' };
-    if (!needsReconcile(p.moloniReceiptState, p.moloniReceiptStartedAt)) return { status: 'not-needed' };
+    const snap: EmissionSnapshot = {
+      state: p.moloniReceiptState,
+      startedAt: p.moloniReceiptStartedAt,
+      sentAt: p.moloniReceiptSentAt,
+      createdDocumentId: p.moloniReceiptCreatedDocumentId,
+    };
+    if (!needsReconcile(snap)) return { status: 'not-needed' };
     const euros = `${(p.amountCents / 100).toFixed(2)} €`;
+    const paidOn = pt(new Date(p.paidAt));
     const guard = {
       _id: inv._id,
       'moloniReceipts.paymentId': { $ne: p._id },
       payments: { $elemMatch: { _id: p._id, moloniReceiptOpId: p.moloniReceiptOpId ?? null } },
     };
     if (mode === 'absent') {
-      const w = await Invoice.updateOne(guard, {
-        $set: { 'payments.$[p].moloniReceiptState': 'failed', 'payments.$[p].moloniReceiptError': 'Administração confirmou que não existe no Moloni.' },
-      }, { arrayFilters: [{ 'p._id': p._id }] });
+      const refused = await refuseRelease(snap, `Recibo de ${euros}`);
+      if (refused) return refused;
+      const w = await Invoice.updateOne(
+        { ...guard, payments: { $elemMatch: { _id: p._id, moloniReceiptOpId: p.moloniReceiptOpId ?? null, moloniReceiptCreatedDocumentId: null } } },
+        {
+          $set: { 'payments.$[p].moloniReceiptState': 'failed', 'payments.$[p].moloniReceiptError': 'Administração confirmou que não existe no Moloni.' },
+        },
+        { arrayFilters: [{ 'p._id': p._id }] },
+      );
       if (w.modifiedCount !== 1) return { status: 'not-needed' };
-      await audit(`Recibo de ${euros} por confirmar: a administração confirmou que NÃO existe no Moloni — pode emitir-se de novo.`);
+      await audit(`Recibo de ${euros} (${paidOn}) por confirmar: a administração confirmou que NÃO existe no Moloni — pode emitir-se de novo.`);
       return { status: 'released' };
     }
-    const already = new Set((inv.moloniReceipts ?? []).map(r => r.documentId));
-    const hits = (
-      await findReceiptCandidates({
-        clinicSlug: await clinicSlugOf(inv.clinicId),
-        customerId: await customerFor(inv),
-        date: lisbonDate(p.paidAt),
-        invoiceDocumentId: inv.moloniDocumentId,
-        valueCents: p.amountCents,
-      })
-    ).filter(h => !already.has(h.documentId));
-    if (hits.length === 0) return { status: 'not-found' };
-    if (hits.length > 1) {
-      await audit(`Recibo de ${euros} por confirmar: vários recibos possíveis no Moloni — ${hits.map(h => h.number).join(', ')}.`);
-      return { status: 'ambiguous', numbers: hits.map(h => h.number) };
+    // recibos já ligados a QUALQUER pagamento (não podem ser reutilizados)
+    const taken = async (ids: number[]) =>
+      new Set(
+        (
+          await Invoice.find({ 'moloniReceipts.documentId': { $in: ids } })
+            .select('moloniReceipts.documentId')
+            .lean()
+        ).flatMap(d => (d.moloniReceipts ?? []).map(r => r.documentId)),
+      );
+    const link = async (docId: number, how: string): Promise<ReconcileResult> => {
+      if ((await taken([docId])).has(docId)) return { status: 'not-needed' };
+      const number = (await labelOf(docId)) ?? null;
+      const w = await Invoice.updateOne(
+        { ...guard, 'moloniReceipts.documentId': { $ne: docId } },
+        {
+          $push: { moloniReceipts: { paymentId: p._id, documentId: docId, number, createdAt: new Date() } },
+          $set: {
+            'payments.$[p].moloniReceiptState': null,
+            'payments.$[p].moloniReceiptError': null,
+            'payments.$[p].moloniReceiptCreatedDocumentId': null,
+          },
+        },
+        { arrayFilters: [{ 'p._id': p._id }] },
+      );
+      if (w.modifiedCount !== 1) return { status: 'not-needed' };
+      await audit(`Recibo reconciliado: ${number ?? `id ${docId}`} associado ao pagamento de ${euros} de ${paidOn} (${how}; sem nova emissão).`);
+      return { status: 'linked', number: number ?? `id ${docId}` };
+    };
+    // o Moloni confirmou a criação: o id é deste pagamento
+    if (p.moloniReceiptCreatedDocumentId) {
+      if (mode === 'link' && documentId != null && documentId !== p.moloniReceiptCreatedDocumentId) return { status: 'not-needed' };
+      return link(p.moloniReceiptCreatedDocumentId, 'id devolvido pelo Moloni na emissão');
     }
-    const h = hits[0];
-    const w = await Invoice.updateOne(guard, {
-      $push: { moloniReceipts: { paymentId: p._id, documentId: h.documentId, number: h.number, createdAt: new Date() } },
-      $set: { 'payments.$[p].moloniReceiptState': null, 'payments.$[p].moloniReceiptError': null },
-    }, { arrayFilters: [{ 'p._id': p._id }] });
-    if (w.modifiedCount !== 1) return { status: 'not-needed' };
-    await audit(`Recibo reconciliado: ${h.number} (${euros}) já existia no Moloni e ficou associado ao pagamento (sem nova emissão).`);
-    return { status: 'linked', number: h.number };
+    const all = await findAssociatedCandidates({
+      kind: 'receipts',
+      clinicSlug: await clinicSlugOf(inv.clinicId),
+      customerId: await customerFor(inv),
+      date: lisbonDate(p.paidAt),
+      invoiceDocumentId,
+      valueCents: p.amountCents,
+    });
+    const used = await taken(all.map(c => c.documentId));
+    const candidates = all.filter(c => !used.has(c.documentId));
+    if (mode === 'search') return candidates.length ? { status: 'candidates', candidates } : { status: 'not-found' };
+    // link: só um documento que é candidato AGORA
+    const chosen = candidates.find(c => c.documentId === documentId);
+    if (!chosen) return { status: 'not-needed' };
+    const twins = (inv.payments ?? []).filter(
+      x => String(x._id) !== String(p._id) && x.amountCents === p.amountCents && lisbonDate(x.paidAt) === lisbonDate(p.paidAt),
+    ).length;
+    return link(
+      chosen.documentId,
+      `decisão da administração entre ${candidates.length} candidato(s)${twins ? `; atenção: ${twins} outro(s) pagamento(s) de ${euros} no mesmo dia nesta fatura` : ''}`,
+    );
   }
 
-  // nota de crédito: só confirmação manual (a API não dá forma segura de a
-  // encontrar); a administração vê no Moloni e decide
+  // --- NOTA DE CRÉDITO --------------------------------------------------------------
   const cn = (inv.creditNotes ?? []).find(c => String(c._id) === target.creditNoteId);
-  if (!cn || cn.moloniDocumentId || !needsReconcile(cn.moloniState, cn.moloniStartedAt)) return { status: 'not-needed' };
-  if (mode === 'search') return { status: 'not-found' };
-  const w = await Invoice.updateOne(
-    { _id: inv._id, creditNotes: { $elemMatch: { _id: cn._id, moloniDocumentId: null } } },
-    { $set: { 'creditNotes.$.moloniState': 'failed', 'creditNotes.$.moloniError': 'Administração confirmou que não existe no Moloni.' } },
-  );
-  if (w.modifiedCount !== 1) return { status: 'not-needed' };
-  await audit(`Nota de crédito de ${(cn.totalCents / 100).toFixed(2)} € por confirmar: a administração confirmou que NÃO existe no Moloni — pode enviar-se de novo.`);
-  return { status: 'released' };
+  if (!cn || cn.moloniDocumentId) return { status: 'not-needed' };
+  const snap: EmissionSnapshot = {
+    state: cn.moloniState,
+    startedAt: cn.moloniStartedAt,
+    sentAt: cn.moloniSentAt,
+    createdDocumentId: cn.moloniCreatedDocumentId,
+  };
+  if (!needsReconcile(snap)) return { status: 'not-needed' };
+  const euros = `${(cn.totalCents / 100).toFixed(2)} €`;
+  const guard = {
+    _id: inv._id,
+    creditNotes: { $elemMatch: { _id: cn._id, moloniDocumentId: null, moloniOpId: cn.moloniOpId ?? null } },
+  };
+  const opts = { arrayFilters: [{ 'c._id': cn._id }] };
+  if (mode === 'absent') {
+    const refused = await refuseRelease(snap, `Nota de crédito de ${euros}`);
+    if (refused) return refused;
+    const w = await Invoice.updateOne(
+      { _id: inv._id, creditNotes: { $elemMatch: { _id: cn._id, moloniDocumentId: null, moloniOpId: cn.moloniOpId ?? null, moloniCreatedDocumentId: null } } },
+      { $set: { 'creditNotes.$[c].moloniState': 'failed', 'creditNotes.$[c].moloniError': 'Administração confirmou que não existe no Moloni.' } },
+      opts,
+    );
+    if (w.modifiedCount !== 1) return { status: 'not-needed' };
+    await audit(`Nota de crédito de ${euros} por confirmar: a administração confirmou que NÃO existe no Moloni — pode enviar-se de novo.`);
+    return { status: 'released' };
+  }
+  const takenNc = async (id: number) =>
+    !!(await Invoice.exists({ creditNotes: { $elemMatch: { moloniDocumentId: id } } }));
+  const linkNc = async (docId: number, how: string): Promise<ReconcileResult> => {
+    if (await takenNc(docId)) return { status: 'not-needed' };
+    const number = await labelOf(docId);
+    const w = await Invoice.updateOne(
+      guard,
+      {
+        $set: {
+          'creditNotes.$[c].moloniDocumentId': docId,
+          'creditNotes.$[c].moloniDocumentNumber': number,
+          'creditNotes.$[c].moloniState': null,
+          'creditNotes.$[c].moloniError': null,
+          'creditNotes.$[c].moloniCreatedDocumentId': null,
+        },
+      },
+      opts,
+    );
+    if (w.modifiedCount !== 1) return { status: 'not-needed' };
+    if (cn.kind === 'void' || cn.kind === 'total')
+      await Invoice.updateOne({ _id: inv._id, creditNoteMoloniId: null }, { $set: { creditNoteMoloniId: docId } });
+    await audit(`Nota de crédito reconciliada: ${number ?? `id ${docId}`} (${euros}) associada à fatura ${inv.moloniDocumentNumber ?? ''} (${how}; sem nova emissão).`);
+    return { status: 'linked', number: number ?? `id ${docId}` };
+  };
+  if (cn.moloniCreatedDocumentId) {
+    if (mode === 'link' && documentId != null && documentId !== cn.moloniCreatedDocumentId) return { status: 'not-needed' };
+    return linkNc(cn.moloniCreatedDocumentId, 'id devolvido pelo Moloni na emissão');
+  }
+  const all = await findAssociatedCandidates({
+    kind: 'creditNotes',
+    clinicSlug: await clinicSlugOf(inv.clinicId),
+    customerId: await customerFor(inv),
+    date: lisbonDate(new Date(cn.moloniStartedAt ?? cn.createdAt)),
+    invoiceDocumentId,
+    valueCents: cn.totalCents,
+  });
+  const candidates: MoloniCandidate[] = [];
+  for (const c of all) if (!(await takenNc(c.documentId))) candidates.push(c);
+  if (mode === 'search') return candidates.length ? { status: 'candidates', candidates } : { status: 'not-found' };
+  const chosen = candidates.find(c => c.documentId === documentId);
+  if (!chosen) return { status: 'not-needed' };
+  return linkNc(chosen.documentId, `decisão da administração entre ${candidates.length} candidato(s)`);
 }
 
 /** Itens desta fatura com emissão por confirmar (para a página da fatura) */
 export function pendingReconciliations(inv: {
   moloniDocumentId?: number | null;
-  moloniEmission?: { state?: string | null; startedAt?: Date | null; lastError?: string | null } | null;
-  payments?: { _id: unknown; amountCents: number; moloniReceiptState?: string | null; moloniReceiptStartedAt?: Date | null; moloniReceiptError?: string | null }[] | null;
+  moloniEmission?: { state?: string | null; startedAt?: Date | null; sentAt?: Date | null; createdDocumentId?: number | null; lastError?: string | null } | null;
+  payments?: {
+    _id: unknown;
+    amountCents: number;
+    moloniReceiptState?: string | null;
+    moloniReceiptStartedAt?: Date | null;
+    moloniReceiptSentAt?: Date | null;
+    moloniReceiptCreatedDocumentId?: number | null;
+    moloniReceiptError?: string | null;
+  }[] | null;
   moloniReceipts?: { paymentId: unknown }[] | null;
-  creditNotes?: { _id: unknown; totalCents: number; moloniDocumentId?: number | null; moloniState?: string | null; moloniStartedAt?: Date | null; moloniError?: string | null }[] | null;
-}, now = Date.now()): { key: string; label: string; error: string | null; target: ReconcileTarget }[] {
-  const out: { key: string; label: string; error: string | null; target: ReconcileTarget }[] = [];
-  const em = inv.moloniEmission;
-  const pending = (state?: string | null, at?: Date | null) => {
-    const g = emissionGate(state ?? null, at ?? null, now);
-    return g === 'reconcile' || g === 'expired';
+  creditNotes?: {
+    _id: unknown;
+    totalCents: number;
+    moloniDocumentId?: number | null;
+    moloniState?: string | null;
+    moloniStartedAt?: Date | null;
+    moloniSentAt?: Date | null;
+    moloniCreatedDocumentId?: number | null;
+    moloniError?: string | null;
+  }[] | null;
+}, now = Date.now()): { key: string; label: string; error: string | null; target: ReconcileTarget; releaseFrom: string | null; created: boolean }[] {
+  const out: { key: string; label: string; error: string | null; target: ReconcileTarget; releaseFrom: string | null; created: boolean }[] = [];
+  const info = (s: EmissionSnapshot) => {
+    if (s.createdDocumentId) return { pending: true, releaseFrom: null, created: true };
+    const g = emissionGate(s.state ?? null, s.startedAt ?? null, now);
+    if (g !== 'reconcile' && g !== 'expired') return { pending: false, releaseFrom: null, created: false };
+    // expirado sem nunca ter enviado: liberta-se sozinho na próxima tentativa
+    if (g === 'expired' && sendStatus(s.sentAt) === 'not-sent') return { pending: false, releaseFrom: null, created: false };
+    const d = releaseDecision(s, now);
+    return { pending: true, releaseFrom: !d.allowed && d.reason === 'quarantine' && d.until ? d.until.toISOString() : null, created: false };
   };
-  if (!inv.moloniDocumentId && em && pending(em.state, em.startedAt))
-    out.push({ key: 'invoice', label: 'Fatura', error: em.lastError ?? null, target: { kind: 'invoice' } });
+  const em = inv.moloniEmission;
+  if (!inv.moloniDocumentId && em) {
+    const i = info(em);
+    if (i.pending)
+      out.push({ key: 'invoice', label: 'Fatura', error: em.lastError ?? null, target: { kind: 'invoice' }, releaseFrom: i.releaseFrom, created: i.created });
+  }
   const linked = new Set((inv.moloniReceipts ?? []).map(r => String(r.paymentId)));
   for (const p of inv.payments ?? []) {
-    if (linked.has(String(p._id)) || !pending(p.moloniReceiptState, p.moloniReceiptStartedAt)) continue;
+    if (linked.has(String(p._id))) continue;
+    const i = info({
+      state: p.moloniReceiptState,
+      startedAt: p.moloniReceiptStartedAt,
+      sentAt: p.moloniReceiptSentAt,
+      createdDocumentId: p.moloniReceiptCreatedDocumentId,
+    });
+    if (!i.pending) continue;
     out.push({
       key: `receipt-${String(p._id)}`,
       label: `Recibo de ${(p.amountCents / 100).toFixed(2).replace('.', ',')} €`,
       error: p.moloniReceiptError ?? null,
       target: { kind: 'receipt', paymentId: String(p._id) },
+      releaseFrom: i.releaseFrom,
+      created: i.created,
     });
   }
   for (const c of inv.creditNotes ?? []) {
-    if (c.moloniDocumentId || !pending(c.moloniState, c.moloniStartedAt)) continue;
+    if (c.moloniDocumentId) continue;
+    const i = info({ state: c.moloniState, startedAt: c.moloniStartedAt, sentAt: c.moloniSentAt, createdDocumentId: c.moloniCreatedDocumentId });
+    if (!i.pending) continue;
     out.push({
       key: `cn-${String(c._id)}`,
       label: `Nota de crédito de ${(c.totalCents / 100).toFixed(2).replace('.', ',')} €`,
       error: c.moloniError ?? null,
       target: { kind: 'creditNote', creditNoteId: String(c._id) },
+      releaseFrom: i.releaseFrom,
+      created: i.created,
     });
   }
   return out;

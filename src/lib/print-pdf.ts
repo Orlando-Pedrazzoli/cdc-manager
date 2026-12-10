@@ -14,14 +14,17 @@ export async function printPdf(
   let blobUrl: string;
   let receipts: { expected: number; included: number } | undefined;
   try {
-    const res = await fetch(url, { cache: 'no-store' });
+    // 10/12/2026 (P2): nunca fica à espera para sempre
+    const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(75_000) });
     if (!res.ok) return { error: (await res.text()) || `Erro ${res.status}` };
     // 10/12/2026: fatura + recibos — quantos deviam vir e quantos vieram
     const exp = res.headers.get('X-Recibos-Esperados');
     const inc = res.headers.get('X-Recibos-Incluidos');
     if (exp !== null && inc !== null) receipts = { expected: Number(exp), included: Number(inc) };
     blobUrl = URL.createObjectURL(await res.blob());
-  } catch {
+  } catch (e) {
+    if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError'))
+      return { error: 'O PDF demorou demasiado. Tente imprimir de novo (nada foi emitido).' };
     return { error: 'Sem ligação para obter o PDF.' };
   }
   const frame = document.createElement('iframe');

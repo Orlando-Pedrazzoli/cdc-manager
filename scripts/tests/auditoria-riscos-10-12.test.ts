@@ -108,7 +108,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
   // --- P0: o código usa as atualizações condicionais -------------------------
   const emSrc = readFileSync('src/lib/moloni-emission.ts', 'utf8');
-  assert.ok(emSrc.includes("'moloniEmission.state': 'processing'"));
+  // (10/12, 2.ª passagem) o direito de emitir vive em claimSlot, comum aos 3 documentos
+  assert.ok(emSrc.includes("state: 'processing', opId, startedAt: new Date(claimedAt), sentAt: null"));
   assert.ok(emSrc.includes("'moloniReceipts.paymentId': { $ne: p._id }"));
   // dois arrays na consulta: o recibo do pagamento certo via arrayFilters
   assert.ok(!emSrc.includes("'payments.$."), 'nada de posicional $ nos pagamentos');
