@@ -160,6 +160,15 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   assert.ok(!k22.includes("c.motivo === 'repor' || sameOne"), 'nome + data já não repõe sozinho');
   assert.ok(k22.includes('--apply exige --aprovado-por'));
 
+  // --- 10/12: recibos automáticos só desde 08/12 às 17:00 -------------------
+  assert.equal(m.paymentGetsAutomaticReceipt(new Date('2026-12-08T16:35:34Z')), false); // registado à mão
+  assert.equal(m.paymentGetsAutomaticReceipt(new Date('2026-12-08T17:00:00Z')), true);
+  assert.equal(m.paymentGetsAutomaticReceipt(new Date('2026-12-09T15:10:00Z')), true); // RE COL2026/61
+  assert.equal(m.paymentGetsAutomaticReceipt(null), false);
+  assert.ok(emSrc.includes('paymentGetsAutomaticReceipt(p.paidAt)'));
+  assert.ok(readFileSync('src/app/admin/faturacao/[id]/page.tsx', 'utf8').includes('paymentGetsAutomaticReceipt(p.paidAt as Date)'));
+  assert.ok(route.includes('paymentGetsAutomaticReceipt(p.paidAt as Date)'));
+
   console.log('auditoria-riscos-10-12: ok');
 })().catch(e => {
   console.error(e);

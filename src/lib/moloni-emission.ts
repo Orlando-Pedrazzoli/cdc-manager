@@ -43,6 +43,7 @@ import {
   documentLabel,
   findInvoicesByOurReference,
   findReceiptCandidates,
+  paymentGetsAutomaticReceipt,
   type EmitLine,
 } from '@/lib/moloni';
 import {
@@ -395,7 +396,11 @@ export async function emitPendingReceipts(
     const done = new Set(
       (inv.moloniReceipts ?? []).map(r => String(r.paymentId)),
     );
-    const todo = (inv.payments ?? []).filter(p => !done.has(String(p._id)));
+    // 10/12/2026: só pagamentos desde a ligação dos recibos automáticos
+    // (os anteriores foram registados à mão no Moloni)
+    const todo = (inv.payments ?? []).filter(
+      p => !done.has(String(p._id)) && paymentGetsAutomaticReceipt(p.paidAt),
+    );
     // Documentos anteriores à Fase 5C (sem payments) não geram recibo aqui
     if (todo.length === 0) return { issued, errors };
 

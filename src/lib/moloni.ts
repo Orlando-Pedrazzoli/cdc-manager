@@ -91,6 +91,22 @@ export function moloniEmitsReceipts(): boolean {
     Object.keys(jsonMap(process.env.MOLONI_PAYMENT_METHODS)).length > 0
   );
 }
+/**
+ * 10/12/2026: os recibos automáticos foram ligados a 08/12/2026 às 17:00
+ * (MOLONI_RECEIPTS=on). Os pagamentos ANTERIORES foram registados à mão no
+ * Moloni — nunca recebem recibo daqui (seria um recibo duplicado). Pode
+ * mudar-se com MOLONI_RECEIPTS_FROM (data ISO).
+ */
+export function automaticReceiptsFrom(): Date {
+  const d = new Date(process.env.MOLONI_RECEIPTS_FROM || '2026-12-08T17:00:00Z');
+  return Number.isNaN(d.getTime()) ? new Date('2026-12-08T17:00:00Z') : d;
+}
+/** Este pagamento recebe recibo automático? (só os registados depois da ligação) */
+export function paymentGetsAutomaticReceipt(paidAt: Date | string | null | undefined): boolean {
+  if (!paidAt) return false;
+  const t = new Date(paidAt).getTime();
+  return !Number.isNaN(t) && t >= automaticReceiptsFrom().getTime();
+}
 export const companyId = () => Number(process.env.MOLONI_COMPANY_ID) || 0;
 const exemption = () => process.env.MOLONI_EXEMPTION_REASON || 'M07';
 function jsonMap(raw: string | undefined): Record<string, number> {

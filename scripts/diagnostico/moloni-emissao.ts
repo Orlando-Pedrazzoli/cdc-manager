@@ -8,8 +8,9 @@
 //     ('processing' há mais de 3 min) — faturas, recibos, notas de crédito;
 //   · faturas com pagamento, total > 0, sem documento Moloni há mais de 30 min;
 //   · faturas/recibos/NC com id Moloni mas sem número;
-//   · pagamentos de faturas emitidas sem recibo (desde --desde, por omissão
-//     08/12/2026, dia em que os recibos automáticos foram ligados);
+//   · pagamentos de faturas emitidas sem recibo (desde --desde; por omissão
+//     08/12/2026 às 17:00, quando os recibos automáticos foram ligados —
+//     os anteriores foram registados à mão no Moloni);
 //   · o mesmo documento Moloni associado a dois registos do CDC.
 // Com --moloni (lê a API do Moloni, dia a dia entre --de e --ate):
 //   · faturas e recibos do Moloni que o CDC não conhece (externo sem
@@ -24,7 +25,7 @@ import { writeFileSync } from 'node:fs';
 import mongoose from 'mongoose';
 import { dbConnect } from '@/lib/mongodb';
 import Invoice from '@/models/Invoice';
-import { moloni, companyId } from '@/lib/moloni';
+import { moloni, companyId, automaticReceiptsFrom } from '@/lib/moloni';
 import { emissionGate } from '@/lib/moloni-emission';
 
 const arg = (name: string) => {
@@ -32,6 +33,7 @@ const arg = (name: string) => {
   return i > 0 ? process.argv[i + 1] : undefined;
 };
 const flag = (name: string) => process.argv.includes(`--${name}`);
+// --moloni precisa das credenciais MOLONI_* (estão na Vercel, não no .env.local)
 
 type Row = { tipo: string; fatura: string; documento: string; detalhe: string };
 
@@ -40,7 +42,8 @@ async function main() {
   const rows: Row[] = [];
   const add = (tipo: string, fatura: unknown, documento: unknown, detalhe: string) =>
     rows.push({ tipo, fatura: String(fatura ?? ''), documento: String(documento ?? ''), detalhe });
-  const since = new Date(`${arg('desde') ?? '2026-12-08'}T00:00:00Z`);
+  // pagamentos sem recibo: só desde a ligação dos recibos automáticos
+  const since = arg('desde') ? new Date(`${arg('desde')}T00:00:00Z`) : automaticReceiptsFrom();
   const now = Date.now();
 
   const invs = await Invoice.find({})
