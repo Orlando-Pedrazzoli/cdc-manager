@@ -101,15 +101,21 @@ export const PDF_MAX_BYTES = 8 * 1024 * 1024;
 /** Página HTML de download: muito mais pequena */
 const HTML_MAX_BYTES = 512 * 1024;
 
-/** Só se seguem ligações do próprio Moloni (moloni.pt/.com/…, e subdomínios) */
+/**
+ * Só se seguem ligações do próprio Moloni (moloni.pt/.com/…, e subdomínios),
+ * e só por HTTPS (10/12/2026, correções adicionais: documentos fiscais nunca
+ * por HTTP, mesmo num domínio legítimo).
+ */
 export function isMoloniHost(url: string): boolean {
   try {
     const u = new URL(url);
-    return (u.protocol === 'https:' || u.protocol === 'http:') && /(^|\.)moloni\.[a-z]{2,3}$/i.test(u.hostname);
+    return u.protocol === 'https:' && !u.username && !u.password && /(^|\.)moloni\.[a-z]{2,3}$/i.test(u.hostname);
   } catch {
     return false;
   }
 }
+/** Redirecionamentos seguidos no máximo (cada destino validado ANTES do pedido) */
+export const PDF_MAX_REDIRECTS = 5;
 
 /** Lê o corpo até `max` bytes; aborta (e liberta a ligação) se passar */
 export async function readCapped(res: Response, max: number): Promise<Uint8Array> {
@@ -155,25 +161,53 @@ export function pdfContentKind(contentType: string | null): 'pdf' | 'html' | 'ot
 }
 
 async function getWithLimits(url: string, signal: AbortSignal) {
-  if (!isMoloniHost(url)) {
-    console.error('[fatura pdf] ligação fora do Moloni recusada:', (() => { try { return new URL(url).hostname; } catch { return '?'; } })());
-    throw new Error('Ligação do PDF fora do Moloni — recusada.');
+  let current = url;
+  for (let hop = 0; ; hop++) {
+    if (!isMoloniHost(current)) {
+      console.error('[fatura pdf] ligação recusada (fora do Moloni ou sem HTTPS):', (() => {
+        try {
+          const u = new URL(current);
+          return `${u.protocol}//${u.hostname}`;
+        } catch {
+          return '?';
+        }
+      })());
+      throw new Error(
+        hop === 0
+          ? 'Ligação do PDF fora do Moloni ou sem HTTPS — recusada.'
+          : 'O Moloni redirecionou o PDF para fora do Moloni ou para HTTP — recusado.',
+      );
+    }
+    let res: Response;
+    try {
+      // redirecionamentos à mão: o destino é validado antes de ser pedido
+      res = await fetch(current, { cache: 'no-store', redirect: 'manual', signal });
+    } catch (e) {
+      throw new Error(
+        e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
+          ? 'O Moloni não entregou o PDF a tempo. Tente imprimir de novo.'
+          : 'Sem ligação ao Moloni para obter o PDF.',
+      );
+    }
+    if (res.status >= 300 && res.status < 400 && res.status !== 304) {
+      const loc = res.headers.get('location');
+      await res.body?.cancel().catch(() => undefined);
+      if (!loc) throw new Error(`O Moloni respondeu ${res.status} sem destino.`);
+      if (hop + 1 > PDF_MAX_REDIRECTS) throw new Error('O Moloni redirecionou o PDF demasiadas vezes — recusado.');
+      try {
+        current = new URL(loc, current).toString();
+      } catch {
+        throw new Error('O Moloni redirecionou o PDF para um endereço inválido — recusado.');
+      }
+      continue;
+    }
+    // (defesa) a URL final também tem de ser Moloni + HTTPS
+    if (res.url && !isMoloniHost(res.url)) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new Error('O Moloni redirecionou o PDF para fora do Moloni ou para HTTP — recusado.');
+    }
+    return Object.assign(res, { finalUrl: current });
   }
-  let res: Response;
-  try {
-    res = await fetch(url, { cache: 'no-store', redirect: 'follow', signal });
-  } catch (e) {
-    throw new Error(
-      e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
-        ? 'O Moloni não entregou o PDF a tempo. Tente imprimir de novo.'
-        : 'Sem ligação ao Moloni para obter o PDF.',
-    );
-  }
-  if (res.url && !isMoloniHost(res.url)) {
-    await res.body?.cancel().catch(() => undefined);
-    throw new Error('O Moloni redirecionou o PDF para fora do Moloni — recusado.');
-  }
-  return res;
 }
 
 /**
@@ -200,7 +234,7 @@ export async function fetchMoloniPdf(url: string, timeoutMs = PDF_FETCH_TIMEOUT_
   if (isPdf(firstBytes)) return firstBytes;
   if (kind !== 'html') throw new Error('O Moloni não devolveu um PDF.');
   const html = new TextDecoder('utf-8').decode(firstBytes);
-  const dl = findMoloniDownloadHref(html, first.url || url);
+  const dl = findMoloniDownloadHref(html, first.finalUrl);
   if (!dl) throw new Error('A página do Moloni não tem o link do PDF.');
   const second = await getWithLimits(dl, signal);
   if (!second.ok) {

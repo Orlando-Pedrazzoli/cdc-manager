@@ -29,6 +29,8 @@ import { logAudit } from '@/lib/audit';
 import Clinic from '@/models/Clinic';
 import Doctor from '@/models/Doctor';
 import Invoice, { type InvoiceDoc } from '@/models/Invoice';
+import { MoloniDocumentLink, moloniLinkKey, type MoloniLinkKind } from '@/models/MoloniDocumentLink';
+import { isReinforcedConfirmation } from '@/lib/reinforced-confirmation';
 import Patient from '@/models/Patient';
 import Procedure from '@/models/Procedure';
 import TreatmentType from '@/models/TreatmentType';
@@ -44,6 +46,7 @@ import {
   documentLabel,
   findInvoicesByOurReference,
   findAssociatedCandidates,
+  companyId,
   paymentGetsAutomaticReceipt,
   MoloniNotSentError,
   MOLONI_TIMEOUT_MS,
@@ -239,16 +242,26 @@ export interface EmissionSnapshot {
 export function releaseDecision(
   s: EmissionSnapshot,
   now = Date.now(),
-): { allowed: true } | { allowed: false; reason: 'created' | 'active' | 'quarantine' | 'not-pending'; until?: Date } {
+): { allowed: true } | { allowed: false; reason: 'created' | 'active' | 'quarantine' | 'not-pending' | 'unknown-start'; until?: Date } {
   if (s.createdDocumentId) return { allowed: false, reason: 'created' };
   const gate = emissionGate(s.state ?? null, s.startedAt ?? null, now);
   if (gate === 'claim') return { allowed: false, reason: 'not-pending' };
   if (gate === 'busy') return { allowed: false, reason: 'active' };
+  // `sentAt` null EXPLÍCITO só é gravado pelo claim (que também grava
+  // startedAt): prova fiável de que o pedido de criação nunca saiu
   if (sendStatus(s.sentAt) === 'not-sent') return { allowed: true };
-  if (!s.startedAt) return { allowed: true };
-  const until = new Date(new Date(s.startedAt).getTime() + RELEASE_QUARANTINE_MS);
+  // 10/12/2026 (correções adicionais, P2): a ausência de datas NUNCA prova
+  // que nada foi criado. A quarentena conta do início; sem início, de
+  // `sentAt` (data real e posterior ao início). Sem nenhuma das duas não há
+  // de onde contar → só com liberação reforçada (verificação no Moloni +
+  // confirmação escrita da administração). Nenhuma data é inventada.
+  const base = s.startedAt ?? (sendStatus(s.sentAt) === 'sent' ? s.sentAt : null);
+  if (!base) return { allowed: false, reason: 'unknown-start' };
+  const until = new Date(new Date(base).getTime() + RELEASE_QUARANTINE_MS);
   return now >= until.getTime() ? { allowed: true } : { allowed: false, reason: 'quarantine', until };
 }
+
+export { REINFORCED_CONFIRMATION, isReinforcedConfirmation } from '@/lib/reinforced-confirmation';
 
 // --- "slot" = o sítio onde vive o estado de emissão de um documento ----------
 type Logical = 'state' | 'opId' | 'startedAt' | 'sentAt' | 'created' | 'error';
@@ -957,7 +970,103 @@ export type ReconcileResult =
   | { status: 'released' }
   | { status: 'too-early'; until: string }
   | { status: 'exists'; documentId: number }
-  | { status: 'not-needed' };
+  | { status: 'not-needed' }
+  /** registo antigo sem data de início: só com liberação reforçada */
+  | { status: 'needs-reinforced' }
+  /** liberação reforçada recusada: a procura no Moloni encontrou documentos */
+  | { status: 'found-in-moloni'; numbers: string[] }
+  /** o documento já está associado a outro registo do CDC */
+  | { status: 'taken' }
+  /** outro documento desta fatura está a ser emitido / associado agora */
+  | { status: 'busy' };
+
+// --- Associação exclusiva (10/12/2026, correções adicionais, P1) -------------
+// Um documento Moloni (recibo / NC) só pode ficar associado a UM registo do
+// CDC. O registo em MoloniDocumentLink (chave única no _id) e a associação na
+// fatura gravam-se na MESMA transação MongoDB: duas instâncias em paralelo →
+// uma falha com chave duplicada (ou conflito de escrita) e nada dela fica.
+// Se a transação falhar a meio, não fica nada gravado → nada a recuperar.
+// Associações históricas (só na fatura) são verificadas antes e DENTRO da
+// transação; não são alteradas.
+let linkCollectionReady = false;
+async function ensureLinkCollection() {
+  if (linkCollectionReady) return;
+  // cria a coleção (vazia, sem índices além do _id) fora da transação
+  await MoloniDocumentLink.createCollection().catch((e: { code?: number; codeName?: string }) => {
+    if (e?.code !== 48 && e?.codeName !== 'NamespaceExists') throw e;
+  });
+  linkCollectionReady = true;
+}
+
+const TAKEN = 'MOLONI_LINK_TAKEN';
+const NOT_APPLIED = 'MOLONI_LINK_NOT_APPLIED';
+const isDuplicateKey = (e: unknown) => (e as { code?: number })?.code === 11000;
+
+export type ExclusiveLinkOutcome = 'linked' | 'already' | 'taken' | 'not-applied';
+
+/**
+ * Associa o documento `documentId` ao registo `targetId` de forma exclusiva e
+ * idempotente. `historicallyTaken` procura associações nas faturas (as
+ * anteriores a este registo); `apply` faz a atualização condicional na fatura
+ * e devolve se alterou (dentro da transação).
+ */
+export async function linkMoloniDocumentExclusively(o: {
+  companyId: number;
+  kind: MoloniLinkKind;
+  documentId: number;
+  invoiceId: mongoose.Types.ObjectId;
+  targetId: mongoose.Types.ObjectId;
+  adminUserId: string;
+  how: string;
+  historicallyTaken: (session?: mongoose.ClientSession) => Promise<boolean>;
+  apply: (session: mongoose.ClientSession) => Promise<boolean>;
+}): Promise<ExclusiveLinkOutcome> {
+  const key = moloniLinkKey(o.companyId, o.kind, o.documentId);
+  const sameTarget = (d: { invoiceId?: unknown; targetId?: unknown } | null) =>
+    !!d && String(d.invoiceId) === String(o.invoiceId) && String(d.targetId) === String(o.targetId);
+  const existing = await MoloniDocumentLink.findById(key).lean();
+  if (existing) return sameTarget(existing) ? 'already' : 'taken';
+  if (await o.historicallyTaken()) {
+    // pode ser a associação que outra tentativa para o MESMO destino acabou
+    // de gravar (idempotente) — o registo único diz de quem é
+    return sameTarget(await MoloniDocumentLink.findById(key).lean()) ? 'already' : 'taken';
+  }
+  await ensureLinkCollection();
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await MoloniDocumentLink.create(
+        [
+          {
+            _id: key,
+            companyId: o.companyId,
+            kind: o.kind,
+            documentId: o.documentId,
+            invoiceId: o.invoiceId,
+            targetId: o.targetId,
+            linkedAt: new Date(),
+            linkedByUserId: new mongoose.Types.ObjectId(o.adminUserId),
+            how: o.how.slice(0, 300),
+          },
+        ],
+        { session },
+      );
+      if (await o.historicallyTaken(session)) throw new Error(TAKEN);
+      if (!(await o.apply(session))) throw new Error(NOT_APPLIED);
+    });
+    return 'linked';
+  } catch (e) {
+    if (e instanceof Error && e.message === TAKEN) return 'taken';
+    if (e instanceof Error && e.message === NOT_APPLIED) return 'not-applied';
+    if (isDuplicateKey(e)) {
+      const now = await MoloniDocumentLink.findById(key).lean();
+      return sameTarget(now) ? 'already' : 'taken';
+    }
+    throw e; // a transação foi abortada: nada ficou gravado
+  } finally {
+    await session.endSession();
+  }
+}
 
 const needsReconcile = (s: EmissionSnapshot) => {
   if (s.createdDocumentId) return true;
@@ -979,9 +1088,10 @@ async function labelOf(documentId: number): Promise<string | null> {
 export async function reconcileEmission(
   invoiceId: string,
   target: ReconcileTarget,
-  mode: 'search' | 'absent' | 'link',
+  mode: 'search' | 'absent' | 'link' | 'absent-confirmed',
   adminUserId: string,
   documentId?: number,
+  confirmation?: string,
 ): Promise<ReconcileResult> {
   await dbConnect();
   const inv = await Invoice.findById(invoiceId).lean();
@@ -997,7 +1107,16 @@ export async function reconcileEmission(
       summary,
     });
   const resolved = { at: new Date(), by: new mongoose.Types.ObjectId(adminUserId) };
-  const refuseRelease = async (snap: EmissionSnapshot, label: string): Promise<ReconcileResult | null> => {
+  /**
+   * Pode libertar? null = sim (normal); 'reinforced' = sim, liberação
+   * reforçada de um registo antigo sem data de início (verificado no Moloni
+   * agora, sem resultados, e com a confirmação escrita); senão, a recusa.
+   */
+  const refuseRelease = async (
+    snap: EmissionSnapshot,
+    label: string,
+    moloniCheck: () => Promise<ReconcileResult | null>,
+  ): Promise<ReconcileResult | 'reinforced' | null> => {
     const d = releaseDecision(snap);
     if (d.allowed) return null;
     if (d.reason === 'created') {
@@ -1005,8 +1124,19 @@ export async function reconcileEmission(
       return { status: 'exists', documentId: Number(snap.createdDocumentId) };
     }
     if (d.reason === 'quarantine') return { status: 'too-early', until: d.until!.toISOString() };
+    if (d.reason === 'unknown-start') {
+      if (mode !== 'absent-confirmed' || !isReinforcedConfirmation(confirmation)) return { status: 'needs-reinforced' };
+      const found = await moloniCheck();
+      if (found) {
+        await audit(`${label}: liberação reforçada RECUSADA — a procura no Moloni encontrou documento(s) possível(is).`);
+        return found;
+      }
+      return 'reinforced';
+    }
     return { status: 'not-needed' };
   };
+  const REINFORCED_NOTE =
+    ' LIBERAÇÃO REFORÇADA: registo antigo sem data de início; procura automática no Moloni sem resultados e confirmação escrita da administração.';
 
   // --- FATURA -------------------------------------------------------------------
   if (target.kind === 'invoice') {
@@ -1015,9 +1145,12 @@ export async function reconcileEmission(
     if (inv.moloniDocumentId || !em || !needsReconcile(snap)) return { status: 'not-needed' };
     const guard = { _id: inv._id, moloniDocumentId: null, 'moloniEmission.opId': em.opId ?? null };
     if (mode === 'link') return { status: 'not-needed' }; // a fatura encontra-se por referência
-    if (mode === 'absent') {
-      const refused = await refuseRelease(snap, 'Fatura por confirmar');
-      if (refused) return refused;
+    if (mode === 'absent' || mode === 'absent-confirmed') {
+      const refused = await refuseRelease(snap, 'Fatura por confirmar', async () => {
+        const hits = await findInvoicesByOurReference(invoiceOurReference(invoiceId));
+        return hits.length ? { status: 'found-in-moloni', numbers: hits.map(h => h.number) } : null;
+      });
+      if (refused && refused !== 'reinforced') return refused;
       const w = await Invoice.updateOne(
         { ...guard, 'moloniEmission.state': { $in: ['processing', 'reconciliation_required'] }, 'moloniEmission.createdDocumentId': null },
         {
@@ -1030,7 +1163,10 @@ export async function reconcileEmission(
         },
       );
       if (w.modifiedCount !== 1) return { status: 'not-needed' };
-      await audit('Emissão Moloni por confirmar: a administração confirmou que a fatura NÃO existe no Moloni — pode emitir-se de novo.');
+      await audit(
+        'Emissão Moloni por confirmar: a administração confirmou que a fatura NÃO existe no Moloni — pode emitir-se de novo.' +
+          (refused === 'reinforced' ? REINFORCED_NOTE + ' (a procura automática só encontra faturas com a referência CDC-<id>.)' : ''),
+      );
       return { status: 'released' };
     }
     let hit: { documentId: number; number: string | null; atcud: string | null; setId: number | null } | null = null;
@@ -1073,7 +1209,12 @@ export async function reconcileEmission(
   if (target.kind === 'receipt') {
     const p = (inv.payments ?? []).find(x => String(x._id) === target.paymentId);
     if (!p) return { status: 'not-needed' };
-    if ((inv.moloniReceipts ?? []).some(r => String(r.paymentId) === target.paymentId)) return { status: 'not-needed' };
+    const already = (inv.moloniReceipts ?? []).find(r => String(r.paymentId) === target.paymentId);
+    if (already) {
+      // repetição da mesma operação: idempotente
+      if (mode === 'link' && documentId === already.documentId) return { status: 'linked', number: already.number ?? `id ${already.documentId}` };
+      return { status: 'not-needed' };
+    }
     const snap: EmissionSnapshot = {
       state: p.moloniReceiptState,
       startedAt: p.moloniReceiptStartedAt,
@@ -1088,9 +1229,40 @@ export async function reconcileEmission(
       'moloniReceipts.paymentId': { $ne: p._id },
       payments: { $elemMatch: { _id: p._id, moloniReceiptOpId: p.moloniReceiptOpId ?? null } },
     };
-    if (mode === 'absent') {
-      const refused = await refuseRelease(snap, `Recibo de ${euros}`);
-      if (refused) return refused;
+    // recibos já ligados a QUALQUER registo (histórico nas faturas + registo único)
+    const taken = async (ids: number[]) => {
+      const out = new Set(
+        (
+          await Invoice.find({ 'moloniReceipts.documentId': { $in: ids } })
+            .select('moloniReceipts.documentId')
+            .lean()
+        ).flatMap(d => (d.moloniReceipts ?? []).map(r => r.documentId)),
+      );
+      const co = companyId();
+      if (co > 0 && ids.length) {
+        const keys = ids.filter(i => Number.isInteger(i) && i > 0).map(i => moloniLinkKey(co, 'receipt', i));
+        for (const l of await MoloniDocumentLink.find({ _id: { $in: keys } }).select('documentId').lean()) out.add(l.documentId);
+      }
+      return out;
+    };
+    const receiptCandidates = async () => {
+      const all = await findAssociatedCandidates({
+        kind: 'receipts',
+        clinicSlug: await clinicSlugOf(inv.clinicId),
+        customerId: await customerFor(inv),
+        date: lisbonDate(p.paidAt),
+        invoiceDocumentId,
+        valueCents: p.amountCents,
+      });
+      const used = await taken(all.map(c => c.documentId));
+      return { all, candidates: all.filter(c => !used.has(c.documentId)) };
+    };
+    if (mode === 'absent' || mode === 'absent-confirmed') {
+      const refused = await refuseRelease(snap, `Recibo de ${euros}`, async () => {
+        const { all } = await receiptCandidates();
+        return all.length ? { status: 'found-in-moloni', numbers: all.map(c => c.number) } : null;
+      });
+      if (refused && refused !== 'reinforced') return refused;
       const w = await Invoice.updateOne(
         { ...guard, payments: { $elemMatch: { _id: p._id, moloniReceiptOpId: p.moloniReceiptOpId ?? null, moloniReceiptCreatedDocumentId: null } } },
         {
@@ -1099,34 +1271,59 @@ export async function reconcileEmission(
         { arrayFilters: [{ 'p._id': p._id }] },
       );
       if (w.modifiedCount !== 1) return { status: 'not-needed' };
-      await audit(`Recibo de ${euros} (${paidOn}) por confirmar: a administração confirmou que NÃO existe no Moloni — pode emitir-se de novo.`);
+      await audit(
+        `Recibo de ${euros} (${paidOn}) por confirmar: a administração confirmou que NÃO existe no Moloni — pode emitir-se de novo.` +
+          (refused === 'reinforced' ? REINFORCED_NOTE : ''),
+      );
       return { status: 'released' };
     }
-    // recibos já ligados a QUALQUER pagamento (não podem ser reutilizados)
-    const taken = async (ids: number[]) =>
-      new Set(
-        (
-          await Invoice.find({ 'moloniReceipts.documentId': { $in: ids } })
-            .select('moloniReceipts.documentId')
-            .lean()
-        ).flatMap(d => (d.moloniReceipts ?? []).map(r => r.documentId)),
-      );
+    // outro recibo desta fatura a ser emitido AGORA (o documento dele pode
+    // ainda não estar gravado) → não se associa nada até terminar
+    const busyNow = { $gt: new Date(Date.now() - EMISSION_LOCK_MS) };
+    const otherInFlight = (inv.payments ?? []).some(
+      x => String(x._id) !== String(p._id) && x.moloniReceiptState === 'processing' && !isExpired(x.moloniReceiptStartedAt),
+    );
     const link = async (docId: number, how: string): Promise<ReconcileResult> => {
-      if ((await taken([docId])).has(docId)) return { status: 'not-needed' };
+      if (otherInFlight) return { status: 'busy' };
       const number = (await labelOf(docId)) ?? null;
-      const w = await Invoice.updateOne(
-        { ...guard, 'moloniReceipts.documentId': { $ne: docId } },
-        {
-          $push: { moloniReceipts: { paymentId: p._id, documentId: docId, number, createdAt: new Date() } },
-          $set: {
-            'payments.$[p].moloniReceiptState': null,
-            'payments.$[p].moloniReceiptError': null,
-            'payments.$[p].moloniReceiptCreatedDocumentId': null,
-          },
+      const r = await linkMoloniDocumentExclusively({
+        companyId: companyId(),
+        kind: 'receipt',
+        documentId: docId,
+        invoiceId: inv._id,
+        targetId: p._id,
+        adminUserId,
+        how,
+        historicallyTaken: async session =>
+          !!(await Invoice.exists({ 'moloniReceipts.documentId': docId }).session(session ?? null)),
+        apply: async session => {
+          const w = await Invoice.updateOne(
+            {
+              _id: inv._id,
+              'moloniReceipts.paymentId': { $ne: p._id },
+              'moloniReceipts.documentId': { $ne: docId },
+              payments: { $elemMatch: { _id: p._id, moloniReceiptOpId: p.moloniReceiptOpId ?? null } },
+              $nor: [{ payments: { $elemMatch: { _id: { $ne: p._id }, moloniReceiptState: 'processing', moloniReceiptStartedAt: busyNow } } }],
+            },
+            {
+              $push: { moloniReceipts: { paymentId: p._id, documentId: docId, number, createdAt: new Date() } },
+              $set: {
+                'payments.$[p].moloniReceiptState': null,
+                'payments.$[p].moloniReceiptError': null,
+                'payments.$[p].moloniReceiptCreatedDocumentId': null,
+              },
+            },
+            { arrayFilters: [{ 'p._id': p._id }], session },
+          );
+          return w.modifiedCount === 1;
         },
-        { arrayFilters: [{ 'p._id': p._id }] },
-      );
-      if (w.modifiedCount !== 1) return { status: 'not-needed' };
+      });
+      if (r === 'taken') {
+        await audit(`Recibo ${number ?? `id ${docId}`}: associação ao pagamento de ${euros} RECUSADA — o documento já está associado a outro registo.`);
+        return { status: 'taken' };
+      }
+      if (r === 'already') return { status: 'linked', number: number ?? `id ${docId}` };
+      if (r === 'not-applied') return { status: 'not-needed' };
       await audit(`Recibo reconciliado: ${number ?? `id ${docId}`} associado ao pagamento de ${euros} de ${paidOn} (${how}; sem nova emissão).`);
       return { status: 'linked', number: number ?? `id ${docId}` };
     };
@@ -1135,16 +1332,7 @@ export async function reconcileEmission(
       if (mode === 'link' && documentId != null && documentId !== p.moloniReceiptCreatedDocumentId) return { status: 'not-needed' };
       return link(p.moloniReceiptCreatedDocumentId, 'id devolvido pelo Moloni na emissão');
     }
-    const all = await findAssociatedCandidates({
-      kind: 'receipts',
-      clinicSlug: await clinicSlugOf(inv.clinicId),
-      customerId: await customerFor(inv),
-      date: lisbonDate(p.paidAt),
-      invoiceDocumentId,
-      valueCents: p.amountCents,
-    });
-    const used = await taken(all.map(c => c.documentId));
-    const candidates = all.filter(c => !used.has(c.documentId));
+    const { candidates } = await receiptCandidates();
     if (mode === 'search') return candidates.length ? { status: 'candidates', candidates } : { status: 'not-found' };
     // link: só um documento que é candidato AGORA
     const chosen = candidates.find(c => c.documentId === documentId);
@@ -1160,7 +1348,11 @@ export async function reconcileEmission(
 
   // --- NOTA DE CRÉDITO --------------------------------------------------------------
   const cn = (inv.creditNotes ?? []).find(c => String(c._id) === target.creditNoteId);
-  if (!cn || cn.moloniDocumentId) return { status: 'not-needed' };
+  if (!cn) return { status: 'not-needed' };
+  if (cn.moloniDocumentId) {
+    if (mode === 'link' && documentId === cn.moloniDocumentId) return { status: 'linked', number: cn.moloniDocumentNumber ?? `id ${cn.moloniDocumentId}` };
+    return { status: 'not-needed' };
+  }
   const snap: EmissionSnapshot = {
     state: cn.moloniState,
     startedAt: cn.moloniStartedAt,
@@ -1174,39 +1366,92 @@ export async function reconcileEmission(
     creditNotes: { $elemMatch: { _id: cn._id, moloniDocumentId: null, moloniOpId: cn.moloniOpId ?? null } },
   };
   const opts = { arrayFilters: [{ 'c._id': cn._id }] };
-  if (mode === 'absent') {
-    const refused = await refuseRelease(snap, `Nota de crédito de ${euros}`);
-    if (refused) return refused;
+  // NC já ligada a QUALQUER registo (histórico nas faturas + registo único)
+  const takenNc = async (id: number) => {
+    if (await Invoice.exists({ $or: [{ creditNotes: { $elemMatch: { moloniDocumentId: id } } }, { creditNoteMoloniId: id }] })) return true;
+    const co = companyId();
+    return co > 0 && !!(await MoloniDocumentLink.exists({ _id: moloniLinkKey(co, 'creditNote', id) }));
+  };
+  const ncCandidates = async () => {
+    const all = await findAssociatedCandidates({
+      kind: 'creditNotes',
+      clinicSlug: await clinicSlugOf(inv.clinicId),
+      customerId: await customerFor(inv),
+      date: lisbonDate(new Date(cn.moloniStartedAt ?? cn.createdAt)),
+      invoiceDocumentId,
+      valueCents: cn.totalCents,
+    });
+    const candidates: MoloniCandidate[] = [];
+    for (const c of all) if (!(await takenNc(c.documentId))) candidates.push(c);
+    return { all, candidates };
+  };
+  if (mode === 'absent' || mode === 'absent-confirmed') {
+    const refused = await refuseRelease(snap, `Nota de crédito de ${euros}`, async () => {
+      const { all } = await ncCandidates();
+      return all.length ? { status: 'found-in-moloni', numbers: all.map(c => c.number) } : null;
+    });
+    if (refused && refused !== 'reinforced') return refused;
     const w = await Invoice.updateOne(
       { _id: inv._id, creditNotes: { $elemMatch: { _id: cn._id, moloniDocumentId: null, moloniOpId: cn.moloniOpId ?? null, moloniCreatedDocumentId: null } } },
       { $set: { 'creditNotes.$[c].moloniState': 'failed', 'creditNotes.$[c].moloniError': 'Administração confirmou que não existe no Moloni.' } },
       opts,
     );
     if (w.modifiedCount !== 1) return { status: 'not-needed' };
-    await audit(`Nota de crédito de ${euros} por confirmar: a administração confirmou que NÃO existe no Moloni — pode enviar-se de novo.`);
+    await audit(
+      `Nota de crédito de ${euros} por confirmar: a administração confirmou que NÃO existe no Moloni — pode enviar-se de novo.` +
+        (refused === 'reinforced' ? REINFORCED_NOTE : ''),
+    );
     return { status: 'released' };
   }
-  const takenNc = async (id: number) =>
-    !!(await Invoice.exists({ creditNotes: { $elemMatch: { moloniDocumentId: id } } }));
+  const otherNcInFlight = (inv.creditNotes ?? []).some(
+    c => String(c._id) !== String(cn._id) && c.moloniState === 'processing' && !isExpired(c.moloniStartedAt),
+  );
   const linkNc = async (docId: number, how: string): Promise<ReconcileResult> => {
-    if (await takenNc(docId)) return { status: 'not-needed' };
+    if (otherNcInFlight) return { status: 'busy' };
     const number = await labelOf(docId);
-    const w = await Invoice.updateOne(
-      guard,
-      {
-        $set: {
-          'creditNotes.$[c].moloniDocumentId': docId,
-          'creditNotes.$[c].moloniDocumentNumber': number,
-          'creditNotes.$[c].moloniState': null,
-          'creditNotes.$[c].moloniError': null,
-          'creditNotes.$[c].moloniCreatedDocumentId': null,
-        },
+    const r = await linkMoloniDocumentExclusively({
+      companyId: companyId(),
+      kind: 'creditNote',
+      documentId: docId,
+      invoiceId: inv._id,
+      targetId: cn._id,
+      adminUserId,
+      how,
+      historicallyTaken: async session =>
+        !!(await Invoice.exists({ $or: [{ creditNotes: { $elemMatch: { moloniDocumentId: docId } } }, { creditNoteMoloniId: docId }] }).session(
+          session ?? null,
+        )),
+      apply: async session => {
+        const w = await Invoice.updateOne(
+          {
+            ...guard,
+            $nor: [
+              { creditNotes: { $elemMatch: { _id: { $ne: cn._id }, moloniState: 'processing', moloniStartedAt: { $gt: new Date(Date.now() - EMISSION_LOCK_MS) } } } },
+            ],
+          },
+          {
+            $set: {
+              'creditNotes.$[c].moloniDocumentId': docId,
+              'creditNotes.$[c].moloniDocumentNumber': number,
+              'creditNotes.$[c].moloniState': null,
+              'creditNotes.$[c].moloniError': null,
+              'creditNotes.$[c].moloniCreatedDocumentId': null,
+            },
+          },
+          { ...opts, session },
+        );
+        if (w.modifiedCount !== 1) return false;
+        if (cn.kind === 'void' || cn.kind === 'total')
+          await Invoice.updateOne({ _id: inv._id, creditNoteMoloniId: null }, { $set: { creditNoteMoloniId: docId } }, { session });
+        return true;
       },
-      opts,
-    );
-    if (w.modifiedCount !== 1) return { status: 'not-needed' };
-    if (cn.kind === 'void' || cn.kind === 'total')
-      await Invoice.updateOne({ _id: inv._id, creditNoteMoloniId: null }, { $set: { creditNoteMoloniId: docId } });
+    });
+    if (r === 'taken') {
+      await audit(`Nota de crédito ${number ?? `id ${docId}`}: associação RECUSADA — o documento já está associado a outro registo.`);
+      return { status: 'taken' };
+    }
+    if (r === 'already') return { status: 'linked', number: number ?? `id ${docId}` };
+    if (r === 'not-applied') return { status: 'not-needed' };
     await audit(`Nota de crédito reconciliada: ${number ?? `id ${docId}`} (${euros}) associada à fatura ${inv.moloniDocumentNumber ?? ''} (${how}; sem nova emissão).`);
     return { status: 'linked', number: number ?? `id ${docId}` };
   };
@@ -1214,20 +1459,22 @@ export async function reconcileEmission(
     if (mode === 'link' && documentId != null && documentId !== cn.moloniCreatedDocumentId) return { status: 'not-needed' };
     return linkNc(cn.moloniCreatedDocumentId, 'id devolvido pelo Moloni na emissão');
   }
-  const all = await findAssociatedCandidates({
-    kind: 'creditNotes',
-    clinicSlug: await clinicSlugOf(inv.clinicId),
-    customerId: await customerFor(inv),
-    date: lisbonDate(new Date(cn.moloniStartedAt ?? cn.createdAt)),
-    invoiceDocumentId,
-    valueCents: cn.totalCents,
-  });
-  const candidates: MoloniCandidate[] = [];
-  for (const c of all) if (!(await takenNc(c.documentId))) candidates.push(c);
+  const { candidates } = await ncCandidates();
   if (mode === 'search') return candidates.length ? { status: 'candidates', candidates } : { status: 'not-found' };
   const chosen = candidates.find(c => c.documentId === documentId);
   if (!chosen) return { status: 'not-needed' };
   return linkNc(chosen.documentId, `decisão da administração entre ${candidates.length} candidato(s)`);
+}
+
+export interface PendingReconciliation {
+  key: string;
+  label: string;
+  error: string | null;
+  target: ReconcileTarget;
+  releaseFrom: string | null;
+  created: boolean;
+  /** registo antigo sem data de início: libertar só com liberação reforçada */
+  needsReinforced: boolean;
 }
 
 /** Itens desta fatura com emissão por confirmar (para a página da fatura) */
@@ -1254,22 +1501,28 @@ export function pendingReconciliations(inv: {
     moloniCreatedDocumentId?: number | null;
     moloniError?: string | null;
   }[] | null;
-}, now = Date.now()): { key: string; label: string; error: string | null; target: ReconcileTarget; releaseFrom: string | null; created: boolean }[] {
-  const out: { key: string; label: string; error: string | null; target: ReconcileTarget; releaseFrom: string | null; created: boolean }[] = [];
+}, now = Date.now()): PendingReconciliation[] {
+  const out: PendingReconciliation[] = [];
   const info = (s: EmissionSnapshot) => {
-    if (s.createdDocumentId) return { pending: true, releaseFrom: null, created: true };
+    const none = { pending: false, releaseFrom: null, created: false, needsReinforced: false };
+    if (s.createdDocumentId) return { ...none, pending: true, created: true };
     const g = emissionGate(s.state ?? null, s.startedAt ?? null, now);
-    if (g !== 'reconcile' && g !== 'expired') return { pending: false, releaseFrom: null, created: false };
+    if (g !== 'reconcile' && g !== 'expired') return none;
     // expirado sem nunca ter enviado: liberta-se sozinho na próxima tentativa
-    if (g === 'expired' && sendStatus(s.sentAt) === 'not-sent') return { pending: false, releaseFrom: null, created: false };
+    if (g === 'expired' && sendStatus(s.sentAt) === 'not-sent') return none;
     const d = releaseDecision(s, now);
-    return { pending: true, releaseFrom: !d.allowed && d.reason === 'quarantine' && d.until ? d.until.toISOString() : null, created: false };
+    return {
+      ...none,
+      pending: true,
+      releaseFrom: !d.allowed && d.reason === 'quarantine' && d.until ? d.until.toISOString() : null,
+      needsReinforced: !d.allowed && d.reason === 'unknown-start',
+    };
   };
   const em = inv.moloniEmission;
   if (!inv.moloniDocumentId && em) {
     const i = info(em);
     if (i.pending)
-      out.push({ key: 'invoice', label: 'Fatura', error: em.lastError ?? null, target: { kind: 'invoice' }, releaseFrom: i.releaseFrom, created: i.created });
+      out.push({ key: 'invoice', label: 'Fatura', error: em.lastError ?? null, target: { kind: 'invoice' }, releaseFrom: i.releaseFrom, created: i.created, needsReinforced: i.needsReinforced });
   }
   const linked = new Set((inv.moloniReceipts ?? []).map(r => String(r.paymentId)));
   for (const p of inv.payments ?? []) {
@@ -1288,6 +1541,7 @@ export function pendingReconciliations(inv: {
       target: { kind: 'receipt', paymentId: String(p._id) },
       releaseFrom: i.releaseFrom,
       created: i.created,
+      needsReinforced: i.needsReinforced,
     });
   }
   for (const c of inv.creditNotes ?? []) {
@@ -1301,6 +1555,7 @@ export function pendingReconciliations(inv: {
       target: { kind: 'creditNote', creditNoteId: String(c._id) },
       releaseFrom: i.releaseFrom,
       created: i.created,
+      needsReinforced: i.needsReinforced,
     });
   }
   return out;
