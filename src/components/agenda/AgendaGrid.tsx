@@ -85,6 +85,7 @@ import {
   undoCheckInAction,
 } from '@/actions/appointments';
 import { AGENDA_COLORS, AGENDA_LEGEND, agendaColor } from '@/lib/agenda-colors';
+import { statusWithConfirmation } from '@/lib/confirmation-label';
 import type { AppointmentStatus } from '@/models/Appointment';
 import { Button } from '@/components/ui/Button';
 import { Input, Textarea } from '@/components/ui/Input';
@@ -282,6 +283,8 @@ export interface AgendaAppointment {
   patientLabel: string;
   treatmentName: string;
   status: string;
+  /** Eliza, 10/12/2026: por onde foi confirmada (email, portal, receção…) */
+  confirmedVia?: string | null;
   // --- Fase 2 ---
   isUrgent: boolean;
   /** "Karla Ferraz" (nome do utilizador) ou null (website / sistema) */
@@ -1184,7 +1187,7 @@ export function AgendaGrid({
                       tabIndex={0}
                       onClick={open}
                       onKeyDown={onKey}
-                      title={[`${a.start}–${a.end} · ${a.patientLabel}${a.processNumber != null ? ` · n.º ${a.processNumber}` : ''}`, `${a.treatmentName} · ${sc.label}`, cardNote ? (isCancelled ? cardNote : `Obs.: ${cardNote}`) : null]
+                      title={[`${a.start}–${a.end} · ${a.patientLabel}${a.processNumber != null ? ` · n.º ${a.processNumber}` : ''}`, `${a.treatmentName} · ${statusWithConfirmation(sc.label, a.status, a.confirmedVia)}`, cardNote ? (isCancelled ? cardNote : `Obs.: ${cardNote}`) : null]
                         .filter(Boolean)
                         .join('\n')}
                       style={{
@@ -1343,7 +1346,7 @@ export function AgendaGrid({
                           {compact && a.processNumber != null && (
                             <strong>n.º {a.processNumber} · </strong>
                           )}
-                          {a.treatmentName} · {sc.label}
+                          {a.treatmentName} · {statusWithConfirmation(sc.label, a.status, a.confirmedVia)}
                         </span>
                       ) : null}
                       {/* Barra de tempo: enche enquanto a consulta decorre */}
@@ -1539,7 +1542,7 @@ export function AgendaGrid({
                 }}
               >
                 <Badge variant={STATUS_VARIANT[selected.status] ?? 'neutral'}>
-                  {STATUS_LABEL[selected.status] ?? selected.status}
+                  {statusWithConfirmation(STATUS_LABEL[selected.status] ?? selected.status, selected.status, selected.confirmedVia)}
                 </Badge>
                 {selected.status === 'completed' && (
                   <span

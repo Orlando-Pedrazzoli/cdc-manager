@@ -19,6 +19,7 @@
 //                    anti-no-show: não-resposta ao email ≠ confirmação.
 // =============================================================================
 
+import { statusWithConfirmation } from '@/lib/confirmation-label';
 import { previewUrl } from '@/lib/storage';
 import { defaultClinicForPost } from '@/lib/post-clinic';
 import { consultWindow, lateStartMinutes } from '@/lib/consult-window';
@@ -717,6 +718,7 @@ export default async function AgendaPage({
       waitlist: waitlistByAppointment.get(String(a._id)) ?? null,
       treatmentName: treatmentById.get(String(a.treatmentTypeId)) ?? '—',
       status: a.status,
+      confirmedVia: (a.confirmedVia as string | null | undefined) ?? null,
       isUrgent: !!a.isUrgent,
       createdByName: a.createdByUserId
         ? (userNameById.get(String(a.createdByUserId)) ?? null)
@@ -1847,14 +1849,7 @@ export default async function AgendaPage({
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          {meta.label}
-                          {a.status === 'confirmed' && a.confirmedVia
-                            ? ` · ${
-                                a.confirmedVia === 'front-desk'
-                                  ? 'balcão'
-                                  : a.confirmedVia
-                              }`
-                            : ''}
+                          {statusWithConfirmation(meta.label, a.status, a.confirmedVia as string | null)}
                         </span>
                       </div>
                     </div>
