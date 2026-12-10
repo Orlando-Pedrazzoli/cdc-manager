@@ -41,6 +41,15 @@ export async function printPdf(url: string): Promise<{ error?: string }> {
   return {};
 }
 
-/** Endereço do PDF certificado da fatura (A5 por omissão; `copies` 1 ou 2 vias) */
-export const invoicePdfUrl = (invoiceId: string, paper: 'a5' | 'a4' = 'a5', download = false, copies?: 1 | 2) =>
-  `/api/faturas/${invoiceId}/pdf?papel=${paper}${copies ? `&vias=${copies}` : ''}${download ? '&download=1' : ''}`;
+/** Endereço do PDF certificado da fatura (A5 por omissão; `copies` 1 ou 2 vias;
+ *  `withReceipts`: a fatura seguida dos recibos já emitidos — 10/12/2026) */
+export const invoicePdfUrl = (
+  invoiceId: string,
+  paper: 'a5' | 'a4' = 'a5',
+  download = false,
+  copies?: 1 | 2,
+  withReceipts = false,
+) =>
+  `/api/faturas/${invoiceId}/pdf?papel=${paper}${copies ? `&vias=${copies}` : ''}${
+    withReceipts && paper === 'a5' ? '&comRecibos=1' : ''
+  }${download ? '&download=1' : ''}`;

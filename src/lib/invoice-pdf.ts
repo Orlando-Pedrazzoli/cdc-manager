@@ -28,21 +28,33 @@ export function parseCopies(v: string | null | undefined): 1 | 2 | null {
  * o PDF do Moloni traz o original e o duplicado, uma via por página.
  */
 export async function pdfToA5(bytes: Uint8Array | ArrayBuffer, maxPages?: number | null): Promise<Uint8Array> {
-  const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  return pdfsToA5([bytes], maxPages);
+}
+
+/**
+ * 10/12/2026 (queixa da receção: fatura de 380 € paga em parte, 190 € — "só
+ * saiu a fatura, o recibo não saiu"): vários documentos do Moloni (a fatura e
+ * os recibos dos pagamentos) num só PDF A5, pela ordem dada, para uma única
+ * janela de impressão. `maxPages` aplica-se a cada documento (vias).
+ */
+export async function pdfsToA5(sources: (Uint8Array | ArrayBuffer)[], maxPages?: number | null): Promise<Uint8Array> {
   const out = await PDFDocument.create();
-  out.setTitle(src.getTitle() ?? 'Fatura');
   const [w, h] = PageSizes.A5;
-  const pages = src.getPages();
-  const embedded = await out.embedPages(maxPages ? pages.slice(0, Math.max(1, maxPages)) : pages);
-  for (const p of embedded) {
-    const scale = Math.min(w / p.width, h / p.height);
-    const page = out.addPage([w, h]);
-    page.drawPage(p, {
-      x: (w - p.width * scale) / 2,
-      y: (h - p.height * scale) / 2,
-      xScale: scale,
-      yScale: scale,
-    });
+  for (const bytes of sources) {
+    const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    if (out.getPageCount() === 0) out.setTitle(src.getTitle() ?? 'Fatura');
+    const pages = src.getPages();
+    const embedded = await out.embedPages(maxPages ? pages.slice(0, Math.max(1, maxPages)) : pages);
+    for (const p of embedded) {
+      const scale = Math.min(w / p.width, h / p.height);
+      const page = out.addPage([w, h]);
+      page.drawPage(p, {
+        x: (w - p.width * scale) / 2,
+        y: (h - p.height * scale) / 2,
+        xScale: scale,
+        yScale: scale,
+      });
+    }
   }
   return out.save();
 }

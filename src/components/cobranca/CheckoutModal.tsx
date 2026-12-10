@@ -162,8 +162,10 @@ function CheckoutModalInner({
           );
           if (delivery !== 'digital' && result.invoiceId) {
             const copies = delivery === 'print2' ? 2 : 1;
-            const id = toast.loading(`A preparar a fatura para imprimir (A5, ${copies} via${copies > 1 ? 's' : ''})…`);
-            void printPdf(invoicePdfUrl(result.invoiceId, 'a5', false, copies)).then(r => {
+            // 10/12/2026 (receção): a fatura e o recibo do que se pagou agora
+            // (total ou parcial) saem juntos, numa só impressão
+            const id = toast.loading(`A preparar a fatura e o recibo para imprimir (A5, ${copies} via${copies > 1 ? 's' : ''})…`);
+            void printPdf(invoicePdfUrl(result.invoiceId, 'a5', false, copies, true)).then(r => {
               toast.dismiss(id);
               if (r.error)
                 toast.error(`Não foi possível imprimir: ${r.error} — use "Imprimir A5" na fatura, em Faturação.`, {
