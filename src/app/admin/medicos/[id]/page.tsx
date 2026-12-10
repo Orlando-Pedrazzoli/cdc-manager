@@ -14,6 +14,7 @@
 //   comissoes → overrides por ato (CommissionEditor)
 // =============================================================================
 
+import { statusWithConfirmation } from '@/lib/confirmation-label';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
@@ -482,14 +483,7 @@ export default async function DoctorPage({
                           color: meta.fg,
                         }}
                       >
-                        {meta.label}
-                        {a.status === 'confirmed' && a.confirmedVia
-                          ? ` · ${
-                              a.confirmedVia === 'front-desk'
-                                ? 'balcão'
-                                : a.confirmedVia
-                            }`
-                          : ''}
+                        {statusWithConfirmation(meta.label, a.status, a.confirmedVia as string | null)}
                       </span>
                     </div>
                   );

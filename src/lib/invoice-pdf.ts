@@ -32,6 +32,23 @@ export async function pdfToA5(bytes: Uint8Array | ArrayBuffer, maxPages?: number
 }
 
 /**
+ * Receção (Eliza, 10/12/2026, 11:18): fatura paga de uma vez com "Imprimir 2
+ * vias (A5)" saía em 4 folhas — fatura (original + duplicado) e recibo
+ * (original + duplicado). O recibo junta-se à fatura só quando o pagamento
+ * NÃO a liquidou de uma só vez (pagamento parcial ou em várias vezes — a
+ * queixa de 09/12 que levou a juntar os recibos). Paga de uma vez → só a
+ * fatura. O recibo continua emitido no Moloni e imprime-se em Faturação.
+ */
+export function receiptsBelongInPrint(input: {
+  totalCents: number;
+  payments: { amountCents: number }[];
+}): boolean {
+  const ps = input.payments ?? [];
+  if (ps.length === 0) return false;
+  return !(ps.length === 1 && ps[0].amountCents >= input.totalCents);
+}
+
+/**
  * Auditoria de 10/12/2026 (P1): quantos recibos a impressão "fatura + recibos"
  * devia trazer. Com recibos automáticos, um por pagamento registado (um
  * pagamento ainda sem recibo conta como em falta); sem eles (pagamentos

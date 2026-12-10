@@ -20,7 +20,7 @@ import { dbConnect } from '@/lib/mongodb';
 import Invoice from '@/models/Invoice';
 import User, { canOperateClinic } from '@/models/User';
 import { documentPdfLink, moloniEmitsReceipts, paymentGetsAutomaticReceipt } from '@/lib/moloni';
-import { fetchMoloniPdf, parseCopies, parsePaper, pdfToA5, pdfsToA5, receiptsExpected } from '@/lib/invoice-pdf';
+import { fetchMoloniPdf, parseCopies, parsePaper, pdfToA5, pdfsToA5, receiptsBelongInPrint, receiptsExpected } from '@/lib/invoice-pdf';
 
 export const dynamic = 'force-dynamic';
 // 10/12/2026 (P2): a impressão nunca fica pendurada — tempo máximo da rota
@@ -41,7 +41,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   await dbConnect();
   const inv = await Invoice.findById(id)
-    .select('clinicId patientId status moloniDocumentId moloniDocumentNumber moloniReceipts payments._id payments.paidAt')
+    .select('clinicId patientId status totalCents moloniDocumentId moloniDocumentNumber moloniReceipts payments._id payments.paidAt payments.amountCents')
     .lean();
   if (!inv) return text('Não encontrado', 404);
 
@@ -82,7 +82,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     // falta um recibo. Os cabeçalhos X-Recibos-Esperados / X-Recibos-Incluidos
     // dizem quantos deviam vir e quantos vieram (a cobrança avisa). Esperados
     // = pagamentos registados (com recibos automáticos) ou recibos emitidos.
-    const withReceipts = !receipt && paper === 'a5' && sp.get('comRecibos') === '1';
+    // 10/12/2026 (Eliza, 11:18): paga de uma só vez → só a fatura (2 vias = 2
+    // folhas); com pagamento parcial ou em várias vezes, fatura + recibos
+    const withReceipts =
+      !receipt &&
+      paper === 'a5' &&
+      sp.get('comRecibos') === '1' &&
+      receiptsBelongInPrint({
+        totalCents: inv.totalCents ?? 0,
+        payments: (inv.payments ?? []).map(p => ({ amountCents: p.amountCents ?? 0 })),
+      });
     const extra: Uint8Array[] = [];
     const linked = [...(inv.moloniReceipts ?? [])].sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),

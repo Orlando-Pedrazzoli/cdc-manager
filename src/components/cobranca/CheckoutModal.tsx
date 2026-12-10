@@ -162,9 +162,10 @@ function CheckoutModalInner({
           );
           if (delivery !== 'digital' && result.invoiceId) {
             const copies = delivery === 'print2' ? 2 : 1;
-            // 10/12/2026 (receção): a fatura e o recibo do que se pagou agora
-            // (total ou parcial) saem juntos, numa só impressão
-            const id = toast.loading(`A preparar a fatura e o recibo para imprimir (A5, ${copies} via${copies > 1 ? 's' : ''})…`);
+            // 10/12/2026 (receção): com pagamento parcial, a fatura e o
+            // recibo saem juntos; paga de uma vez, só a fatura (o servidor
+            // decide — 2 vias = 2 folhas)
+            const id = toast.loading(`A preparar a fatura para imprimir (A5, ${copies} via${copies > 1 ? 's' : ''})…`);
             void printPdf(invoicePdfUrl(result.invoiceId, 'a5', false, copies, true)).then(r => {
               toast.dismiss(id);
               if (r.error)
