@@ -6,6 +6,9 @@
 // GET /api/faturas/<id>/pdf?papel=a5|a4[&vias=1|2][&download=1][&recibo=<pagamento>]
 // · recibo=<id do pagamento>: o RECIBO desse pagamento (áudio do Victor de
 //   07/12: pagamento em duas vezes — imprimir o recibo do que foi pago).
+// · comRecibos=1 (só A5, 10/12): a fatura seguida dos recibos já emitidos,
+//   num só PDF — é o que a cobrança imprime logo a seguir a cobrar (antes só
+//   saía a fatura e o recibo do que se pagou ficava por imprimir).
 // · Receção / administração: faturas das clínicas em que operam.
 // · Paciente (portal): só as SUAS faturas.
 // O conteúdo é o PDF do Moloni (documento certificado); em A5 só é reduzido.
@@ -17,7 +20,7 @@ import { dbConnect } from '@/lib/mongodb';
 import Invoice from '@/models/Invoice';
 import User, { canOperateClinic } from '@/models/User';
 import { documentPdfLink } from '@/lib/moloni';
-import { fetchMoloniPdf, parseCopies, parsePaper, pdfToA5 } from '@/lib/invoice-pdf';
+import { fetchMoloniPdf, parseCopies, parsePaper, pdfToA5, pdfsToA5 } from '@/lib/invoice-pdf';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,7 +72,30 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const sp = new URL(req.url).searchParams;
     const paper = parsePaper(sp.get('papel'));
     // vias=1|2 (só em A5): 1 = só o original; sem o parâmetro, o PDF inteiro
-    const bytes = paper === 'a5' ? await pdfToA5(original, parseCopies(sp.get('vias'))) : original;
+    const copies = parseCopies(sp.get('vias'));
+    // comRecibos=1: junta os recibos (pela ordem de emissão). Um recibo que
+    // falhe no Moloni não impede a fatura de sair; fica no registo do servidor.
+    const withReceipts = !receipt && paper === 'a5' && sp.get('comRecibos') === '1';
+    const extra: Uint8Array[] = [];
+    if (withReceipts) {
+      const list = [...(inv.moloniReceipts ?? [])].sort(
+        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+      );
+      for (const r of list) {
+        try {
+          const rUrl = await documentPdfLink(r.documentId);
+          if (rUrl) extra.push(await fetchMoloniPdf(rUrl));
+        } catch (err) {
+          console.error('[fatura pdf] recibo', r.number ?? r.documentId, err);
+        }
+      }
+    }
+    const bytes =
+      paper === 'a5'
+        ? extra.length
+          ? await pdfsToA5([original, ...extra], copies)
+          : await pdfToA5(original, copies)
+        : original;
     const name = `${((receipt ? receipt.number : inv.moloniDocumentNumber) ?? (receipt ? 'recibo' : 'fatura')).replace(/[^\w.-]+/g, '_')}${paper === 'a5' ? '-A5' : ''}.pdf`;
     const download = new URL(req.url).searchParams.get('download') === '1';
     return new NextResponse(Buffer.from(bytes), {
