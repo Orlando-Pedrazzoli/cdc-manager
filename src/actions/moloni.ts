@@ -36,6 +36,10 @@ import {
   emitCreditNoteFor,
   emitInvoiceFor,
   emitPendingReceipts,
+  fillMissingLabels,
+  reconcileEmission,
+  type ReconcileTarget,
+  type ReconcileResult,
 } from '@/lib/moloni-emission';
 
 const OID = /^[0-9a-fA-F]{24}$/;
@@ -97,6 +101,7 @@ export async function emitInvoiceAction(
 
     // Fatura já no Moloni → só os recibos que faltem
     if (invoice.moloniDocumentId) {
+      if (!invoice.moloniDocumentNumber) await fillMissingLabels(invoiceId);
       if (!isMoloniEmissionReady())
         return { error: 'Moloni não está totalmente configurado.' };
       if (!moloniEmitsReceipts())
@@ -199,6 +204,47 @@ export async function retryCreditNoteAction(
     revalidatePath(`/admin/faturacao/${invoiceId}`);
     if (r.error) return { error: r.error };
     return { number: r.number ?? '' };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'Erro Moloni.' };
+  }
+}
+
+/**
+ * Auditoria de 10/12/2026 (P0): resolver uma emissão Moloni com resultado
+ * incerto. Só administração ativa, na clínica da fatura. 'search' procura o
+ * documento no Moloni (associa se houver exatamente um); 'absent' regista
+ * que a administração confirmou no Moloni que ele não existe. Nunca emite.
+ */
+export async function reconcileMoloniAction(
+  invoiceId: string,
+  target: ReconcileTarget,
+  mode: 'search' | 'absent',
+): Promise<{ error?: string; result?: ReconcileResult }> {
+  try {
+    const session = await auth();
+    if (!session?.user?.id || session.user.role !== 'admin')
+      return { error: 'Apenas a administração pode resolver emissões por confirmar.' };
+    if (!OID.test(invoiceId)) return { error: 'Documento inválido.' };
+    if (mode !== 'search' && mode !== 'absent') return { error: 'Pedido inválido.' };
+    if (
+      !target ||
+      !['invoice', 'receipt', 'creditNote'].includes(target.kind) ||
+      (target.kind === 'receipt' && !OID.test(target.paymentId)) ||
+      (target.kind === 'creditNote' && !OID.test(target.creditNoteId))
+    )
+      return { error: 'Pedido inválido.' };
+    await dbConnect();
+    const [user, inv] = await Promise.all([
+      User.findById(session.user.id).select('role status clinicIds').lean(),
+      Invoice.findById(invoiceId).select('clinicId').lean(),
+    ]);
+    if (!user || user.status !== 'active' || user.role !== 'admin' || !inv || !canOperateClinic(user, String(inv.clinicId)))
+      return { error: 'Sem permissões para esta clínica.' };
+    if (!isMoloniEmissionReady()) return { error: 'Moloni não está totalmente configurado.' };
+    const result = await reconcileEmission(invoiceId, target, mode, session.user.id);
+    revalidatePath(`/admin/faturacao/${invoiceId}`);
+    revalidatePath('/admin/faturacao');
+    return { result };
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Erro Moloni.' };
   }

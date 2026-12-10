@@ -19,8 +19,8 @@ import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import Invoice from '@/models/Invoice';
 import User, { canOperateClinic } from '@/models/User';
-import { documentPdfLink } from '@/lib/moloni';
-import { fetchMoloniPdf, parseCopies, parsePaper, pdfToA5, pdfsToA5 } from '@/lib/invoice-pdf';
+import { documentPdfLink, moloniEmitsReceipts } from '@/lib/moloni';
+import { fetchMoloniPdf, parseCopies, parsePaper, pdfToA5, pdfsToA5, receiptsExpected } from '@/lib/invoice-pdf';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +37,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   await dbConnect();
   const inv = await Invoice.findById(id)
-    .select('clinicId patientId status moloniDocumentId moloniDocumentNumber moloniReceipts')
+    .select('clinicId patientId status moloniDocumentId moloniDocumentNumber moloniReceipts payments._id')
     .lean();
   if (!inv) return text('Não encontrado', 404);
 
@@ -73,18 +73,29 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const paper = parsePaper(sp.get('papel'));
     // vias=1|2 (só em A5): 1 = só o original; sem o parâmetro, o PDF inteiro
     const copies = parseCopies(sp.get('vias'));
-    // comRecibos=1: junta os recibos (pela ordem de emissão). Um recibo que
-    // falhe no Moloni não impede a fatura de sair; fica no registo do servidor.
+    // comRecibos=1: junta os recibos (pela ordem de emissão).
+    // Auditoria de 10/12/2026 (P1): o PDF nunca passa por completo quando
+    // falta um recibo. Os cabeçalhos X-Recibos-Esperados / X-Recibos-Incluidos
+    // dizem quantos deviam vir e quantos vieram (a cobrança avisa). Esperados
+    // = pagamentos registados (com recibos automáticos) ou recibos emitidos.
     const withReceipts = !receipt && paper === 'a5' && sp.get('comRecibos') === '1';
     const extra: Uint8Array[] = [];
+    const linked = [...(inv.moloniReceipts ?? [])].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    );
+    const expected = withReceipts
+      ? receiptsExpected({
+          automaticReceipts: moloniEmitsReceipts(),
+          paymentIds: (inv.payments ?? []).map(p => String(p._id)),
+          linkedPaymentIds: linked.map(r => String(r.paymentId)),
+        })
+      : 0;
     if (withReceipts) {
-      const list = [...(inv.moloniReceipts ?? [])].sort(
-        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-      );
-      for (const r of list) {
+      for (const r of linked) {
         try {
           const rUrl = await documentPdfLink(r.documentId);
           if (rUrl) extra.push(await fetchMoloniPdf(rUrl));
+          else console.error('[fatura pdf] recibo sem link', r.number ?? r.documentId);
         } catch (err) {
           console.error('[fatura pdf] recibo', r.number ?? r.documentId, err);
         }
@@ -103,6 +114,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         'Content-Type': 'application/pdf',
         'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="${name}"`,
         'Cache-Control': 'private, no-store',
+        ...(withReceipts
+          ? { 'X-Recibos-Esperados': String(expected), 'X-Recibos-Incluidos': String(extra.length) }
+          : {}),
       },
     });
   } catch (e) {

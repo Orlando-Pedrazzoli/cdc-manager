@@ -12,7 +12,7 @@
 'use client';
 
 import { useActionState, useMemo, useState } from 'react';
-import { invoicePdfUrl, printPdf } from '@/lib/print-pdf';
+import { invoicePdfUrl, missingReceiptsWarning, printPdf } from '@/lib/print-pdf';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { CalendarPlus, CheckCircle2, ReceiptEuro } from 'lucide-react';
@@ -171,12 +171,23 @@ function CheckoutModalInner({
                 toast.error(`Não foi possível imprimir: ${r.error} — use "Imprimir A5" na fatura, em Faturação.`, {
                   duration: 12000,
                 });
+              // Auditoria de 10/12/2026 (P1): impressão sem todos os recibos
+              const warn = r.receipts ? missingReceiptsWarning(r.receipts.expected, r.receipts.included) : null;
+              if (warn) toast.error(warn, { duration: 15000 });
             });
           } else if (delivery === 'digital') {
             toast.success('Fatura disponível no portal do paciente.', { duration: 5000 });
           }
         } else if (moloni?.status === 'zero') {
           toast.success('Cobrança de 0,00 € registada — sem fatura a emitir.', { duration: 6000 });
+        } else if (moloni?.status === 'uncertain') {
+          // Auditoria de 10/12/2026: o Moloni pode ter criado a fatura — não
+          // se manda emitir de novo (duplicaria)
+          toast.success('Cobrança registada.', { duration: 6000 });
+          toast.error(
+            'A ligação ao Moloni falhou a meio: não se sabe se a fatura foi criada. NÃO emita de novo — a administração verifica em Faturação ("Verificar no Moloni").',
+            { duration: 15000 },
+          );
         } else if (moloni?.status === 'failed') {
           toast.success('Cobrança registada.', { duration: 6000 });
           toast.error(

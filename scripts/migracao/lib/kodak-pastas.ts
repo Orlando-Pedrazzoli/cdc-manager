@@ -39,3 +39,24 @@ export function classifyKodakFolder(input: {
   if (n > 1) return { motivo: 'partilhada', dentoralFolder: code, sharedWith: n };
   return { motivo: 'repor', dentoralFolder: code, sharedWith: 1 };
 }
+
+/**
+ * Auditoria de 10/12/2026 (P1): o que o --apply pode fazer a uma ficha.
+ * Nome + data de nascimento NÃO identificam uma pessoa (há homónimos com a
+ * mesma data) — uma pasta partilhada nunca se repõe sozinha, mesmo que as
+ * fichas tenham o mesmo nome e data. Só ficha a ficha, com --processo,
+ * --incluir-partilhadas e quem aprovou (--aprovado-por).
+ * · apply  → pasta exclusiva do paciente ("repor"), ou partilhada aprovada
+ * · review → partilhada sem aprovação: vai para o relatório
+ * · skip   → nada a fazer
+ */
+export function kodakApplyDecision(input: {
+  motivo: KodakFolderCase['motivo'];
+  includeShared: boolean;
+  onlyProcess: number | null;
+  approvedBy: string | null;
+}): 'apply' | 'review' | 'skip' {
+  if (input.motivo === 'repor') return 'apply';
+  if (input.motivo !== 'partilhada') return 'skip';
+  return input.includeShared && input.onlyProcess && input.approvedBy ? 'apply' : 'review';
+}
