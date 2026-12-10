@@ -42,7 +42,7 @@ import {
   MoloniButtons,
   RetryCreditNoteButton,
 } from '@/components/faturacao/MoloniButtons';
-import { isMoloniEmissionReady, moloniEmitsReceipts } from '@/lib/moloni';
+import { isMoloniEmissionReady, moloniEmitsReceipts, paymentGetsAutomaticReceipt } from '@/lib/moloni';
 import { processLabel } from '@/lib/domain';
 
 export const dynamic = 'force-dynamic';
@@ -157,7 +157,9 @@ export default async function InvoiceDetailPage({
   // não há "recibos em falta" nem botão "Emitir recibo".
   const missingReceipts =
     inv.moloniDocumentId && moloniEmitsReceipts()
-      ? (inv.payments ?? []).filter(p => !receiptOf.has(String(p._id))).length
+      ? (inv.payments ?? []).filter(
+          p => !receiptOf.has(String(p._id)) && paymentGetsAutomaticReceipt(p.paidAt as Date),
+        ).length
       : 0;
   // Auditoria de 10/12/2026 (P0): emissões com resultado por confirmar
   const toReconcile = pendingReconciliations(inv);

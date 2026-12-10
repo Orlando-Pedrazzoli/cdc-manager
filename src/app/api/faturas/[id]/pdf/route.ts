@@ -19,7 +19,7 @@ import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import Invoice from '@/models/Invoice';
 import User, { canOperateClinic } from '@/models/User';
-import { documentPdfLink, moloniEmitsReceipts } from '@/lib/moloni';
+import { documentPdfLink, moloniEmitsReceipts, paymentGetsAutomaticReceipt } from '@/lib/moloni';
 import { fetchMoloniPdf, parseCopies, parsePaper, pdfToA5, pdfsToA5, receiptsExpected } from '@/lib/invoice-pdf';
 
 export const dynamic = 'force-dynamic';
@@ -37,7 +37,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   await dbConnect();
   const inv = await Invoice.findById(id)
-    .select('clinicId patientId status moloniDocumentId moloniDocumentNumber moloniReceipts payments._id')
+    .select('clinicId patientId status moloniDocumentId moloniDocumentNumber moloniReceipts payments._id payments.paidAt')
     .lean();
   if (!inv) return text('Não encontrado', 404);
 
@@ -86,7 +86,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const expected = withReceipts
       ? receiptsExpected({
           automaticReceipts: moloniEmitsReceipts(),
-          paymentIds: (inv.payments ?? []).map(p => String(p._id)),
+          // só os pagamentos que recebem recibo automático (10/12/2026)
+          paymentIds: (inv.payments ?? [])
+            .filter(p => paymentGetsAutomaticReceipt(p.paidAt as Date))
+            .map(p => String(p._id)),
           linkedPaymentIds: linked.map(r => String(r.paymentId)),
         })
       : 0;
