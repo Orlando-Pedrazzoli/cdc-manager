@@ -221,15 +221,17 @@ export async function retryCreditNoteAction(
 export async function reconcileMoloniAction(
   invoiceId: string,
   target: ReconcileTarget,
-  mode: 'search' | 'absent' | 'link',
+  mode: 'search' | 'absent' | 'link' | 'absent-confirmed',
   documentId?: number,
+  confirmation?: string,
 ): Promise<{ error?: string; result?: ReconcileResult }> {
   try {
     const session = await auth();
     if (!session?.user?.id || session.user.role !== 'admin')
       return { error: 'Apenas a administração pode resolver emissões por confirmar.' };
     if (!OID.test(invoiceId)) return { error: 'Documento inválido.' };
-    if (mode !== 'search' && mode !== 'absent' && mode !== 'link') return { error: 'Pedido inválido.' };
+    if (mode !== 'search' && mode !== 'absent' && mode !== 'link' && mode !== 'absent-confirmed') return { error: 'Pedido inválido.' };
+    if (mode === 'absent-confirmed' && (typeof confirmation !== 'string' || confirmation.length > 40)) return { error: 'Pedido inválido.' };
     if (mode === 'link' && (target?.kind === 'invoice' || !Number.isInteger(documentId) || (documentId ?? 0) <= 0))
       return { error: 'Pedido inválido.' };
     if (
@@ -247,7 +249,14 @@ export async function reconcileMoloniAction(
     if (!user || user.status !== 'active' || user.role !== 'admin' || !inv || !canOperateClinic(user, String(inv.clinicId)))
       return { error: 'Sem permissões para esta clínica.' };
     if (!isMoloniEmissionReady()) return { error: 'Moloni não está totalmente configurado.' };
-    const result = await reconcileEmission(invoiceId, target, mode, session.user.id, mode === 'link' ? documentId : undefined);
+    const result = await reconcileEmission(
+      invoiceId,
+      target,
+      mode,
+      session.user.id,
+      mode === 'link' ? documentId : undefined,
+      mode === 'absent-confirmed' ? confirmation : undefined,
+    );
     revalidatePath(`/admin/faturacao/${invoiceId}`);
     revalidatePath('/admin/faturacao');
     return { result };

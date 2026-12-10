@@ -18,6 +18,7 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { reconcileMoloniAction } from '@/actions/moloni';
 import type { ReconcileTarget } from '@/lib/moloni-emission';
+import { isReinforcedConfirmation } from '@/lib/reinforced-confirmation';
 import type { MoloniCandidate } from '@/lib/moloni';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -31,6 +32,8 @@ export interface ReconcileItem {
   releaseFrom?: string | null;
   /** o Moloni confirmou a criação (só falta associar) */
   created?: boolean;
+  /** registo antigo sem data de início: só liberação reforçada */
+  needsReinforced?: boolean;
 }
 
 const hhmm = (iso: string) =>
@@ -51,11 +54,13 @@ export function MoloniReconcilePanel({
   const [confirm, setConfirm] = useState<ReconcileItem | null>(null);
   const [choices, setChoices] = useState<{ item: ReconcileItem; candidates: MoloniCandidate[] } | null>(null);
   const [picked, setPicked] = useState<MoloniCandidate | null>(null);
+  const [reinforced, setReinforced] = useState<ReconcileItem | null>(null);
+  const [typed, setTyped] = useState('');
   if (items.length === 0) return null;
 
-  const run = async (item: ReconcileItem, mode: 'search' | 'absent' | 'link', documentId?: number) => {
+  const run = async (item: ReconcileItem, mode: 'search' | 'absent' | 'link' | 'absent-confirmed', documentId?: number) => {
     setBusy(`${item.key}:${mode}`);
-    const r = await reconcileMoloniAction(invoiceId, item.target, mode, documentId);
+    const r = await reconcileMoloniAction(invoiceId, item.target, mode, documentId, mode === 'absent-confirmed' ? typed : undefined);
     setBusy(null);
     if (r.error) return toast.error(r.error, { duration: 9000 });
     const res = r.result;
@@ -84,10 +89,31 @@ export function MoloniReconcilePanel({
     else if (res.status === 'exists')
       toast.error(`${item.label}: o Moloni confirmou que criou este documento. Use "Verificar no Moloni" para o associar.`, { duration: 12000 });
     else if (res.status === 'released') toast.success(`${item.label}: libertado. Já pode emitir de novo.`, { duration: 8000 });
+    else if (res.status === 'needs-reinforced') {
+      // registo antigo sem data: abre a confirmação reforçada (não fecha nada)
+      setConfirm(null);
+      setTyped('');
+      setReinforced(item);
+      return;
+    } else if (res.status === 'found-in-moloni')
+      toast.error(
+        `${item.label}: NÃO foi libertado — o Moloni tem documento(s) possível(is): ${res.numbers.join(', ')}. Use "Verificar no Moloni".`,
+        { duration: 15000 },
+      );
+    else if (res.status === 'taken')
+      toast.error(`${item.label}: esse documento do Moloni já está associado a outro registo. Escolha outro ou verifique no Moloni.`, {
+        duration: 12000,
+      });
+    else if (res.status === 'busy')
+      toast.error(`${item.label}: outro documento desta fatura está a ser emitido agora. Aguarde uns segundos e tente de novo.`, {
+        duration: 9000,
+      });
     else toast(`${item.label}: já não está por confirmar.`, { duration: 6000 });
     setConfirm(null);
     setChoices(null);
     setPicked(null);
+    setReinforced(null);
+    setTyped('');
     router.refresh();
   };
 
@@ -128,7 +154,16 @@ export function MoloniReconcilePanel({
                 {item.created ? 'Associar documento do Moloni' : 'Verificar no Moloni'}
               </Button>
               {!item.created &&
-                (item.releaseFrom ? (
+                (item.needsReinforced ? (
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    disabled={busy !== null}
+                    onClick={() => (setTyped(''), setReinforced(item))}
+                  >
+                    Registo antigo: libertar
+                  </Button>
+                ) : item.releaseFrom ? (
                   <span style={{ color: '#6A7186' }}>&quot;Não existe&quot; a partir das {hhmm(item.releaseFrom)}</span>
                 ) : (
                   <Button size='sm' variant='outline' disabled={busy !== null} onClick={() => setConfirm(item)}>
@@ -197,6 +232,50 @@ export function MoloniReconcilePanel({
                 onClick={() => picked && run(choices.item, 'link', picked.documentId)}
               >
                 {picked ? `Associar ${picked.number}` : 'Escolha um documento'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Registo antigo sem data de início: liberação reforçada */}
+      <Modal
+        open={reinforced !== null}
+        onClose={() => (busy ? undefined : (setReinforced(null), setTyped('')))}
+        title='Libertar registo antigo (sem data de início)'
+        maxWidth={500}
+      >
+        {reinforced && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <p style={{ margin: 0, fontSize: '13px', color: '#3D4257', lineHeight: 1.5 }}>
+              Este registo é anterior às proteções novas e <strong>não tem data de início</strong>: não é
+              possível saber há quanto tempo o pedido saiu nem se o Moloni o chegou a criar. Antes de
+              libertar, o CDC volta a procurar no Moloni; se encontrar algum documento possível, não
+              liberta. Mesmo assim, <strong>confirme no Moloni</strong> que{' '}
+              <strong>{reinforced.label.toLowerCase()}</strong> não existe (as faturas antigas sem a
+              referência CDC não aparecem na procura automática).
+            </p>
+            <label style={{ fontSize: '13px', color: '#1B1F2E', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              Para confirmar, escreva <strong>NÃO EXISTE</strong>
+              <input
+                value={typed}
+                onChange={e => setTyped(e.target.value)}
+                maxLength={40}
+                autoComplete='off'
+                style={{ padding: '8px 10px', border: '1px solid #E4E7EF', borderRadius: 8, fontSize: '13px' }}
+              />
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button size='sm' variant='outline' disabled={busy !== null} onClick={() => (setReinforced(null), setTyped(''))}>
+                Cancelar
+              </Button>
+              <Button
+                size='sm'
+                disabled={busy !== null || !isReinforcedConfirmation(typed)}
+                loading={busy === `${reinforced.key}:absent-confirmed`}
+                onClick={() => run(reinforced, 'absent-confirmed')}
+              >
+                Verificar e libertar
               </Button>
             </div>
           </div>

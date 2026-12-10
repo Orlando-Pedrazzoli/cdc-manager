@@ -44,7 +44,27 @@
 //   R. nenhum candidato → not-found
 //   S. recibo criado e MongoDB falha a gravar → por confirmar com o id →
 //      associa esse id (sem procurar)
-// Limpeza: apaga só os documentos que o teste criou.
+// Correções adicionais (10/12/2026, associação única + registos antigos):
+//   T. dois administradores associam o MESMO recibo a pagamentos de faturas
+//      diferentes, em paralelo (8 de cada vez, 5 rondas) → 1 só associação
+//   U. o mesmo, pela reconciliação: 2 pagamentos iguais, mesmo recibo → 1
+//   V. o mesmo, para notas de crédito (2 NC da mesma fatura) → 1
+//   W. 6 tentativas simultâneas para o MESMO destino → 1 associação; a
+//      repetição da operação é idempotente
+//   X. MongoDB falha DEPOIS do registo único (dentro da transação) → nada
+//      fica gravado; nova tentativa associa
+//   Y. MongoDB falha AO criar o registo único → nada fica; nova tentativa ok
+//   Z. documento já associado historicamente (só na fatura) → recusado; o
+//      histórico não é alterado
+//   AA. empresas Moloni diferentes com o mesmo documentId → não colidem
+//   AB. registo antigo sem datas → "não existe" exige liberação reforçada;
+//       texto errado recusado; com documento no Moloni recusado; sem
+//       documento libertado com auditoria
+//   AC. registo sem startedAt mas com sentAt → quarentena desde sentAt
+//   AD. documento confirmado pelo Moloni nunca volta a 'failed', nem com
+//       liberação reforçada
+// Limpeza: apaga só os documentos que o teste criou. Os registos únicos (molonidocumentlinks)
+// do teste usam ids aleatórios por execução e também são apagados.
 // =============================================================================
 
 import assert from 'node:assert/strict';
@@ -82,7 +102,9 @@ const fake = {
   invoiceMode: 'ok' as Mode,
   receiptMode: 'ok' as Mode,
   cnMode: 'ok' as Mode,
-  nextId: 1000,
+  // ids aleatórios por execução: o registo único (molonidocumentlinks) é
+  // global na base de teste e nunca colide com uma execução anterior
+  nextId: 1_000_000 + Math.floor(Math.random() * 1_000_000_000),
   invoices: [] as { document_id: number; our_reference: string; number: number }[],
   receipts: [] as { document_id: number; associated_id: number; value: number; date: string }[],
   creditNotes: [] as { document_id: number; associated_id: number; value: number; date: string }[],
@@ -198,11 +220,11 @@ async function main() {
     fake.receiptMode = r0;
     return id;
   };
-  const addCreditNote = async (id: string, totalCents = 10000) => {
+  const addCreditNote = async (id: string, totalCents = 10000, kind: 'total' | 'value' = 'total') => {
     const cnId = new mongoose.Types.ObjectId();
     await db.collection('invoices').updateOne(
       { _id: new mongoose.Types.ObjectId(id) },
-      { $push: { creditNotes: { _id: cnId, kind: 'total', totalCents, reason: 'Teste', moloniDocumentId: null, moloniDocumentNumber: null, moloniError: null, createdAt: new Date(), createdByUserId: userId } } as never },
+      { $push: { creditNotes: { _id: cnId, kind, totalCents, reason: 'Teste', moloniDocumentId: null, moloniDocumentNumber: null, moloniError: null, createdAt: new Date(), createdByUserId: userId } } as never },
     );
     return String(cnId);
   };
@@ -618,6 +640,268 @@ async function main() {
     }
     console.log('S. recibo criado e MongoDB falha a gravar → por confirmar com id → associa — ok');
 
+    // ===== Correções adicionais (10/12/2026) =====================================
+    const { MoloniDocumentLink } = await import('../../src/models/MoloniDocumentLink');
+    const settleT = <T,>(ps: Promise<T>[]) => Promise.allSettled(ps);
+    const linkRaw = (inv: { _id: mongoose.Types.ObjectId; payments?: { _id: mongoose.Types.ObjectId }[] | null }, docId: number, co = 1, historic = true) => {
+      const pid = inv.payments![0]._id;
+      return em.linkMoloniDocumentExclusively({
+        companyId: co,
+        kind: 'receipt',
+        documentId: docId,
+        invoiceId: inv._id,
+        targetId: pid,
+        adminUserId: String(userId),
+        how: 'teste de integração',
+        historicallyTaken: async session =>
+          historic ? !!(await Invoice.exists({ 'moloniReceipts.documentId': docId }).session(session ?? null)) : false,
+        apply: async session =>
+          (
+            await Invoice.updateOne(
+              { _id: inv._id, 'moloniReceipts.paymentId': { $ne: pid } },
+              { $push: { moloniReceipts: { paymentId: pid, documentId: docId, number: `RC ${docId}`, createdAt: new Date() } } },
+              { session },
+            )
+          ).modifiedCount === 1,
+      });
+    };
+    const holders = (docId: number) => Invoice.countDocuments({ 'moloniReceipts.documentId': docId });
+    const links = (docId: number) => db.collection('molonidocumentlinks').countDocuments({ documentId: docId });
+    const fulfilled = <T,>(rs: PromiseSettledResult<T>[]) => {
+      const bad = rs.filter(r => r.status === 'rejected') as PromiseRejectedResult[];
+      assert.equal(bad.length, 0, `erros inesperados: ${bad.map(b => String(b.reason?.message ?? b.reason)).join(' | ')}`);
+      return rs.map(r => (r as PromiseFulfilledResult<T>).value);
+    };
+
+    // T ------------------------------------------------------------------------
+    for (let round = 0; round < 5; round++) {
+      const docId = fake.nextId++;
+      const ids = await Promise.all(Array.from({ length: 8 }, () => newInvoice([5000])));
+      const invs = (await Promise.all(ids.map(i => Invoice.findById(i).lean()))).map(x => x!);
+      const out = fulfilled(await settleT(invs.map(inv => linkRaw(inv, docId))));
+      assert.equal(out.filter(o => o === 'linked').length, 1, `T${round}: ${out.join(',')}`);
+      assert.equal(out.filter(o => o === 'taken').length, 7, `T${round}: ${out.join(',')}`);
+      assert.equal(await holders(docId), 1, `T${round}: o recibo ficou em mais de um pagamento`);
+      assert.equal(await links(docId), 1);
+    }
+    console.log('T. 8 associações em paralelo do MESMO recibo a pagamentos diferentes, 5 rondas: 1 só — ok');
+
+    // U ------------------------------------------------------------------------
+    for (let round = 0; round < 5; round++) {
+      const id = await emitted([10000, 10000]);
+      fake.receiptMode = 'drop-after-create';
+      await em.emitPendingReceipts(id);
+      fake.receiptMode = 'ok';
+      const inv = (await Invoice.findById(id).lean())!;
+      const [p1, p2] = inv.payments!.map(p => String(p._id));
+      const s1 = await em.reconcileEmission(id, { kind: 'receipt', paymentId: p1 }, 'search', String(userId));
+      const c = s1.status === 'candidates' ? s1.candidates : [];
+      assert.equal(c.length, 2);
+      const out = fulfilled(
+        await settleT([
+          em.reconcileEmission(id, { kind: 'receipt', paymentId: p1 }, 'link', String(userId), c[0].documentId),
+          em.reconcileEmission(id, { kind: 'receipt', paymentId: p2 }, 'link', String(userId), c[0].documentId),
+        ]),
+      );
+      assert.equal(out.filter(o => o.status === 'linked').length, 1, `U${round}: ${out.map(o => o.status).join(',')}`);
+      assert.equal(await holders(c[0].documentId), 1, `U${round}: recibo em 2 pagamentos`);
+      const after = (await Invoice.findById(id).lean())!;
+      assert.equal(after.moloniReceipts!.length, 1);
+    }
+    console.log('U. reconciliação: 2 administradores, mesmo recibo, pagamentos diferentes, 5 rondas: 1 só — ok');
+
+    // V ------------------------------------------------------------------------
+    {
+      const id = await emitted();
+      const cn1 = await addCreditNote(id, 5000, 'value');
+      const cn2 = await addCreditNote(id, 5000, 'value');
+      fake.cnMode = 'drop-after-create';
+      await em.emitCreditNoteFor(id, cn1);
+      await em.emitCreditNoteFor(id, cn2);
+      fake.cnMode = 'ok';
+      const s1 = await em.reconcileEmission(id, { kind: 'creditNote', creditNoteId: cn1 }, 'search', String(userId));
+      const c = s1.status === 'candidates' ? s1.candidates : [];
+      assert.equal(c.length, 2, 'V: 2 NC candidatas');
+      const out = fulfilled(
+        await settleT([
+          em.reconcileEmission(id, { kind: 'creditNote', creditNoteId: cn1 }, 'link', String(userId), c[0].documentId),
+          em.reconcileEmission(id, { kind: 'creditNote', creditNoteId: cn2 }, 'link', String(userId), c[0].documentId),
+        ]),
+      );
+      assert.equal(out.filter(o => o.status === 'linked').length, 1, `V: ${out.map(o => o.status).join(',')}`);
+      const inv = (await Invoice.findById(id).lean())!;
+      assert.equal(inv.creditNotes!.filter(x => x.moloniDocumentId === c[0].documentId).length, 1, 'V: NC em 2 registos');
+      const left = inv.creditNotes!.find(x => !x.moloniDocumentId)!;
+      const s2 = await em.reconcileEmission(id, { kind: 'creditNote', creditNoteId: String(left._id) }, 'search', String(userId));
+      const c2 = s2.status === 'candidates' ? s2.candidates : [];
+      assert.deepEqual(c2.map(x => x.documentId), [c[1].documentId], 'V: a NC já ligada não volta a aparecer');
+      assert.equal((await em.reconcileEmission(id, { kind: 'creditNote', creditNoteId: String(left._id) }, 'link', String(userId), c[0].documentId)).status, 'not-needed');
+      assert.equal((await em.reconcileEmission(id, { kind: 'creditNote', creditNoteId: String(left._id) }, 'link', String(userId), c[1].documentId)).status, 'linked');
+      assert.equal(await db.collection('molonidocumentlinks').countDocuments({ invoiceId: new mongoose.Types.ObjectId(id) }), 2);
+    }
+    console.log('V. notas de crédito: mesma NC para 2 registos em paralelo → 1 só — ok');
+
+    // W ------------------------------------------------------------------------
+    {
+      const docId = fake.nextId++;
+      const inv = (await Invoice.findById(await newInvoice([5000])).lean())!;
+      const out = fulfilled(await settleT(Array.from({ length: 6 }, () => linkRaw(inv, docId))));
+      assert.equal(out.filter(o => o === 'linked').length, 1, `W: ${out.join(',')}`);
+      assert.ok(out.every(o => o === 'linked' || o === 'already'), `W: ${out.join(',')}`);
+      assert.equal(await holders(docId), 1);
+      assert.equal(await links(docId), 1);
+      assert.equal(await linkRaw(inv, docId), 'already', 'W: repetição idempotente');
+      assert.equal((await Invoice.findById(inv._id).lean())!.moloniReceipts!.length, 1);
+    }
+    console.log('W. 6 tentativas em paralelo para o MESMO destino → 1 associação; repetição idempotente — ok');
+
+    // X ------------------------------------------------------------------------
+    {
+      const docId = fake.nextId++;
+      const inv = (await Invoice.findById(await newInvoice([5000])).lean())!;
+      failPersist = u => (u.$push?.moloniReceipts as { documentId?: number } | undefined)?.documentId === docId;
+      const r = await settle([linkRaw(inv, docId)]);
+      failPersist = null;
+      assert.equal(r[0].status, 'rejected', 'X: devia falhar');
+      assert.equal(await links(docId), 0, 'X: ficou um registo único órfão');
+      assert.equal(await holders(docId), 0);
+      assert.equal(await linkRaw(inv, docId), 'linked', 'X: nova tentativa');
+      assert.equal(await holders(docId), 1);
+    }
+    console.log('X. MongoDB falha depois do registo único → nada fica; nova tentativa associa — ok');
+
+    // Y ------------------------------------------------------------------------
+    {
+      const docId = fake.nextId++;
+      const inv = (await Invoice.findById(await newInvoice([5000])).lean())!;
+      const realCreate = MoloniDocumentLink.create.bind(MoloniDocumentLink);
+      (MoloniDocumentLink as unknown as { create: unknown }).create = () => Promise.reject(new Error('MongoDB simulado: registo único'));
+      const r = await settle([linkRaw(inv, docId)]);
+      (MoloniDocumentLink as unknown as { create: unknown }).create = realCreate;
+      assert.equal(r[0].status, 'rejected');
+      assert.equal(await links(docId), 0);
+      assert.equal(await holders(docId), 0, 'Y: associou sem registo único');
+      assert.equal(await linkRaw(inv, docId), 'linked');
+    }
+    console.log('Y. MongoDB falha ao criar o registo único → nada fica; nova tentativa associa — ok');
+
+    // Z ------------------------------------------------------------------------
+    {
+      const docId = fake.nextId++;
+      const histId = await newInvoice([5000]);
+      const hist = (await Invoice.findById(histId).lean())!;
+      const histEntry = { paymentId: hist.payments![0]._id, documentId: docId, number: 'RC HIST', createdAt: new Date('2026-12-09T10:00:00Z') };
+      await db.collection('invoices').updateOne({ _id: hist._id }, { $set: { moloniReceipts: [histEntry] } });
+      const other = (await Invoice.findById(await newInvoice([5000])).lean())!;
+      assert.equal(await linkRaw(other, docId), 'taken');
+      assert.equal(await links(docId), 0, 'Z: criou registo único para um histórico');
+      const h2 = (await db.collection('invoices').findOne({ _id: hist._id }))!;
+      assert.equal(JSON.stringify(h2.moloniReceipts), JSON.stringify([histEntry]), 'Z: histórico alterado');
+      assert.equal(await holders(docId), 1);
+    }
+    console.log('Z. documento associado historicamente → recusado; histórico intacto — ok');
+
+    // AA -----------------------------------------------------------------------
+    {
+      const docId = fake.nextId++;
+      const a = (await Invoice.findById(await newInvoice([5000])).lean())!;
+      const b = (await Invoice.findById(await newInvoice([5000])).lean())!;
+      const out = fulfilled(await settleT([linkRaw(a, docId, 1, false), linkRaw(b, docId, 2, false)]));
+      assert.deepEqual(out, ['linked', 'linked'], 'AA: empresas diferentes colidiram');
+      const keys = (await db.collection('molonidocumentlinks').find({ documentId: docId }).toArray()).map(d => String(d._id)).sort();
+      assert.deepEqual(keys, [`1:receipt:${docId}`, `2:receipt:${docId}`]);
+      // na mesma empresa, continua exclusivo
+      const c3 = (await Invoice.findById(await newInvoice([5000])).lean())!;
+      assert.equal(await linkRaw(c3, docId, 2, false), 'taken');
+    }
+    console.log('AA. empresas Moloni diferentes, mesmo documentId → não colidem; na mesma empresa, exclusivo — ok');
+
+    // AB -----------------------------------------------------------------------
+    {
+      const id = await newInvoice();
+      await db.collection('invoices').updateOne(
+        { _id: new mongoose.Types.ObjectId(id) },
+        { $set: { moloniEmission: { state: 'reconciliation_required', opId: 'antigo', lastError: 'registo antigo' } } },
+      );
+      const pend = em.pendingReconciliations((await Invoice.findById(id).lean())!);
+      assert.equal(pend.length, 1);
+      assert.equal(pend[0].needsReinforced, true, 'AB: devia exigir liberação reforçada');
+      assert.equal(pend[0].releaseFrom, null);
+      assert.equal((await em.reconcileEmission(id, { kind: 'invoice' }, 'absent', String(userId))).status, 'needs-reinforced');
+      assert.equal((await em.reconcileEmission(id, { kind: 'invoice' }, 'absent-confirmed', String(userId), undefined, 'sim')).status, 'needs-reinforced');
+      // existe no Moloni (referência CDC) → recusado
+      const ghost = { document_id: fake.nextId++, our_reference: `CDC-${id}`, number: 999 };
+      fake.invoices.push(ghost);
+      const f = await em.reconcileEmission(id, { kind: 'invoice' }, 'absent-confirmed', String(userId), undefined, 'NÃO EXISTE');
+      assert.equal(f.status, 'found-in-moloni');
+      assert.equal((await Invoice.findById(id).lean())?.moloniEmission?.state, 'reconciliation_required');
+      fake.invoices.splice(fake.invoices.indexOf(ghost), 1);
+      const r = await em.reconcileEmission(id, { kind: 'invoice' }, 'absent-confirmed', String(userId), undefined, ' nao  existe ');
+      assert.equal(r.status, 'released');
+      assert.equal((await Invoice.findById(id).lean())?.moloniEmission?.state, 'failed');
+      assert.ok((await audits(id, /LIBERAÇÃO REFORÇADA/)) >= 1, 'AB: auditoria');
+      assert.ok((await audits(id, /liberação reforçada RECUSADA/)) >= 1, 'AB: auditoria da recusa');
+      // recibo antigo sem datas, com recibo possível no Moloni → recusado
+      const rid = await emitted([2000]);
+      fake.receiptMode = 'drop-after-create';
+      await em.emitPendingReceipts(rid);
+      fake.receiptMode = 'ok';
+      await db.collection('invoices').updateOne(
+        { _id: new mongoose.Types.ObjectId(rid) },
+        { $unset: { 'payments.0.moloniReceiptStartedAt': '', 'payments.0.moloniReceiptSentAt': '' } },
+      );
+      const pid = String((await Invoice.findById(rid).lean())!.payments![0]._id);
+      assert.equal((await em.reconcileEmission(rid, { kind: 'receipt', paymentId: pid }, 'absent', String(userId))).status, 'needs-reinforced');
+      assert.equal(
+        (await em.reconcileEmission(rid, { kind: 'receipt', paymentId: pid }, 'absent-confirmed', String(userId), undefined, 'NÃO EXISTE')).status,
+        'found-in-moloni',
+      );
+      assert.equal((await Invoice.findById(rid).lean())!.payments![0].moloniReceiptState, 'reconciliation_required');
+    }
+    console.log('AB. registo antigo sem datas → só liberação reforçada; recusada se o Moloni tem o documento — ok');
+
+    // AC -----------------------------------------------------------------------
+    {
+      const id = await emitted([2500]);
+      fake.receiptMode = 'http500';
+      await em.emitPendingReceipts(id);
+      fake.receiptMode = 'ok';
+      await db.collection('invoices').updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $unset: { 'payments.0.moloniReceiptStartedAt': '' } });
+      const pid = String((await Invoice.findById(id).lean())!.payments![0]._id);
+      assert.equal((await em.reconcileEmission(id, { kind: 'receipt', paymentId: pid }, 'absent', String(userId))).status, 'too-early', 'AC: quarentena desde sentAt');
+      assert.equal(
+        (await em.reconcileEmission(id, { kind: 'receipt', paymentId: pid }, 'absent-confirmed', String(userId), undefined, 'NÃO EXISTE')).status,
+        'too-early',
+        'AC: a liberação reforçada não salta a quarentena',
+      );
+      await db.collection('invoices').updateOne(
+        { _id: new mongoose.Types.ObjectId(id) },
+        { $set: { 'payments.0.moloniReceiptSentAt': ago(RELEASE_QUARANTINE_MS + 1000) } },
+      );
+      assert.equal((await em.reconcileEmission(id, { kind: 'receipt', paymentId: pid }, 'absent', String(userId))).status, 'released');
+    }
+    console.log('AC. sem startedAt mas com sentAt → quarentena desde sentAt; depois liberta — ok');
+
+    // AD -----------------------------------------------------------------------
+    {
+      const id = await emitted();
+      const cnId = await addCreditNote(id);
+      failPersist = u => Object.keys(u.$set ?? {}).some(k => k.startsWith('creditNotes.') && k.endsWith('.moloniDocumentId'));
+      await em.emitCreditNoteFor(id, cnId);
+      failPersist = null;
+      await db.collection('invoices').updateOne(
+        { _id: new mongoose.Types.ObjectId(id) },
+        { $unset: { 'creditNotes.0.moloniStartedAt': '', 'creditNotes.0.moloniSentAt': '' } },
+      );
+      const t = { kind: 'creditNote' as const, creditNoteId: cnId };
+      assert.equal((await em.reconcileEmission(id, t, 'absent-confirmed', String(userId), undefined, 'NÃO EXISTE')).status, 'exists');
+      assert.equal((await em.reconcileEmission(id, t, 'absent', String(userId))).status, 'exists');
+      assert.equal((await cnOf(id, cnId)).moloniState, 'reconciliation_required', 'AD: voltou a failed');
+      assert.match((await em.emitCreditNoteFor(id, cnId)).error ?? '', /por confirmar/);
+      assert.equal((await em.reconcileEmission(id, t, 'search', String(userId))).status, 'linked');
+    }
+    console.log('AD. documento confirmado pelo Moloni nunca volta a failed (nem com liberação reforçada) — ok');
+
     console.log('\nmoloni-emissao-concorrencia: TODOS OS CENÁRIOS PASSARAM');
   } finally {
     failPersist = null;
@@ -625,6 +909,7 @@ async function main() {
     await db.collection('clinics').deleteOne({ _id: clinicId });
     await db.collection('patients').deleteOne({ _id: patientId });
     await db.collection('auditlogs').deleteMany({ entityId: { $in: created } }).catch(() => undefined);
+    await db.collection('molonidocumentlinks').deleteMany({ invoiceId: { $in: created } }).catch(() => undefined);
     await mongoose.disconnect();
   }
 }
