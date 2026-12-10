@@ -145,6 +145,7 @@ export function taxIdFor(rate: number): number | null {
 }
 
 // --- Token (cache em memória por instância; a Vercel reinicia, renova) ------
+const MOLONI_TOKEN_TIMEOUT_MS = 15_000;
 let cached: { token: string; expiresAt: number } | null = null;
 async function token(): Promise<string> {
   if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token;
@@ -155,7 +156,17 @@ async function token(): Promise<string> {
     username: process.env.MOLONI_USERNAME ?? '',
     password: process.env.MOLONI_PASSWORD ?? '',
   });
-  const res = await fetch(`${BASE}/grant/?${p}`, { cache: 'no-store' });
+  // 10/12/2026 (riscos residuais): o token também tem tempo máximo. Uma
+  // falha aqui acontece ANTES de qualquer documento ser enviado → NotSent.
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/grant/?${p}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(MOLONI_TOKEN_TIMEOUT_MS),
+    });
+  } catch {
+    throw new MoloniNotSentError('Moloni: autenticação sem resposta (nada foi enviado).');
+  }
   const j = (await res.json().catch(() => ({}))) as {
     access_token?: string;
     expires_in?: number;
@@ -163,7 +174,7 @@ async function token(): Promise<string> {
     error_description?: string;
   };
   if (!res.ok || !j.access_token) {
-    throw new Error(
+    throw new MoloniNotSentError(
       `Moloni: autenticação falhou (${j.error_description ?? j.error ?? res.status})`,
     );
   }
@@ -187,8 +198,24 @@ export class MoloniRejectedError extends Error {
 export class MoloniUnknownOutcomeError extends Error {
   readonly kind = 'unknown' as const;
 }
+/**
+ * 10/12/2026 (riscos residuais): o pedido de CRIAÇÃO nunca chegou a sair
+ * (token, preparação, ou o posto perdeu o direito de emitir antes do envio).
+ * É a única falha que garante que o Moloni não criou nada.
+ */
+export class MoloniNotSentError extends Error {
+  readonly kind = 'not-sent' as const;
+}
 /** Tempo máximo de um pedido ao Moloni (antes: sem limite) */
-const MOLONI_TIMEOUT_MS = 25_000;
+export const MOLONI_TIMEOUT_MS = 25_000;
+
+/**
+ * Chamado IMEDIATAMENTE antes do pedido que cria o documento (fencing):
+ * confirma na base que este posto ainda tem o direito de emitir e que ainda
+ * há tempo de o pedido terminar antes de o lock expirar. Se lançar, o pedido
+ * de criação não sai.
+ */
+export type BeforeCreate = () => Promise<void>;
 
 export async function moloni<T = unknown>(
   endpoint: string,
@@ -246,7 +273,11 @@ export async function moloni<T = unknown>(
 
 /** Erro que deixa o resultado de um insert por saber (→ reconciliar) */
 export function isUnknownOutcome(e: unknown): boolean {
-  return !(e instanceof MoloniRejectedError);
+  return !(e instanceof MoloniRejectedError) && !(e instanceof MoloniNotSentError);
+}
+/** Token pronto antes do fencing (para o envio não esperar pela autenticação) */
+export async function ensureMoloniToken(): Promise<void> {
+  await token();
 }
 
 // --- Descoberta (para "Testar ligação") ---------------------------------------
@@ -458,7 +489,7 @@ async function productLines(lines: EmitLine[]) {
     });
     const taxId = rate > 0 ? taxIdFor(rate) : null;
     if (rate > 0 && taxId == null)
-      throw new Error(
+      throw new MoloniNotSentError(
         `Moloni: falta o imposto de ${rate}% em MOLONI_TAX_IDS (Testar ligação lista-os).`,
       );
     products.push({
@@ -551,38 +582,70 @@ export async function findInvoicesByOurReference(ref: string): Promise<{ documen
   return out;
 }
 
+/** Documento do Moloni que PODE corresponder a um registo do CDC */
+export interface MoloniCandidate {
+  documentId: number;
+  number: string;
+  date: string | null;
+  valueCents: number;
+}
+
 /**
- * Recibos do Moloni que podem ser o de um pagamento (mesmo cliente, série,
- * data, valor e fatura associada). Só para a reconciliação manual.
+ * Recibos (ou notas de crédito) do Moloni que podem ser os de um pagamento
+ * (ou de uma NC): mesmo cliente, série, data, valor e fatura associada.
+ * 10/12/2026 (riscos residuais, P1): estes critérios NÃO identificam um
+ * pagamento de forma inequívoca (dois pagamentos de 100 € no mesmo dia dão o
+ * mesmo resultado) e a API não aceita referência nos recibos. Por isso a
+ * lista só serve para a administração ESCOLHER — nunca se associa sozinha.
  */
-export async function findReceiptCandidates(input: {
+export async function findAssociatedCandidates(input: {
+  kind: 'receipts' | 'creditNotes';
   clinicSlug: string;
   customerId: number;
   date: string;
   invoiceDocumentId: number;
   valueCents: number;
-}): Promise<{ documentId: number; number: string }[]> {
+}): Promise<MoloniCandidate[]> {
   const setId = documentSetFor(input.clinicSlug);
-  const list = await moloni<{ document_id?: number; net_value?: number | string }[]>('receipts/getAll', {
+  const list = await moloni<{ document_id?: number; net_value?: number | string; date?: string }[]>(`${input.kind}/getAll`, {
     company_id: companyId(),
     customer_id: input.customerId,
     ...(setId != null ? { document_set_id: setId } : {}),
     date: input.date,
     qty: 50,
   });
-  const out: { documentId: number; number: string }[] = [];
+  const out: MoloniCandidate[] = [];
   for (const r of Array.isArray(list) ? list : []) {
     if (typeof r.document_id !== 'number') continue;
-    if (Math.round(Number(r.net_value ?? NaN) * 100) !== input.valueCents) continue;
+    const cents = Math.round(Number(r.net_value ?? NaN) * 100);
+    if (cents !== input.valueCents) continue;
     const doc = (await getDocument(r.document_id)) as MoloniDoc & {
+      date?: string;
       associated_documents?: { associated_id?: number; document_id?: number }[];
     };
     const linked = (doc.associated_documents ?? []).some(
       a => a.associated_id === input.invoiceDocumentId || a.document_id === input.invoiceDocumentId,
     );
-    if (linked) out.push({ documentId: r.document_id, number: documentNumberLabel(doc) || String(r.document_id) });
+    if (linked)
+      out.push({
+        documentId: r.document_id,
+        number: documentNumberLabel(doc) || String(r.document_id),
+        date: String(doc.date ?? r.date ?? input.date).slice(0, 10) || null,
+        valueCents: cents,
+      });
   }
   return out;
+}
+
+/** (compatibilidade) recibos candidatos — ver findAssociatedCandidates */
+export async function findReceiptCandidates(input: {
+  clinicSlug: string;
+  customerId: number;
+  date: string;
+  invoiceDocumentId: number;
+  valueCents: number;
+}): Promise<MoloniCandidate[]> {
+  return findAssociatedCandidates({ kind: 'receipts', ...input });
 }
 
 // --- Fatura (FT) ------------------------------------------------------------------
@@ -595,6 +658,7 @@ export async function insertInvoice(input: {
   notes?: string | null;
   /** 10/12/2026: referência interna (CDC-<id>) para reconciliar */
   ourReference?: string | null;
+  beforeCreate?: BeforeCreate;
 }): Promise<{
   documentId: number;
   number: string | null;
@@ -603,7 +667,11 @@ export async function insertInvoice(input: {
 }> {
   const setId = documentSetFor(input.clinicSlug);
   if (setId == null)
-    throw new Error(`Moloni: sem série para a clínica "${input.clinicSlug}".`);
+    throw new MoloniNotSentError(`Moloni: sem série para a clínica "${input.clinicSlug}".`);
+  // tudo o que é preparação (artigos, token) acontece ANTES do fencing
+  const products = await productLines(input.lines);
+  await ensureMoloniToken();
+  await input.beforeCreate?.();
   const ins = await moloni<{ valid: number; document_id: number }>(
     'invoices/insert',
     {
@@ -612,7 +680,7 @@ export async function insertInvoice(input: {
       expiration_date: input.date, // obrigatório; vencimento a pronto
       document_set_id: setId,
       customer_id: input.customerId,
-      products: await productLines(input.lines),
+      products,
       notes: input.notes ?? '',
       ...(input.ourReference ? { our_reference: input.ourReference } : {}),
       status: 1, // fechado (emitido e comunicado)
@@ -632,16 +700,19 @@ export async function insertReceipt(input: {
   method: string;
   valueCents: number;
   notes?: string | null;
+  beforeCreate?: BeforeCreate;
 }): Promise<{ documentId: number; number: string | null }> {
   const setId = documentSetFor(input.clinicSlug);
   if (setId == null)
-    throw new Error(`Moloni: sem série para a clínica "${input.clinicSlug}".`);
+    throw new MoloniNotSentError(`Moloni: sem série para a clínica "${input.clinicSlug}".`);
   const pm = paymentMethodId(input.method);
   if (pm == null)
-    throw new Error(
+    throw new MoloniNotSentError(
       `Moloni: meio de pagamento "${input.method}" sem correspondência em MOLONI_PAYMENT_METHODS.`,
     );
   const value = input.valueCents / 100;
+  await ensureMoloniToken();
+  await input.beforeCreate?.();
   const ins = await moloni<{ valid: number; document_id: number }>(
     'receipts/insert',
     {
@@ -672,17 +743,26 @@ export async function insertCreditNote(input: {
   totalCents: number;
   credit: CreditRequest;
   notes?: string | null;
+  beforeCreate?: BeforeCreate;
 }): Promise<{ documentId: number; number: string | null }> {
   const setId = documentSetFor(input.clinicSlug);
   if (setId == null)
-    throw new Error(`Moloni: sem série para a clínica "${input.clinicSlug}".`);
+    throw new MoloniNotSentError(`Moloni: sem série para a clínica "${input.clinicSlug}".`);
   // As linhas saem da própria fatura no Moloni: cada uma leva o related_id
   // (document_product_id) da linha que credita — obrigatório na API.
-  const invoice = await getDocument(input.associatedDocumentId);
-  const products = creditNoteProducts(
-    invoiceProductsInOrder(invoice),
-    input.credit,
-  );
+  // (leitura, antes do fencing: uma falha aqui não cria nada)
+  let products: ReturnType<typeof creditNoteProducts>;
+  try {
+    const invoice = await getDocument(input.associatedDocumentId);
+    products = creditNoteProducts(invoiceProductsInOrder(invoice), input.credit);
+  } catch (e) {
+    if (e instanceof MoloniRejectedError || e instanceof MoloniNotSentError) throw e;
+    throw new MoloniNotSentError(
+      `Moloni: não foi possível preparar a nota de crédito (${e instanceof Error ? e.message : 'erro'}) — nada foi enviado.`,
+    );
+  }
+  await ensureMoloniToken();
+  await input.beforeCreate?.();
   const ins = await moloni<{ valid: number; document_id: number }>(
     'creditNotes/insert',
     {

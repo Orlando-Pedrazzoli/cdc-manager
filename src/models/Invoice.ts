@@ -154,6 +154,13 @@ const InvoiceSchema = new Schema(
             moloniReceiptOpId: { type: String, default: undefined },
             moloniReceiptStartedAt: { type: Date, default: undefined },
             moloniReceiptError: { type: String, trim: true, maxlength: 300, default: undefined },
+            // 10/12/2026 (riscos residuais): null explícito = o pedido de
+            // criação ainda não saiu; data = saiu (fencing). Ausente = registo
+            // anterior a esta versão (tratado como "pode ter saído").
+            moloniReceiptSentAt: { type: Date, default: undefined },
+            // id que o Moloni devolveu mas que não ficou gravado (o documento
+            // EXISTE) — a reconciliação associa-o sem procurar
+            moloniReceiptCreatedDocumentId: { type: Number, default: undefined },
           },
           { _id: true },
         ),
@@ -232,6 +239,9 @@ const InvoiceSchema = new Schema(
           lastError: { type: String, trim: true, maxlength: 300, default: null },
           resolvedAt: { type: Date, default: null },
           resolvedByUserId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+          // 10/12/2026 (riscos residuais) — ver payments.moloniReceiptSentAt
+          sentAt: { type: Date, default: undefined },
+          createdDocumentId: { type: Number, default: undefined },
         },
         { _id: false },
       ),
@@ -267,6 +277,9 @@ const InvoiceSchema = new Schema(
             },
             moloniOpId: { type: String, default: undefined },
             moloniStartedAt: { type: Date, default: undefined },
+            // 10/12/2026 (riscos residuais) — ver payments.moloniReceiptSentAt
+            moloniSentAt: { type: Date, default: undefined },
+            moloniCreatedDocumentId: { type: Number, default: undefined },
             createdAt: { type: Date, required: true },
             createdByUserId: {
               type: Schema.Types.ObjectId,

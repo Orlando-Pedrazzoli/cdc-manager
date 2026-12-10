@@ -93,18 +93,127 @@ export function findMoloniDownloadHref(html: string, pageUrl: string): string | 
   }
 }
 
-/** Descarrega o PDF certificado a partir do link do Moloni (segue a página de download) */
-export async function fetchMoloniPdf(url: string): Promise<Uint8Array> {
-  const first = await fetch(url, { cache: 'no-store', redirect: 'follow' });
-  if (!first.ok) throw new Error(`O Moloni respondeu ${first.status}.`);
-  const firstBytes = new Uint8Array(await first.arrayBuffer());
+// --- 10/12/2026 (riscos residuais, P2): descarga do PDF com limites ----------
+/** Tempo máximo de cada pedido do PDF ao Moloni */
+export const PDF_FETCH_TIMEOUT_MS = 20_000;
+/** Tamanho máximo aceite (um PDF de fatura tem dezenas de KB) */
+export const PDF_MAX_BYTES = 8 * 1024 * 1024;
+/** Página HTML de download: muito mais pequena */
+const HTML_MAX_BYTES = 512 * 1024;
+
+/** Só se seguem ligações do próprio Moloni (moloni.pt/.com/…, e subdomínios) */
+export function isMoloniHost(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && /(^|\.)moloni\.[a-z]{2,3}$/i.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Lê o corpo até `max` bytes; aborta (e liberta a ligação) se passar */
+export async function readCapped(res: Response, max: number): Promise<Uint8Array> {
+  const declared = Number(res.headers.get('content-length') ?? NaN);
+  if (Number.isFinite(declared) && declared > max) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new Error(`O Moloni enviou um ficheiro grande demais (${Math.round(declared / 1024)} KB).`);
+  }
+  if (!res.body) return new Uint8Array(await res.arrayBuffer());
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > max) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error('O Moloni enviou um ficheiro grande demais.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock?.();
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.byteLength;
+  }
+  return out;
+}
+
+/** Tipo de conteúdo aceite: PDF/binário, ou a página HTML de download */
+export function pdfContentKind(contentType: string | null): 'pdf' | 'html' | 'other' {
+  const t = (contentType ?? '').split(';')[0].trim().toLowerCase();
+  if (!t || t === 'application/pdf' || t === 'application/octet-stream' || t === 'application/x-pdf' || t === 'binary/octet-stream')
+    return 'pdf';
+  if (t === 'text/html' || t === 'application/xhtml+xml') return 'html';
+  return 'other';
+}
+
+async function getWithLimits(url: string, signal: AbortSignal) {
+  if (!isMoloniHost(url)) {
+    console.error('[fatura pdf] ligação fora do Moloni recusada:', (() => { try { return new URL(url).hostname; } catch { return '?'; } })());
+    throw new Error('Ligação do PDF fora do Moloni — recusada.');
+  }
+  let res: Response;
+  try {
+    res = await fetch(url, { cache: 'no-store', redirect: 'follow', signal });
+  } catch (e) {
+    throw new Error(
+      e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
+        ? 'O Moloni não entregou o PDF a tempo. Tente imprimir de novo.'
+        : 'Sem ligação ao Moloni para obter o PDF.',
+    );
+  }
+  if (res.url && !isMoloniHost(res.url)) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new Error('O Moloni redirecionou o PDF para fora do Moloni — recusado.');
+  }
+  return res;
+}
+
+/**
+ * Descarrega o PDF certificado a partir do link do Moloni (segue a página de
+ * download). Só LÊ: nunca emite nem altera documentos. Limites: tempo total
+ * (PDF_FETCH_TIMEOUT_MS para os dois pedidos), tamanho, tipo de conteúdo e
+ * ligações só do domínio do Moloni.
+ */
+export async function fetchMoloniPdf(url: string, timeoutMs = PDF_FETCH_TIMEOUT_MS): Promise<Uint8Array> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const first = await getWithLimits(url, signal);
+  if (!first.ok) {
+    await first.body?.cancel().catch(() => undefined);
+    throw new Error(`O Moloni respondeu ${first.status}.`);
+  }
+  const kind = pdfContentKind(first.headers.get('content-type'));
+  if (kind === 'other') {
+    await first.body?.cancel().catch(() => undefined);
+    throw new Error(`O Moloni devolveu um conteúdo inesperado (${first.headers.get('content-type')}).`);
+  }
+  const firstBytes = await readCapped(first, kind === 'html' ? HTML_MAX_BYTES : PDF_MAX_BYTES).catch(e => {
+    throw signal.aborted ? new Error('O Moloni não entregou o PDF a tempo. Tente imprimir de novo.') : e;
+  });
   if (isPdf(firstBytes)) return firstBytes;
+  if (kind !== 'html') throw new Error('O Moloni não devolveu um PDF.');
   const html = new TextDecoder('utf-8').decode(firstBytes);
   const dl = findMoloniDownloadHref(html, first.url || url);
   if (!dl) throw new Error('A página do Moloni não tem o link do PDF.');
-  const second = await fetch(dl, { cache: 'no-store', redirect: 'follow' });
-  if (!second.ok) throw new Error(`O Moloni não entregou o PDF (${second.status}).`);
-  const bytes = new Uint8Array(await second.arrayBuffer());
+  const second = await getWithLimits(dl, signal);
+  if (!second.ok) {
+    await second.body?.cancel().catch(() => undefined);
+    throw new Error(`O Moloni não entregou o PDF (${second.status}).`);
+  }
+  if (pdfContentKind(second.headers.get('content-type')) !== 'pdf') {
+    await second.body?.cancel().catch(() => undefined);
+    throw new Error(`O Moloni devolveu um conteúdo inesperado (${second.headers.get('content-type')}).`);
+  }
+  const bytes = await readCapped(second, PDF_MAX_BYTES).catch(e => {
+    throw signal.aborted ? new Error('O Moloni não entregou o PDF a tempo. Tente imprimir de novo.') : e;
+  });
   if (!isPdf(bytes)) throw new Error('O Moloni não devolveu um PDF.');
   return bytes;
 }
