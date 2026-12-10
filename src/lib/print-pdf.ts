@@ -8,11 +8,18 @@
 // num separador novo. Só no cliente.
 // =============================================================================
 
-export async function printPdf(url: string): Promise<{ error?: string }> {
+export async function printPdf(
+  url: string,
+): Promise<{ error?: string; receipts?: { expected: number; included: number } }> {
   let blobUrl: string;
+  let receipts: { expected: number; included: number } | undefined;
   try {
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) return { error: (await res.text()) || `Erro ${res.status}` };
+    // 10/12/2026: fatura + recibos — quantos deviam vir e quantos vieram
+    const exp = res.headers.get('X-Recibos-Esperados');
+    const inc = res.headers.get('X-Recibos-Incluidos');
+    if (exp !== null && inc !== null) receipts = { expected: Number(exp), included: Number(inc) };
     blobUrl = URL.createObjectURL(await res.blob());
   } catch {
     return { error: 'Sem ligação para obter o PDF.' };
@@ -38,7 +45,7 @@ export async function printPdf(url: string): Promise<{ error?: string }> {
     }, 300);
   };
   document.body.appendChild(frame);
-  return {};
+  return receipts ? { receipts } : {};
 }
 
 /** Endereço do PDF certificado da fatura (A5 por omissão; `copies` 1 ou 2 vias;
@@ -53,3 +60,12 @@ export const invoicePdfUrl = (
   `/api/faturas/${invoiceId}/pdf?papel=${paper}${copies ? `&vias=${copies}` : ''}${
     withReceipts && paper === 'a5' ? '&comRecibos=1' : ''
   }${download ? '&download=1' : ''}`;
+
+/** Texto do aviso quando a impressão não traz todos os recibos (ou null) */
+export function missingReceiptsWarning(expected: number, included: number): string | null {
+  if (!(expected > included)) return null;
+  const missing = expected - included;
+  return `Atenção: a impressão tem a fatura e ${included} de ${expected} recibo${expected > 1 ? 's' : ''} — ${
+    missing > 1 ? `faltam ${missing} recibos` : 'falta 1 recibo'
+  }. Imprima o que falta em Faturação → fatura → "Imprimir A5" no pagamento (se ainda não tiver recibo, use "Emitir recibo").`;
+}

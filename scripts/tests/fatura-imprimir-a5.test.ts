@@ -53,7 +53,7 @@ async function main() {
   // resposta do Moloni sem document_id → erro (antes ficava com o número de outra fatura)
   assert.equal(requireDocumentId({ valid: 1, document_id: 123 }, 'invoices/insert'), 123);
   for (const bad of [{ valid: 1 }, [], null, { document_id: 0 }, { document_id: '5' }]) {
-    assert.throws(() => requireDocumentId(bad, 'invoices/insert'), /não foi criado/);
+    assert.throws(() => requireDocumentId(bad, 'invoices/insert'), /resposta sem document_id/);
   }
   // 0,00 €: não se emite no Moloni
   const emission = read('src/lib/moloni-emission.ts');

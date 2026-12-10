@@ -632,27 +632,58 @@ export async function registerPaymentAction(
       };
     }
     const now = new Date();
-    invoice.payments = [
-      ...(invoice.payments ?? []),
-      {
-        amountCents: data.amountEuros,
-        method: data.paymentMethod,
-        paidAt: now,
-        receivedByUserId: new mongoose.Types.ObjectId(session.user.id),
-        note: data.note,
-      },
-    ] as typeof invoice.payments;
+    const payment = {
+      _id: new mongoose.Types.ObjectId(),
+      amountCents: data.amountEuros,
+      method: data.paymentMethod,
+      paidAt: now,
+      receivedByUserId: new mongoose.Types.ObjectId(session.user.id),
+      note: data.note,
+    };
+    // Auditoria de 10/12/2026: antes regravava a lista inteira de pagamentos
+    // (`invoice.payments = [...]` + save) — dois postos ao mesmo tempo podiam
+    // perder um pagamento e apagar o estado do recibo de outro. Agora é um
+    // $push condicional: só grava se ninguém mexeu nos pagamentos nem nas
+    // notas de crédito desde que se calculou o saldo.
+    const nPayments = (invoice.payments ?? []).length;
+    const nCredits = (invoice.creditNotes ?? []).length;
+    const sameCount = (field: 'payments' | 'creditNotes', n: number) =>
+      n === 0
+        ? { $or: [{ [field]: { $exists: false } }, { [field]: null }, { [field]: { $size: 0 } }] }
+        : { [field]: { $size: n } };
     const newPaid = paid + data.amountEuros;
-    invoice.set('paidCents', newPaid);
-    if (!invoice.paidAt) invoice.set('paidAt', now);
-    const newDue = invoiceDueCents(invoice);
-    if (newDue <= 0 && invoice.status === 'pending') {
-      invoice.set(
-        'status',
-        invoice.moloniDocumentId ? 'issued' : 'awaiting-emission',
-      );
+    const newDue = invoiceDueCents({
+      status: invoice.status,
+      totalCents: invoice.totalCents,
+      creditNotes: invoice.creditNotes,
+      paidCents: newPaid,
+    });
+    const nextStatus =
+      newDue <= 0 && invoice.status === 'pending'
+        ? invoice.moloniDocumentId
+          ? 'issued'
+          : 'awaiting-emission'
+        : invoice.status;
+    const written = await Invoice.updateOne(
+      {
+        _id: invoice._id,
+        status: invoice.status,
+        $and: [sameCount('payments', nPayments), sameCount('creditNotes', nCredits)],
+      },
+      {
+        $push: { payments: payment },
+        $set: {
+          paidCents: newPaid,
+          status: nextStatus,
+          ...(invoice.paidAt ? {} : { paidAt: now }),
+        },
+      },
+    );
+    if (written.modifiedCount !== 1) {
+      return {
+        error: 'Este documento foi alterado noutro posto entretanto. Atualize a página e confirme o saldo antes de registar.',
+      };
     }
-    await invoice.save();
     await logAudit({
       userId: session.user.id,
       action: 'update',

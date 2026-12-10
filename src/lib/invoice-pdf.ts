@@ -32,6 +32,21 @@ export async function pdfToA5(bytes: Uint8Array | ArrayBuffer, maxPages?: number
 }
 
 /**
+ * Auditoria de 10/12/2026 (P1): quantos recibos a impressão "fatura + recibos"
+ * devia trazer. Com recibos automáticos, um por pagamento registado (um
+ * pagamento ainda sem recibo conta como em falta); sem eles (pagamentos
+ * registados à mão no Moloni), os que estão associados à fatura.
+ */
+export function receiptsExpected(input: {
+  automaticReceipts: boolean;
+  paymentIds: string[];
+  linkedPaymentIds: string[];
+}): number {
+  if (!input.automaticReceipts) return input.linkedPaymentIds.length;
+  return new Set([...input.paymentIds, ...input.linkedPaymentIds]).size;
+}
+
+/**
  * 10/12/2026 (queixa da receção: fatura de 380 € paga em parte, 190 € — "só
  * saiu a fatura, o recibo não saiu"): vários documentos do Moloni (a fatura e
  * os recibos dos pagamentos) num só PDF A5, pela ordem dada, para uma única

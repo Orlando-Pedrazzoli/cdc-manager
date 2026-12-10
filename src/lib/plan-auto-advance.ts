@@ -7,6 +7,11 @@
 // consulta, a receção já vê a fase seguinte.
 // Escolha do item: mesmo tratamento; primeiro os que partilham dente com o
 // ato (ou, sem dentes, os que também não têm); depois a fase mais baixa.
+// Auditoria de 10/12/2026 (P1): se os melhores candidatos estiverem em MAIS
+// DE UM orçamento, não se escolhe nenhum (seria arbitrário) — o ato fica só
+// na consulta e o orçamento avança-se à mão. Empate dentro do mesmo
+// orçamento: o item de fase mais baixa e, depois, o de id menor (sempre o
+// mesmo resultado).
 // =============================================================================
 
 export interface PlannedCandidate {
@@ -33,6 +38,9 @@ export function pickPlanItemForAct(
   const ranked = same
     .map(c => ({ c, s: score(c) }))
     .filter(x => x.s > 0)
-    .sort((a, b) => b.s - a.s || a.c.phase - b.c.phase);
-  return ranked[0]?.c ?? null;
+    .sort((a, b) => b.s - a.s || a.c.phase - b.c.phase || (a.c.procedureId < b.c.procedureId ? -1 : 1));
+  if (ranked.length === 0) return null;
+  const best = ranked.filter(x => x.s === ranked[0].s);
+  if (new Set(best.map(x => x.c.planId)).size > 1) return null; // vários orçamentos: ambíguo
+  return ranked[0].c;
 }

@@ -36,6 +36,8 @@ import {
   type CreditNoteKind,
 } from '@/lib/credit-notes';
 import { PaymentsPanel } from '@/components/faturacao/PaymentsPanel';
+import { MoloniReconcilePanel } from '@/components/faturacao/MoloniReconcilePanel';
+import { pendingReconciliations } from '@/lib/moloni-emission';
 import {
   MoloniButtons,
   RetryCreditNoteButton,
@@ -157,6 +159,8 @@ export default async function InvoiceDetailPage({
     inv.moloniDocumentId && moloniEmitsReceipts()
       ? (inv.payments ?? []).filter(p => !receiptOf.has(String(p._id))).length
       : 0;
+  // Auditoria de 10/12/2026 (P0): emissões com resultado por confirmar
+  const toReconcile = pendingReconciliations(inv);
   const sameDay = canVoidOnDay(inv.createdAt as Date, new Date());
   const cnUserIds = creditNotes.map(c => String(c.createdByUserId));
   const cnUsers = cnUserIds.length
@@ -211,7 +215,11 @@ export default async function InvoiceDetailPage({
               <MoloniButtons
                 invoiceId={String(inv._id)}
                 emitted={inv.moloniDocumentId != null}
-                ready={isMoloniEmissionReady()}
+                ready={
+                  isMoloniEmissionReady() &&
+                  // fatura com emissão por confirmar: sem botão "Emitir"
+                  (inv.moloniDocumentId != null || !toReconcile.some(i => i.target.kind === 'invoice'))
+                }
                 missingReceipts={missingReceipts}
                 summary={[
                   { label: 'Paciente', value: patient?.name ?? '—' },
@@ -263,6 +271,12 @@ export default async function InvoiceDetailPage({
           emitida no Moloni. Nada se perde: a emissão pendente fica nesta fila.
         </div>
       )}
+
+      <MoloniReconcilePanel
+        invoiceId={String(inv._id)}
+        items={toReconcile}
+        isAdmin={session.user.role === 'admin'}
+      />
 
       {/* Identificação */}
       <div
@@ -491,8 +505,8 @@ export default async function InvoiceDetailPage({
               }${c.kind === 'value' && c.description ? ` · ${c.description}` : ''} · ${c.reason} · ${
                 cnUserName.get(String(c.createdByUserId)) ?? '—'
               }${
-                c.moloniDocumentNumber
-                  ? ` · Moloni ${c.moloniDocumentNumber}`
+                c.moloniDocumentId
+                  ? ` · Moloni ${c.moloniDocumentNumber ?? `id ${c.moloniDocumentId}`}`
                   : inv.moloniDocumentId
                     ? ` · Moloni por emitir${c.moloniError ? ` (${c.moloniError})` : ''}`
                     : ''
@@ -502,7 +516,8 @@ export default async function InvoiceDetailPage({
                 — a gestão repete o envio aqui */}
             {session.user.role === 'admin' &&
               inv.moloniDocumentId != null &&
-              !c.moloniDocumentNumber &&
+              !c.moloniDocumentId &&
+              c.moloniState !== 'reconciliation_required' &&
               isMoloniEmissionReady() && (
                 <div>
                   <RetryCreditNoteButton

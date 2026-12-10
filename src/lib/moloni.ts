@@ -158,22 +158,47 @@ async function token(): Promise<string> {
   return cached.token;
 }
 
+/**
+ * Auditoria de 10/12/2026 (P0): distinguir uma RECUSA do Moloni (o pedido
+ * chegou e foi rejeitado — nada foi criado, pode repetir-se) de um resultado
+ * DESCONHECIDO (rede, timeout, 5xx, resposta ilegível — o documento pode ter
+ * sido criado). Num `.../insert`, o desconhecido nunca se repete às cegas: a
+ * emissão fica "a reconciliar" (lib/moloni-emission).
+ */
+export class MoloniRejectedError extends Error {
+  readonly kind = 'rejected' as const;
+}
+export class MoloniUnknownOutcomeError extends Error {
+  readonly kind = 'unknown' as const;
+}
+/** Tempo máximo de um pedido ao Moloni (antes: sem limite) */
+const MOLONI_TIMEOUT_MS = 25_000;
+
 export async function moloni<T = unknown>(
   endpoint: string,
   body: Record<string, unknown> = {},
 ): Promise<T> {
   const t = await token();
-  const res = await fetch(`${BASE}/${endpoint}/?access_token=${t}&json=true`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-    cache: 'no-store',
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/${endpoint}/?access_token=${t}&json=true`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(MOLONI_TIMEOUT_MS),
+    });
+  } catch (e) {
+    // sem resposta (rede/timeout): não se sabe se o Moloni processou
+    const why = e instanceof Error && e.name === 'TimeoutError' ? 'sem resposta em 25 s' : 'falha de rede';
+    throw new MoloniUnknownOutcomeError(`Moloni ${endpoint}: ${why}.`);
+  }
   const j = (await res.json().catch(() => null)) as unknown;
-  if (!res.ok)
-    throw new Error(
-      `Moloni ${endpoint}: HTTP ${res.status} ${JSON.stringify(j).slice(0, 300)}`,
-    );
+  if (!res.ok) {
+    const msg = `Moloni ${endpoint}: HTTP ${res.status} ${JSON.stringify(j).slice(0, 300)}`;
+    // 4xx = recusado; 5xx = o servidor pode ter feito parte do trabalho
+    throw res.status >= 500 ? new MoloniUnknownOutcomeError(msg) : new MoloniRejectedError(msg);
+  }
   // Erros de validação vêm como array [{code, field, description}] ou {valid:0,...}
   if (
     Array.isArray(j) &&
@@ -184,7 +209,7 @@ export async function moloni<T = unknown>(
     'description' in (j[0] as object)
   ) {
     const e = j[0] as { description?: string; field?: string };
-    throw new Error(
+    throw new MoloniRejectedError(
       `Moloni ${endpoint}: ${e.description ?? 'erro'}${e.field ? ` (${e.field})` : ''}`,
     );
   }
@@ -194,11 +219,18 @@ export async function moloni<T = unknown>(
     'valid' in (j as object) &&
     (j as { valid: number }).valid === 0
   ) {
-    throw new Error(
+    throw new MoloniRejectedError(
       `Moloni ${endpoint}: pedido inválido ${JSON.stringify(j).slice(0, 300)}`,
     );
   }
+  if (j === null)
+    throw new MoloniUnknownOutcomeError(`Moloni ${endpoint}: resposta ilegível (HTTP ${res.status}).`);
   return j as T;
+}
+
+/** Erro que deixa o resultado de um insert por saber (→ reconciliar) */
+export function isUnknownOutcome(e: unknown): boolean {
+  return !(e instanceof MoloniRejectedError);
 }
 
 // --- Descoberta (para "Testar ligação") ---------------------------------------
@@ -443,8 +475,9 @@ async function getDocument(documentId: number): Promise<MoloniDoc> {
 export function requireDocumentId(ins: unknown, endpoint: string): number {
   const id = (ins as { document_id?: unknown } | null)?.document_id;
   if (typeof id === 'number' && Number.isInteger(id) && id > 0) return id;
-  throw new Error(
-    `Moloni ${endpoint}: o documento não foi criado (resposta sem document_id: ${JSON.stringify(ins).slice(0, 200)}).`,
+  // 10/12/2026: sem id não se pode garantir que nada foi criado → reconciliar
+  throw new MoloniUnknownOutcomeError(
+    `Moloni ${endpoint}: resposta sem document_id (${JSON.stringify(ins).slice(0, 200)}).`,
   );
 }
 
@@ -458,6 +491,84 @@ async function docLabel(documentId: number) {
   };
 }
 
+/**
+ * 10/12/2026 (P0): depois de o Moloni criar o documento, a leitura do número
+ * pode falhar (rede). O id NUNCA se perde por isso — o número fica a null e
+ * lê-se depois (lib/moloni-emission.fillMissingLabel).
+ */
+async function labelOrNull(documentId: number): Promise<{ number: string | null; atcud: string | null }> {
+  try {
+    return await docLabel(documentId);
+  } catch (e) {
+    console.error('[moloni] número do documento por ler:', documentId, e instanceof Error ? e.message : e);
+    return { number: null, atcud: null };
+  }
+}
+
+/** Número e ATCUD de um documento já criado (para completar mais tarde) */
+export async function documentLabel(documentId: number) {
+  return docLabel(documentId);
+}
+
+/** Referência interna gravada na fatura Moloni (para reconciliar) */
+export const invoiceOurReference = (invoiceId: string) => `CDC-${invoiceId}`;
+
+/**
+ * Faturas do Moloni com esta referência interna (our_reference). Só conta a
+ * igualdade exata — se a API ignorar o filtro, não se encontra nada e a
+ * decisão fica para a administração (nunca se reemite sozinho).
+ */
+export async function findInvoicesByOurReference(ref: string): Promise<{ documentId: number; number: string; atcud: string | null; setId: number | null }[]> {
+  const list = await moloni<{ document_id?: number; our_reference?: string; document_set_id?: number }[]>('invoices/getAll', {
+    company_id: companyId(),
+    our_reference: ref,
+    qty: 50,
+  });
+  const hits = (Array.isArray(list) ? list : []).filter(
+    d => typeof d.document_id === 'number' && String(d.our_reference ?? '').trim() === ref,
+  );
+  const out = [];
+  for (const h of hits) {
+    const l = await docLabel(h.document_id as number);
+    out.push({ documentId: h.document_id as number, number: l.number, atcud: l.atcud, setId: h.document_set_id ?? null });
+  }
+  return out;
+}
+
+/**
+ * Recibos do Moloni que podem ser o de um pagamento (mesmo cliente, série,
+ * data, valor e fatura associada). Só para a reconciliação manual.
+ */
+export async function findReceiptCandidates(input: {
+  clinicSlug: string;
+  customerId: number;
+  date: string;
+  invoiceDocumentId: number;
+  valueCents: number;
+}): Promise<{ documentId: number; number: string }[]> {
+  const setId = documentSetFor(input.clinicSlug);
+  const list = await moloni<{ document_id?: number; net_value?: number | string }[]>('receipts/getAll', {
+    company_id: companyId(),
+    customer_id: input.customerId,
+    ...(setId != null ? { document_set_id: setId } : {}),
+    date: input.date,
+    qty: 50,
+  });
+  const out: { documentId: number; number: string }[] = [];
+  for (const r of Array.isArray(list) ? list : []) {
+    if (typeof r.document_id !== 'number') continue;
+    if (Math.round(Number(r.net_value ?? NaN) * 100) !== input.valueCents) continue;
+    const doc = (await getDocument(r.document_id)) as MoloniDoc & {
+      associated_documents?: { associated_id?: number; document_id?: number }[];
+    };
+    const linked = (doc.associated_documents ?? []).some(
+      a => a.associated_id === input.invoiceDocumentId || a.document_id === input.invoiceDocumentId,
+    );
+    if (linked) out.push({ documentId: r.document_id, number: documentNumberLabel(doc) || String(r.document_id) });
+  }
+  return out;
+}
+
 // --- Fatura (FT) ------------------------------------------------------------------
 // 25/11 (Victor): sempre FATURA, com o RECIBO em separado — nunca fatura-recibo.
 export async function insertInvoice(input: {
@@ -466,9 +577,11 @@ export async function insertInvoice(input: {
   date: string; // YYYY-MM-DD
   lines: EmitLine[];
   notes?: string | null;
+  /** 10/12/2026: referência interna (CDC-<id>) para reconciliar */
+  ourReference?: string | null;
 }): Promise<{
   documentId: number;
-  number: string;
+  number: string | null;
   atcud: string | null;
   setId: number;
 }> {
@@ -485,11 +598,12 @@ export async function insertInvoice(input: {
       customer_id: input.customerId,
       products: await productLines(input.lines),
       notes: input.notes ?? '',
+      ...(input.ourReference ? { our_reference: input.ourReference } : {}),
       status: 1, // fechado (emitido e comunicado)
     },
   );
   const documentId = requireDocumentId(ins, 'invoices/insert');
-  const l = await docLabel(documentId);
+  const l = await labelOrNull(documentId);
   return { documentId, ...l, setId };
 }
 
@@ -502,7 +616,7 @@ export async function insertReceipt(input: {
   method: string;
   valueCents: number;
   notes?: string | null;
-}): Promise<{ documentId: number; number: string }> {
+}): Promise<{ documentId: number; number: string | null }> {
   const setId = documentSetFor(input.clinicSlug);
   if (setId == null)
     throw new Error(`Moloni: sem série para a clínica "${input.clinicSlug}".`);
@@ -529,7 +643,7 @@ export async function insertReceipt(input: {
     },
   );
   const documentId = requireDocumentId(ins, 'receipts/insert');
-  const l = await docLabel(documentId);
+  const l = await labelOrNull(documentId);
   return { documentId, number: l.number };
 }
 
@@ -542,7 +656,7 @@ export async function insertCreditNote(input: {
   totalCents: number;
   credit: CreditRequest;
   notes?: string | null;
-}): Promise<{ documentId: number; number: string }> {
+}): Promise<{ documentId: number; number: string | null }> {
   const setId = documentSetFor(input.clinicSlug);
   if (setId == null)
     throw new Error(`Moloni: sem série para a clínica "${input.clinicSlug}".`);
@@ -572,7 +686,7 @@ export async function insertCreditNote(input: {
     },
   );
   const documentId = requireDocumentId(ins, 'creditNotes/insert');
-  const l = await docLabel(documentId);
+  const l = await labelOrNull(documentId);
   return { documentId, number: l.number };
 }
 

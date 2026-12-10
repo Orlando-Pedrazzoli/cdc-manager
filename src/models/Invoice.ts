@@ -44,6 +44,11 @@ export const INVOICE_STATUS = [
 ] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUS)[number];
 
+/** Auditoria de 10/12/2026 (P0): estados da emissão de um documento Moloni.
+ *  Sem estado (null/ausente) = por emitir ou já emitido (vê-se pelo id). */
+export const MOLONI_EMISSION_STATES = ['processing', 'failed', 'reconciliation_required'] as const;
+export type MoloniEmissionState = (typeof MOLONI_EMISSION_STATES)[number];
+
 // Meios de pagamento canónicos em lib/domain.ts (o CheckoutModal é client);
 // re-exportados aqui para o código server
 import { PAYMENT_METHODS, type PaymentMethod } from '@/lib/domain';
@@ -136,6 +141,19 @@ const InvoiceSchema = new Schema(
               required: true,
             },
             note: { type: String, trim: true, maxlength: 200, default: null },
+            // Auditoria de 10/12/2026 (P0): estado do RECIBO Moloni deste
+            // pagamento. Ausente/null = por emitir (ou já emitido, ver
+            // moloniReceipts). 'processing' = um posto tem o direito de emitir
+            // (opId); 'reconciliation_required' = resultado incerto — não se
+            // repete sem a administração verificar no Moloni.
+            moloniReceiptState: {
+              type: String,
+              enum: [...MOLONI_EMISSION_STATES, null],
+              default: undefined,
+            },
+            moloniReceiptOpId: { type: String, default: undefined },
+            moloniReceiptStartedAt: { type: Date, default: undefined },
+            moloniReceiptError: { type: String, trim: true, maxlength: 300, default: undefined },
           },
           { _id: true },
         ),
@@ -198,6 +216,27 @@ const InvoiceSchema = new Schema(
       ],
       default: undefined,
     },
+    // --- Controlo da emissão da FATURA no Moloni (auditoria de 10/12/2026) --
+    // O direito de emitir obtém-se por atualização condicional (um só posto
+    // ou instância de cada vez); um resultado incerto (timeout, rede, 5xx)
+    // fica 'reconciliation_required' e nunca se reemite às cegas.
+    // Ausente = nunca tentado (faturas antigas). Regras em lib/moloni-emission.
+    moloniEmission: {
+      type: new Schema(
+        {
+          state: { type: String, enum: [...MOLONI_EMISSION_STATES, null], default: null },
+          opId: { type: String, default: null },
+          startedAt: { type: Date, default: null },
+          byUserId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+          attempts: { type: Number, default: 0 },
+          lastError: { type: String, trim: true, maxlength: 300, default: null },
+          resolvedAt: { type: Date, default: null },
+          resolvedByUserId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     // --- Notas de crédito (25/11, regras da Isabel) -------------------------
     // Totais ou parciais (linhas ou só um valor). Ficam aqui e aparecem na
     // ficha do paciente. Regras em lib/credit-notes.ts.
@@ -220,6 +259,14 @@ const InvoiceSchema = new Schema(
             moloniDocumentNumber: { type: String, trim: true, default: null },
             // Erro do Moloni (a NC interna fica registada; emite-se depois)
             moloniError: { type: String, trim: true, maxlength: 300, default: null },
+            // 10/12/2026 (P0): mesmo controlo de emissão que a fatura
+            moloniState: {
+              type: String,
+              enum: [...MOLONI_EMISSION_STATES, null],
+              default: undefined,
+            },
+            moloniOpId: { type: String, default: undefined },
+            moloniStartedAt: { type: Date, default: undefined },
             createdAt: { type: Date, required: true },
             createdByUserId: {
               type: Schema.Types.ObjectId,

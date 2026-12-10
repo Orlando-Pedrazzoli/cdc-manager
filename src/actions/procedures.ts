@@ -722,74 +722,115 @@ async function advancePlanForAct(input: {
   toothNumbers: (string | number)[];
   userId: string;
 }): Promise<void> {
+  // Auditoria de 10/12/2026 (P1): tudo numa TRANSAÇÃO (o Atlas é replica set;
+  // a cobrança e a agenda já usam transações). Ou fica tudo — ato planeado
+  // anulado, ato feito ligado ao orçamento, item a apontar para ele, estado
+  // do orçamento — ou nada. Dois atos ao mesmo tempo no mesmo orçamento: o
+  // MongoDB deteta o conflito e o withTransaction repete com dados frescos
+  // (antes, o estado do orçamento podia voltar para trás). Uma falha não
+  // impede o registo do ato (best-effort), mas fica registada.
+  const session = await mongoose.startSession();
+  let linked: { planId: string; plannedId: string; planStatus: string } | null = null;
   try {
-    const plans = await TreatmentPlan.find({
-      patientId: input.patientId,
-      status: { $in: ['approved', 'in-progress'] },
-      'items.treatmentTypeId': input.treatmentTypeId,
-    });
-    if (plans.length === 0) return;
-    const itemProcIds = plans.flatMap(p =>
-      (p.items ?? []).flatMap(i => (i.procedureId ? [String(i.procedureId)] : [])),
-    );
-    const planned = await Procedure.find({ _id: { $in: itemProcIds }, status: 'planned' })
-      .select('_id')
-      .lean();
-    const plannedIds = new Set(planned.map(p => String(p._id)));
-    const candidates = plans.flatMap(p =>
-      (p.items ?? [])
-        .filter(i => i.procedureId && plannedIds.has(String(i.procedureId)))
-        .map(i => ({
-          procedureId: String(i.procedureId),
-          planId: String(p._id),
-          treatmentTypeId: String(i.treatmentTypeId),
-          toothNumbers: ((i.toothNumbers ?? []) as unknown as (string | number)[]),
-          phase: Number(i.phase ?? 1),
-        })),
-    );
-    const pick = pickPlanItemForAct(candidates, {
-      treatmentTypeId: input.treatmentTypeId,
-      toothNumbers: input.toothNumbers,
-    });
-    if (!pick) return;
+    await session.withTransaction(async () => {
+      linked = null;
+      const plans = await TreatmentPlan.find({
+        patientId: input.patientId,
+        status: { $in: ['approved', 'in-progress'] },
+        'items.treatmentTypeId': input.treatmentTypeId,
+      })
+        .select('_id status items')
+        .session(session)
+        .lean();
+      if (plans.length === 0) return;
+      const itemProcIds = plans.flatMap(p =>
+        (p.items ?? []).flatMap(i => (i.procedureId ? [String(i.procedureId)] : [])),
+      );
+      const planned = await Procedure.find({ _id: { $in: itemProcIds }, status: 'planned' })
+        .select('_id')
+        .session(session)
+        .lean();
+      const plannedIds = new Set(planned.map(p => String(p._id)));
+      const candidates = plans.flatMap(p =>
+        (p.items ?? [])
+          .filter(i => i.procedureId && plannedIds.has(String(i.procedureId)))
+          .map(i => ({
+            procedureId: String(i.procedureId),
+            planId: String(p._id),
+            treatmentTypeId: String(i.treatmentTypeId),
+            toothNumbers: ((i.toothNumbers ?? []) as unknown as (string | number)[]),
+            phase: Number(i.phase ?? 1),
+          })),
+      );
+      const pick = pickPlanItemForAct(candidates, {
+        treatmentTypeId: input.treatmentTypeId,
+        toothNumbers: input.toothNumbers,
+      });
+      if (!pick) return;
 
-    // O ato 'planned' do orçamento sai (nunca foi executado: sem
-    // executedAt, não conta na produção); o item passa a apontar para o ato
-    // feito na consulta.
-    const res = await Procedure.updateOne(
-      { _id: pick.procedureId, status: 'planned' },
-      {
-        $set: {
-          status: 'void',
-          voidedAt: new Date(),
-          voidedByUserId: input.userId,
-          voidReason: `Feito na consulta (ato ${input.procedureId})`,
+      // O ato 'planned' do orçamento sai (nunca foi executado: sem
+      // executedAt, não conta na produção); o item passa a apontar para o ato
+      // feito na consulta. Condicional: se outro ato já o consumiu, nada muda.
+      const res = await Procedure.updateOne(
+        { _id: pick.procedureId, status: 'planned' },
+        {
+          $set: {
+            status: 'void',
+            voidedAt: new Date(),
+            voidedByUserId: input.userId,
+            voidReason: `Feito na consulta (ato ${input.procedureId})`,
+          },
         },
-      },
-    );
-    if (res.modifiedCount !== 1) return;
-    await Procedure.updateOne(
-      { _id: input.procedureId },
-      { $set: { treatmentPlanId: pick.planId } },
-    );
-    const plan = plans.find(p => String(p._id) === pick.planId)!;
-    for (const item of plan.items ?? []) {
-      if (String(item.procedureId) === pick.procedureId) {
-        item.procedureId = new mongoose.Types.ObjectId(input.procedureId);
-      }
-    }
-    const stillPlanned = await Procedure.countDocuments({
-      treatmentPlanId: plan._id,
-      status: 'planned',
+        { session },
+      );
+      if (res.modifiedCount !== 1) return;
+      const done = await Procedure.updateOne(
+        { _id: input.procedureId, treatmentPlanId: null },
+        { $set: { treatmentPlanId: pick.planId } },
+        { session },
+      );
+      if (done.modifiedCount !== 1) throw new Error('ato feito já ligado a um orçamento');
+      const item = await TreatmentPlan.updateOne(
+        { _id: pick.planId, 'items.procedureId': new mongoose.Types.ObjectId(pick.procedureId) },
+        { $set: { 'items.$.procedureId': new mongoose.Types.ObjectId(input.procedureId) } },
+        { session },
+      );
+      if (item.modifiedCount !== 1) throw new Error('item do orçamento não encontrado');
+      const stillPlanned = await Procedure.countDocuments({
+        treatmentPlanId: pick.planId,
+        status: 'planned',
+      }).session(session);
+      const plan = plans.find(p => String(p._id) === pick.planId)!;
+      const planStatus = stillPlanned === 0 ? 'completed' : plan.status === 'approved' ? 'in-progress' : plan.status;
+      if (planStatus !== plan.status)
+        await TreatmentPlan.updateOne(
+          { _id: pick.planId },
+          { $set: { status: planStatus, ...(planStatus === 'completed' ? { completedAt: new Date() } : {}) } },
+          { session },
+        );
+      linked = { planId: pick.planId, plannedId: pick.procedureId, planStatus };
     });
-    if (stillPlanned === 0) {
-      plan.set('status', 'completed');
-      plan.set('completedAt', new Date());
-    } else if (plan.status === 'approved') {
-      plan.set('status', 'in-progress');
-    }
-    await plan.save();
   } catch (e) {
-    console.error('[advancePlanForAct]', e);
+    console.error(
+      '[advancePlanForAct] FALHOU — orçamento por avançar (nada ficou a meio)',
+      JSON.stringify({
+        procedureId: input.procedureId,
+        patientId: input.patientId,
+        treatmentTypeId: input.treatmentTypeId,
+        erro: e instanceof Error ? e.message : String(e),
+      }),
+    );
+  } finally {
+    await session.endSession();
   }
+  const l = linked as { planId: string; plannedId: string; planStatus: string } | null;
+  if (l)
+    await logAudit({
+      userId: input.userId,
+      action: 'update',
+      entityType: 'TreatmentPlan',
+      entityId: l.planId,
+      patientId: input.patientId,
+      summary: `Orçamento: item feito na consulta (ato ${input.procedureId} substitui o planeado ${l.plannedId}) — orçamento ${l.planStatus}`,
+    });
 }
