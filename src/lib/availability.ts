@@ -239,15 +239,19 @@ export function workingRangesForDate(
 
   const weekday = weekdayOf(dateStr);
 
-  // Semana-tipo do médico nesta clínica para este dia da semana
-  const dayRule = schedule.weeklySchedule.find(w => w.weekday === weekday);
-  let doctorRanges: MinRange[] =
-    dayRule && isBiweeklyOn(dayRule.biweeklyAnchor, dateStr)
-      ? dayRule.ranges.map(r => ({
-          start: hhmmToMin(r.start),
-          end: hhmmToMin(r.end),
-        }))
-      : [];
+  // Semana-tipo do médico nesta clínica para este dia da semana.
+  // 11/12/2026: TODAS as linhas desse dia (ex.: manhã numa semana e tarde
+  // na outra, cada uma quinzenal) — antes contava só a primeira.
+  let doctorRanges: MinRange[] = schedule.weeklySchedule
+    .filter(
+      w => w.weekday === weekday && isBiweeklyOn(w.biweeklyAnchor, dateStr),
+    )
+    .flatMap(w =>
+      w.ranges.map(r => ({
+        start: hhmmToMin(r.start),
+        end: hhmmToMin(r.end),
+      })),
+    );
 
   // Exceções aplicáveis (globais + desta clínica)
   const exceptions = getExceptionsForDate(doctor, dateStr, clinicId);
@@ -273,7 +277,13 @@ export function workingRangesForDate(
       })) ?? [];
   if (clinicRanges.length === 0) return [];
 
-  return intersectRanges(doctorRanges, clinicRanges);
+  // 11/12/2026 (receção: "tem horários livres na agenda mas não
+  // conseguimos marcar"): turnos encostados contam como um só período.
+  // O Colombo abre 09:00–16:00 + 16:00–23:00 e a interseção devolvia dois
+  // intervalos separados às 16:00 — uma marcação das 15:45 às 16:15 "não
+  // cabia" em nenhum deles e era recusada, com a grelha livre. Só se juntam
+  // intervalos que se tocam; a pausa de almoço da Buraca (13–14) fica.
+  return mergeRanges(intersectRanges(doctorRanges, clinicRanges));
 }
 
 // -----------------------------------------------------------------------------
@@ -344,6 +354,12 @@ export interface FreeSlot {
   endAt: Date; // startAt + duração + buffer
   /** O médico já tem marcação neste horário (só com allowDoctorOverlap) */
   encaixe?: boolean;
+  /**
+   * 11/12/2026: horário em que o médico está livre mas a clínica já tem a
+   * capacidade cheia (só com includeClinicFull — para a receção perceber o
+   * motivo; NÃO é um horário que se possa marcar).
+   */
+  clinicFull?: boolean;
 }
 
 export interface ComputeFreeSlotsParams {
@@ -364,6 +380,8 @@ export interface ComputeFreeSlotsParams {
   allowDoctorOverlap?: boolean;
   /** Grelha dos inícios em minutos (15 por omissão; balcão: 5) */
   gridMin?: number;
+  /** Devolver também os horários recusados só pela capacidade (clinicFull) */
+  includeClinicFull?: boolean;
   /**
    * Remarcação (Victor, 02/12/2026 · ponto 01): duração real da marcação
    * que se está a mover (pode ter sido estendida), em vez da do ato.
@@ -466,7 +484,9 @@ export async function computeFreeSlots(
       // 6. Capacidade da clínica cheia neste intervalo? (marcações em
       //    simultâneo, não o total das que tocam a janela). O encaixe fica
       //    no gabinete do médico — não ocupa outro.
-      if (!doctorBusy && peakConcurrent(clinicIntervals, s, e) >= cap) continue;
+      const clinicFull =
+        !doctorBusy && peakConcurrent(clinicIntervals, s, e) >= cap;
+      if (clinicFull && !params.includeClinicFull) continue;
 
       out.push({
         date: dateStr,
@@ -474,6 +494,7 @@ export async function computeFreeSlots(
         startAt,
         endAt,
         ...(doctorBusy ? { encaixe: true } : {}),
+        ...(clinicFull ? { clinicFull: true } : {}),
       });
     }
   }
