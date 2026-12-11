@@ -17,6 +17,8 @@ import {
   clinicOpenRangesForDate,
   computeFreeSlots,
   lisbonToUtc,
+  mergeRanges,
+  minToHhmm,
   STAFF_SLOT_GRID_MIN,
   doctorDayLabel,
   utcToLisbonParts,
@@ -44,6 +46,13 @@ export interface DoctorDaySlots {
   busy: { startMin: number; endMin: number; label: string }[];
   /** Duração (min) usada no cálculo — ato + buffer, ou a da marcação */
   durationMin: number;
+  /**
+   * 11/12/2026: inícios em que o médico está livre mas a clínica já tem
+   * todas as consultas em simultâneo ocupadas (capacidade cheia)
+   */
+  full?: string[];
+  /** Horário do médico nesse dia, ex. "09:00–23:00" (para explicar recusas) */
+  hours?: string;
 }
 
 const EMPTY_DAY: DoctorDaySlots = { free: [], busy: [], durationMin: 0 };
@@ -64,6 +73,22 @@ async function staffCanOperate(clinicIds: string[]): Promise<boolean> {
     user.role === role &&
     clinicIds.every(id => canOperateClinic(user, id))
   );
+}
+
+/** Horário do médico nesse dia nesta clínica ("09:00–23:00"), para as mensagens */
+async function doctorHoursLabel(
+  clinicId: string,
+  doctorId: string,
+  date: string,
+): Promise<string> {
+  const [clinic, doctor] = await Promise.all([
+    Clinic.findById(clinicId),
+    Doctor.findById(doctorId),
+  ]);
+  if (!clinic || !doctor) return '';
+  return mergeRanges(workingRangesForDate(doctor, clinic, date))
+    .map(r => `${minToHhmm(r.start)}–${minToHhmm(r.end)}`)
+    .join(' · ');
 }
 
 /** Marcações bloqueantes do médico nesse dia de Lisboa, em minutos do dia */
@@ -135,12 +160,15 @@ export async function getFreeSlotsAction(params: {
       onlineRules: false, // balcão
       allowDoctorOverlap: false,
       gridMin: STAFF_SLOT_GRID_MIN,
+      includeClinicFull: true,
       ...(override ? { durationMin: override } : {}),
     }),
     doctorBusyForDay(params.doctorId, params.date),
   ]);
   return {
-    free: slots.map(s => s.start),
+    free: slots.filter(s => !s.clinicFull).map(s => s.start),
+    full: slots.filter(s => s.clinicFull).map(s => s.start),
+    hours: await doctorHoursLabel(params.clinicId, params.doctorId, params.date),
     busy,
     durationMin:
       override ??
@@ -189,11 +217,18 @@ export async function getRescheduleSlotsAction(params: {
       excludeAppointmentId: params.appointmentId,
       allowDoctorOverlap: false,
       gridMin: STAFF_SLOT_GRID_MIN,
+      includeClinicFull: true,
       durationMin,
     }),
     doctorBusyForDay(params.doctorId, params.date, params.appointmentId),
   ]);
-  return { free: slots.map(s => s.start), busy, durationMin };
+  return {
+    free: slots.filter(s => !s.clinicFull).map(s => s.start),
+    full: slots.filter(s => s.clinicFull).map(s => s.start),
+    hours: await doctorHoursLabel(params.clinicId, params.doctorId, params.date),
+    busy,
+    durationMin,
+  };
 }
 
 /**

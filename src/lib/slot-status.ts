@@ -12,6 +12,10 @@ export interface DaySlotsLike {
   free: string[];
   busy: { startMin: number; endMin: number; label: string }[];
   durationMin: number;
+  /** Inícios recusados só por a clínica estar cheia (11/12/2026) */
+  full?: string[];
+  /** Horário do médico nesse dia, ex. "09:00–23:00" */
+  hours?: string;
 }
 
 export type SlotStatus =
@@ -47,12 +51,21 @@ export function slotStatus(day: DaySlotsLike, start: string): SlotStatus {
       text: `Livre (${minToHhmm(s)}–${minToHhmm(e)}).`,
     };
   }
+  // 11/12/2026 (receção: "horários livres que não conseguimos marcar"):
+  // dizer o motivo certo em vez de "pode estar cheia".
+  if (day.full?.includes(start)) {
+    return {
+      kind: 'outside',
+      text: `O médico está livre, mas a clínica já tem todos os gabinetes ocupados das ${minToHhmm(s)} às ${minToHhmm(e)} (limite de consultas em simultâneo em Configurações → Clínicas). Escolha outra hora.`,
+    };
+  }
   // Parte 2 do primeiro dia (Victor, 02/12, ponto 04): o caso mais comum é
   // a marcação passar do fim do turno (22:40 + 30 min > 23:00). Dizer a hora
   // a que acabaria e lembrar que a duração se acerta aqui mesmo.
+  const hours = day.hours ? ` (horário do médico neste dia: ${day.hours})` : '';
   return {
     kind: 'outside',
-    text: `Não cabe no horário do médico: ${minToHhmm(s)}–${minToHhmm(e)} (${Math.max(day.durationMin, 5)} min). Reduza a duração (−5 / −15) ou escolha outra hora. Se o horário estiver certo, a clínica pode estar cheia.`,
+    text: `Não cabe no horário do médico${hours}: ${minToHhmm(s)}–${minToHhmm(e)} (${Math.max(day.durationMin, 5)} min). Reduza a duração (−5 / −15) ou escolha outra hora; se for hoje, a hora já pode ter passado.`,
   };
 }
 

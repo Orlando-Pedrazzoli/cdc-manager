@@ -38,6 +38,7 @@ import {
 import {
   utcToLisbonParts,
   fitsWithinRanges,
+  mergeRanges,
   hhmmToMin,
   type MinRange,
 } from '@/lib/availability';
@@ -469,10 +470,13 @@ export async function updateClinicHoursAction(
     const rangesByWeekday = new Map<number, MinRange[]>(
       openingHours.map(d => [
         d.weekday,
-        d.ranges.map(r => ({
-          start: hhmmToMin(r.start),
-          end: hhmmToMin(r.end),
-        })),
+        // 11/12/2026: turnos encostados (09–16 + 16–23) contam como um só
+        mergeRanges(
+          d.ranges.map(r => ({
+            start: hhmmToMin(r.start),
+            end: hhmmToMin(r.end),
+          })),
+        ),
       ]),
     );
 
