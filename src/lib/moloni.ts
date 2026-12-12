@@ -432,6 +432,8 @@ export async function ensureProduct(p: {
   name: string;
   priceCents: number;
   vatRate?: number;
+  /** 1 = produto (vendas ao balcão), 2 = serviço (atos). Default 2. */
+  type?: 1 | 2;
 }): Promise<number> {
   const cid = companyId();
   const rate = p.vatRate ?? 0;
@@ -446,7 +448,7 @@ export async function ensureProduct(p: {
     {
       company_id: cid,
       category_id: Number(process.env.MOLONI_CATEGORY_ID),
-      type: 2, // 2 = serviço (documentação)
+      type: p.type ?? 2, // 1 = produto, 2 = serviço (documentação)
       name: p.name.slice(0, 200),
       reference: p.reference.slice(0, 30),
       price: p.priceCents / 100,
@@ -474,6 +476,12 @@ export interface EmitLine {
   vatRate?: number;
   /** Texto por baixo da linha no documento (ex.: médico e OMD, 02/12/2026) */
   summary?: string | null;
+  /** 12/12/2026 (vendas ao balcão): preço unitário SEM IVA em euros, com mais
+   *  casas decimais do que o cêntimo, para o total com IVA dar o PVP exato.
+   *  Quando vem, substitui priceCents no documento. */
+  unitPrice?: number;
+  /** Tipo do artigo no Moloni: 1 = produto, 2 = serviço (default) */
+  productType?: 1 | 2;
 }
 
 async function productLines(lines: EmitLine[]) {
@@ -486,6 +494,7 @@ async function productLines(lines: EmitLine[]) {
       name: l.name,
       priceCents: l.priceCents,
       vatRate: rate,
+      type: l.productType ?? 2,
     });
     const taxId = rate > 0 ? taxIdFor(rate) : null;
     if (rate > 0 && taxId == null)
@@ -497,7 +506,7 @@ async function productLines(lines: EmitLine[]) {
       name: l.name.slice(0, 200),
       ...(l.summary ? { summary: l.summary.slice(0, 250) } : {}),
       qty: l.qty,
-      price: l.priceCents / 100,
+      price: l.unitPrice ?? l.priceCents / 100,
       discount: 0,
       order: order++,
       ...(taxId != null

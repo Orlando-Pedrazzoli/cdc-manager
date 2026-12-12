@@ -24,6 +24,9 @@ import { clinicLabel } from '@/lib/branding';
 import { getActiveClinics } from '@/models/Clinic';
 import Patient from '@/models/Patient';
 import ProductSale from '@/models/ProductSale';
+import { productInvoicingReady } from '@/lib/moloni-product-sale';
+import { moloniEmitsReceipts } from '@/lib/moloni';
+import { saleInvoiceStatus } from '@/lib/product-sales';
 import SaleProduct from '@/models/SaleProduct';
 import User, { canOperateClinic } from '@/models/User';
 import { CounterSaleForm } from '@/components/produtos/CounterSaleForm';
@@ -118,6 +121,15 @@ export default async function ProdutosPage() {
     ]),
   );
   const userName = new Map(users.map(u => [String(u._id), u.name]));
+  const patientNif = new Map(
+    patients.map(p => [String(p._id), (p.nif as string | null) ?? null]),
+  );
+  // 12/12/2026: fatura das vendas emitida no Moloni a partir da venda
+  const ready = productInvoicingReady(
+    productDocs.map(p => p.vatRate as number).concat(saleDocs.flatMap(s => s.lines.map(l => l.vatRate))),
+  );
+  const invoicingReady = ready.ready ? null : ready.why;
+  const receiptsOn = moloniEmitsReceipts();
   const clinicName = new Map(clinics.map(c => [String(c._id), clinicLabel(c)]));
 
   const products = productDocs.map(p => ({
@@ -143,6 +155,23 @@ export default async function ProdutosPage() {
     soldBy: userName.get(String(s.soldByUserId)) ?? '—',
     note: (s.note as string | null) ?? null,
     fiscalDocument: (s.fiscalDocument as string | null) ?? null,
+    invoiceStatus: saleInvoiceStatus(s),
+    invoiceError: (s.moloniInvoice?.lastError as string | null) ?? null,
+    patientNif: s.patientId ? (patientNif.get(String(s.patientId)) ?? null) : null,
+    receipt:
+      !receiptsOn || !s.moloniInvoice?.documentId
+        ? null
+        : s.moloniReceipt?.documentId
+          ? { status: 'issued' as const, number: (s.moloniReceipt.number as string | null) ?? null }
+          : {
+              status:
+                s.moloniReceipt?.state === 'processing'
+                  ? ('processing' as const)
+                  : s.moloniReceipt?.state === 'reconciliation_required' || s.moloniReceipt?.createdDocumentId
+                    ? ('reconcile' as const)
+                    : ('missing' as const),
+              error: (s.moloniReceipt?.lastError as string | null) ?? null,
+            },
     voided: s.voidedAt
       ? {
           by: s.voidedByUserId
@@ -205,9 +234,9 @@ export default async function ProdutosPage() {
         <p style={lead}>
           {live.length === 0
             ? 'Sem vendas registadas.'
-            : `${live.length} venda${live.length === 1 ? '' : 's'}${unbilled > 0 ? ` · ${unbilled} por faturar` : ''}. A venda não emite fatura: anote aqui o n.º do documento quando o passar.`}
+            : `${live.length} venda${live.length === 1 ? '' : 's'}${unbilled > 0 ? ` · ${unbilled} por faturar` : ''}. ${invoicingReady == null ? '"Emitir fatura" passa a fatura no Moloni (e o recibo, pago ao balcão); o n.º fica aqui.' : 'Anote aqui o n.º do documento quando o passar.'}`}
         </p>
-        {sales.length > 0 && <SalesTable sales={sales} isAdmin={isAdmin} />}
+        {sales.length > 0 && <SalesTable sales={sales} isAdmin={isAdmin} invoicingReady={invoicingReady} />}
       </div>
 
       <div style={card}>

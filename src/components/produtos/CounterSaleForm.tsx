@@ -5,6 +5,7 @@
 // A receção escolhe a clínica, opcionalmente o paciente, os produtos e as
 // quantidades, e o meio de pagamento. O total e o IVA mostrados são só para
 // conferir: o servidor volta a fazer as contas com os preços do catálogo.
+// 12/12/2026: depois de registar, emite a fatura no Moloni (pede o NIF).
 // =============================================================================
 
 'use client';
@@ -14,6 +15,7 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { Minus, Plus, Search, X } from 'lucide-react';
 import { createProductSaleAction } from '@/actions/product-sales';
+import { askNifAndEmitSaleInvoice } from '@/components/produtos/emitSaleInvoice';
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABEL, type PaymentMethod } from '@/lib/domain';
 import { SALE_MAX_QTY, formatEuro, saleTotals } from '@/lib/product-sales';
 import { usePatientSearch } from '@/components/agenda/usePatientSearch';
@@ -77,6 +79,18 @@ export function CounterSaleForm({
     setNote('');
     reset();
     router.refresh();
+    // 12/12/2026: a fatura sai logo no Moloni (pede o NIF). Se cancelar, a
+    // venda fica "Por faturar" na lista, com o botão "Emitir fatura".
+    if (res.canInvoice) {
+      setBusy(true);
+      await askNifAndEmitSaleInvoice({
+        saleId: res.saleId,
+        totalCents: res.totalCents,
+        patientNif: res.patientNif,
+      });
+      setBusy(false);
+      router.refresh();
+    }
   };
 
   return (

@@ -88,3 +88,93 @@ export function formatEuro(cents: number): string {
     currency: 'EUR',
   }).format(cents / 100);
 }
+
+// -----------------------------------------------------------------------------
+// 12/12/2026 (Eliza, receção): fatura da venda ao balcão emitida no Moloni,
+// a partir da própria venda (botão "Emitir fatura"). Antes a receção tinha de
+// a passar à mão e anotar o n.º.
+// -----------------------------------------------------------------------------
+
+/** Referência interna gravada na fatura Moloni da venda (para reconciliar) */
+export const saleOurReference = (saleId: string) => `CDC-VENDA-${saleId}`;
+
+/** Referência do artigo no Moloni (máx. 30 caracteres; única por produto) */
+export const saleProductReference = (productId: string) => `PRD-${productId}`.slice(0, 30);
+
+/**
+ * Preço unitário SEM IVA, em euros, para o Moloni (que soma o IVA por cima).
+ * Com 5 casas decimais, preço × (1 + taxa) volta a dar o PVP ao cêntimo:
+ * 40,00 € a 23% → 32,52033 → 40,00.
+ */
+export function netUnitPrice(grossCents: number, vatRate: number): number {
+  const gross = Math.max(0, Math.round(grossCents)) / 100;
+  if (vatRate <= 0) return gross;
+  return Math.round((gross / (1 + vatRate / 100)) * 100_000) / 100_000;
+}
+
+/** Total com IVA que o Moloni vai calcular para uma linha (para conferir) */
+export function grossFromNet(netUnit: number, quantity: number, vatRate: number): number {
+  const net = Math.round(netUnit * quantity * 100) / 100;
+  const vat = Math.round(net * vatRate) / 100;
+  return Math.round((net + vat) * 100);
+}
+
+export interface SaleLineForInvoice {
+  productId: unknown;
+  name: string;
+  quantity: number;
+  unitPriceCents: number;
+  vatRate: number;
+}
+
+/** Linhas da fatura Moloni de uma venda: artigo "produto" (tipo 1), com IVA */
+export function saleInvoiceLines(lines: SaleLineForInvoice[]) {
+  return lines.map(l => {
+    const unitPrice = netUnitPrice(l.unitPriceCents, l.vatRate);
+    return {
+      reference: saleProductReference(String(l.productId)),
+      name: l.name,
+      priceCents: Math.round(unitPrice * 100),
+      unitPrice,
+      qty: l.quantity,
+      vatRate: l.vatRate,
+      productType: 1 as const,
+    };
+  });
+}
+
+/** NIF da fatura: 9 dígitos, ou vazio = consumidor final. null = inválido */
+export function parseInvoiceNif(raw: unknown): string | '' | null {
+  const s = String(raw ?? '').replace(/\s/g, '');
+  if (s === '' || s === '999999990') return '';
+  return /^\d{9}$/.test(s) ? s : null;
+}
+
+/**
+ * Estado da fatura Moloni de uma venda, para a lista e para as regras.
+ *   'none'        por emitir (pode emitir-se)
+ *   'manual'      n.º anotado à mão (fatura passada fora do CDC)
+ *   'processing'  a emitir agora noutro posto
+ *   'failed'      o Moloni recusou ou nada foi enviado — pode tentar de novo
+ *   'reconcile'   resultado incerto — a gestão verifica no Moloni
+ *   'issued'      emitida pelo CDC
+ */
+export type SaleInvoiceStatus = 'none' | 'manual' | 'processing' | 'failed' | 'reconcile' | 'issued';
+
+export function saleInvoiceStatus(s: {
+  fiscalDocument?: string | null;
+  moloniInvoice?: {
+    documentId?: number | null;
+    state?: string | null;
+    createdDocumentId?: number | null;
+  } | null;
+}): SaleInvoiceStatus {
+  const m = s.moloniInvoice ?? null;
+  if (m?.documentId) return 'issued';
+  if (m?.createdDocumentId) return 'reconcile';
+  if (m?.state === 'processing') return 'processing';
+  if (m?.state === 'reconciliation_required') return 'reconcile';
+  if (s.fiscalDocument) return 'manual';
+  if (m?.state === 'failed') return 'failed';
+  return 'none';
+}

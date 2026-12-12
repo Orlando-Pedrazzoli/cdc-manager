@@ -2,9 +2,11 @@
 // =============================================================================
 // CDC Clínicas — Produtos: vendas recentes (7.ª ronda/B2b)
 // -----------------------------------------------------------------------------
-// Cada venda com quem vendeu, o que foi, o total e o IVA. A venda não emite
-// fatura: a coluna "Documento" serve para anotar o n.º quando for passada.
-// Anular (com motivo) é só da gestão; a venda anulada fica na lista, riscada.
+// Cada venda com quem vendeu, o que foi, o total e o IVA. Anular (com motivo)
+// é só da gestão; a venda anulada fica na lista, riscada.
+// 12/12/2026 (Eliza): "Emitir fatura" emite a fatura (e o recibo) no Moloni e
+// o n.º fica na coluna "Documento". Anotar o n.º à mão continua possível
+// para uma fatura passada fora do CDC.
 // =============================================================================
 
 'use client';
@@ -14,10 +16,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import {
+  emitSaleInvoiceAction,
+  reconcileSaleMoloniAction,
   setSaleFiscalDocumentAction,
   voidProductSaleAction,
 } from '@/actions/product-sales';
-import { formatEuro } from '@/lib/product-sales';
+import { formatEuro, type SaleInvoiceStatus } from '@/lib/product-sales';
+import { askNifAndEmitSaleInvoice } from '@/components/produtos/emitSaleInvoice';
 
 export interface SaleRow {
   id: string;
@@ -33,6 +38,15 @@ export interface SaleRow {
   note: string | null;
   fiscalDocument: string | null;
   voided: { by: string; reason: string } | null;
+  /** 12/12/2026: fatura Moloni emitida pelo CDC */
+  invoiceStatus: SaleInvoiceStatus;
+  invoiceError: string | null;
+  patientNif: string | null;
+  /** recibo: null = não se aplica (recibos automáticos desligados) */
+  receipt:
+    | { status: 'issued'; number: string | null }
+    | { status: 'missing' | 'processing' | 'reconcile'; error: string | null }
+    | null;
 }
 
 const th: React.CSSProperties = {
@@ -63,7 +77,16 @@ const linkBtn: React.CSSProperties = {
   cursor: 'pointer',
 };
 
-export function SalesTable({ sales, isAdmin }: { sales: SaleRow[]; isAdmin: boolean }) {
+export function SalesTable({
+  sales,
+  isAdmin,
+  invoicingReady,
+}: {
+  sales: SaleRow[];
+  isAdmin: boolean;
+  /** null = pode emitir-se no Moloni; texto = porque não */
+  invoicingReady: string | null;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -80,9 +103,40 @@ export function SalesTable({ sales, isAdmin }: { sales: SaleRow[]; isAdmin: bool
     else router.refresh();
   };
 
+  const emit = async (s: SaleRow) => {
+    setBusy(s.id);
+    await askNifAndEmitSaleInvoice({
+      saleId: s.id,
+      totalCents: s.totalCents,
+      patientNif: s.patientNif,
+    });
+    setBusy(null);
+    router.refresh();
+  };
+
+  // fatura já emitida: só o recibo (o NIF já não conta)
+  const retryReceipt = async (s: SaleRow) => {
+    setBusy(s.id);
+    const res = await emitSaleInvoiceAction(s.id, '');
+    setBusy(null);
+    if ('error' in res) toast.error(res.error, { duration: 8000 });
+    else if (res.receiptError) toast.error(`Recibo por emitir: ${res.receiptError}`, { duration: 8000 });
+    else if (res.receipt) toast.success(`Recibo emitido: ${res.receipt}`);
+    router.refresh();
+  };
+
+  const reconcile = async (s: SaleRow) => {
+    setBusy(s.id);
+    const res = await reconcileSaleMoloniAction(s.id);
+    setBusy(null);
+    if ('error' in res) toast.error(res.error, { duration: 9000 });
+    else toast.success(res.message, { duration: 7000 });
+    router.refresh();
+  };
+
   const voidSale = async (s: SaleRow) => {
     const reason = window.prompt(
-      `Anular a venda de ${formatEuro(s.totalCents)}? Escreva o motivo:`,
+      `Anular a venda de ${formatEuro(s.totalCents)}?${s.fiscalDocument ? `\n\nATENÇÃO: o documento ${s.fiscalDocument} continua válido no Moloni — tem de emitir lá a nota de crédito.` : ''}\n\nEscreva o motivo:`,
     );
     if (reason === null) return;
     setBusy(s.id);
@@ -151,25 +205,16 @@ export function SalesTable({ sales, isAdmin }: { sales: SaleRow[]; isAdmin: bool
               <td style={td}>{s.payment}</td>
               <td style={td}>{s.soldBy}</td>
               <td style={{ ...td, whiteSpace: 'nowrap' }}>
-                {s.voided ? (
-                  '—'
-                ) : (
-                  <>
-                    {s.fiscalDocument ? (
-                      <span>{s.fiscalDocument} </span>
-                    ) : (
-                      <span style={{ color: '#9A6700', fontWeight: 700 }}>Por faturar </span>
-                    )}
-                    <button
-                      type='button'
-                      style={linkBtn}
-                      disabled={busy === s.id}
-                      onClick={() => setDocument(s)}
-                    >
-                      {s.fiscalDocument ? 'alterar' : 'anotar n.º'}
-                    </button>
-                  </>
-                )}
+                <DocumentCell
+                  s={s}
+                  isAdmin={isAdmin}
+                  invoicingReady={invoicingReady}
+                  busy={busy === s.id}
+                  onEmit={() => emit(s)}
+                  onRetryReceipt={() => retryReceipt(s)}
+                  onAnnotate={() => setDocument(s)}
+                  onReconcile={() => reconcile(s)}
+                />
               </td>
               {isAdmin && (
                 <td style={{ ...td, textAlign: 'right' }}>
@@ -191,4 +236,112 @@ export function SalesTable({ sales, isAdmin }: { sales: SaleRow[]; isAdmin: bool
       </table>
     </div>
   );
+}
+
+const small: React.CSSProperties = { fontSize: '11px', color: '#8A91A6', whiteSpace: 'normal', maxWidth: 240 };
+const emitBtn: React.CSSProperties = {
+  border: '1px solid #2743A6',
+  borderRadius: '8px',
+  background: '#2743A6',
+  color: '#FFFFFF',
+  padding: '4px 10px',
+  fontSize: '12px',
+  fontWeight: 700,
+  cursor: 'pointer',
+};
+
+function DocumentCell({
+  s,
+  isAdmin,
+  invoicingReady,
+  busy,
+  onEmit,
+  onRetryReceipt,
+  onAnnotate,
+  onReconcile,
+}: {
+  s: SaleRow;
+  isAdmin: boolean;
+  invoicingReady: string | null;
+  busy: boolean;
+  onEmit: () => void;
+  onRetryReceipt: () => void;
+  onAnnotate: () => void;
+  onReconcile: () => void;
+}) {
+  if (s.voided) return <>{s.fiscalDocument ?? '—'}</>;
+  const verify = isAdmin ? (
+    <button type='button' style={linkBtn} disabled={busy} onClick={onReconcile}>
+      Verificar no Moloni
+    </button>
+  ) : (
+    <div style={small}>A gestão tem de verificar no Moloni.</div>
+  );
+
+  switch (s.invoiceStatus) {
+    case 'issued':
+      return (
+        <>
+          <strong>{s.fiscalDocument}</strong>
+          {s.receipt?.status === 'issued' && (
+            <div style={small}>Recibo {s.receipt.number ?? '(n.º por ler)'}</div>
+          )}
+          {s.receipt && s.receipt.status === 'missing' && (
+            <div>
+              <span style={{ ...small, color: '#9A6700' }}>Recibo por emitir </span>
+              <button type='button' style={linkBtn} disabled={busy} onClick={onRetryReceipt}>
+                tentar de novo
+              </button>
+              {s.receipt.error && <div style={small}>{s.receipt.error}</div>}
+            </div>
+          )}
+          {s.receipt?.status === 'processing' && <div style={small}>Recibo a emitir…</div>}
+          {s.receipt?.status === 'reconcile' && (
+            <div>
+              <div style={{ ...small, color: '#B3261E' }}>Recibo por confirmar no Moloni</div>
+              {verify}
+            </div>
+          )}
+        </>
+      );
+    case 'processing':
+      return <span style={{ color: '#6A7186' }}>A emitir no Moloni…</span>;
+    case 'reconcile':
+      return (
+        <>
+          <div style={{ color: '#B3261E', fontWeight: 700 }}>Por confirmar no Moloni</div>
+          {verify}
+        </>
+      );
+    case 'manual':
+      return (
+        <>
+          <span>{s.fiscalDocument} </span>
+          <button type='button' style={linkBtn} disabled={busy} onClick={onAnnotate}>
+            alterar
+          </button>
+        </>
+      );
+    default:
+      return (
+        <>
+          <span style={{ color: '#9A6700', fontWeight: 700 }}>Por faturar </span>
+          {invoicingReady == null ? (
+            <button type='button' style={emitBtn} disabled={busy} onClick={onEmit}>
+              {busy ? 'A emitir…' : 'Emitir fatura'}
+            </button>
+          ) : (
+            <div style={small}>{invoicingReady}</div>
+          )}
+          {s.invoiceStatus === 'failed' && s.invoiceError && (
+            <div style={{ ...small, color: '#B3261E' }}>Última tentativa: {s.invoiceError}</div>
+          )}
+          <div>
+            <button type='button' style={{ ...linkBtn, fontWeight: 600, fontSize: '11px' }} disabled={busy} onClick={onAnnotate}>
+              ou anotar n.º passado à mão
+            </button>
+          </div>
+        </>
+      );
+  }
 }
