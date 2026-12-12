@@ -13,6 +13,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { expireAllDoctorsMonthFinance } from '@/lib/doctor-month-finance';
 import { getVerifiedSession } from '@/lib/get-verified-session';
 import { dbConnect } from '@/lib/mongodb';
 import { logAudit } from '@/lib/audit';
@@ -215,6 +216,8 @@ export async function updateProcedurePriceAction(input: {
       summary: `Valor do ato alterado${isAdmin ? ' pela gestão' : ''}: ${proc.nameSnapshot} — ${eur(proc.priceCents as number)} → ${eur(newPrice)} (comissão ${eur(proc.commissionCents as number)} → ${eur(next.commissionCents)})`,
       changedFields: ['priceCents', 'commissionCents'],
     });
+    // Validação 12/12/2026: produção do médico mudou → "O meu mês" recalcula já
+    expireAllDoctorsMonthFinance();
     const patientId = String(proc.patientId);
     revalidatePath(`/doutor/pacientes/${patientId}/odontograma`);
     revalidatePath(`/admin/pacientes/${patientId}/odontograma`);

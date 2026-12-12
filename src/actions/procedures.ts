@@ -366,6 +366,8 @@ export async function addProcedureAction(
       executedAt: now,
     });
 
+    // Validação 12/12/2026: produção do médico mudou → "O meu mês" recalcula já
+    expireDoctorMonthFinance(String(doctorId));
     revalidatePath(`/doutor/consulta/${data.appointmentId}`);
     revalidatePath(`/doutor/pacientes/${String(appt.patientId)}/odontograma`);
     return { success: true };
