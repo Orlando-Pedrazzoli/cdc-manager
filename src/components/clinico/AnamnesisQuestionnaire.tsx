@@ -84,28 +84,28 @@ export function AnamnesisQuestionnaire(props: {
   draftScope?: string;
   onSaved?: () => void;
 }) {
-  // Uma versão nova vinda do servidor (refresh, gravação de outra pessoa)
-  // só substitui o formulário se ele não tiver alterações por gravar —
-  // senão fica o aviso de conflito e o rascunho (nada se apaga às escondidas).
-  const [shown, setShown] = useState({ revision: props.revision, initial: props.initial });
+  // Uma versão nova vinda do servidor (refresh depois de gravar, gravação de
+  // outra pessoa) só substitui o formulário se ele não tiver alterações por
+  // gravar — senão fica o aviso de conflito e o rascunho (nada se apaga às
+  // escondidas). Depois de gravar, a revisão-base passa a ser a devolvida
+  // pelo servidor (gravar de novo não é um "conflito consigo próprio").
+  const [view, setView] = useState({ revision: props.revision, initial: props.initial });
   const [dirty, setDirty] = useState(false);
   const [lastSaved, setLastSaved] = useState<number | null>(null);
-  if (props.revision !== shown.revision && !dirty && props.revision !== lastSaved) {
-    setShown({ revision: props.revision, initial: props.initial });
+  if (props.revision !== view.revision && !dirty) {
+    setView({ revision: props.revision, initial: props.initial });
+    setLastSaved(null);
   }
-  const newerOnServer = props.revision > shown.revision && props.revision !== lastSaved;
+  const base = lastSaved ?? view.revision;
   return (
     <QuestionnaireForm
-      key={shown.revision}
+      key={view.revision}
       {...props}
-      initial={shown.initial}
-      baseRevision={lastSaved ?? shown.revision}
-      newerOnServer={dirty && newerOnServer}
+      initial={view.initial}
+      baseRevision={base}
+      newerOnServer={dirty && props.revision > base}
       onDirtyChange={setDirty}
-      onSavedRevision={rev => {
-        setLastSaved(rev);
-        setShown(s => ({ ...s, revision: rev }));
-      }}
+      onSavedRevision={setLastSaved}
     />
   );
 }
