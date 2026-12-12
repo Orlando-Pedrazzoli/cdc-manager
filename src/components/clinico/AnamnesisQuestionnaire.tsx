@@ -25,7 +25,6 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   useTransition,
 } from 'react';
 import { useRouter } from 'next/navigation';
@@ -33,6 +32,9 @@ import toast from 'react-hot-toast';
 import {
   saveQuestionnaireAction,
   savePortalQuestionnaireAction,
+  saveAnamnesisDraftAction,
+  loadAnamnesisDraftAction,
+  deleteAnamnesisDraftAction,
   type AnamnesisActionState,
 } from '@/actions/anamnesis';
 import {
@@ -62,17 +64,13 @@ import {
   DRAFT_SKIP_FIELDS,
   DRAFT_VERSION,
   draftEntriesFrom,
-  draftKey,
   groupEntries,
-  parseDraft,
   purgeAnamnesisDrafts,
   type AnamnesisDraft,
 } from '@/lib/anamnesis-draft';
 
 type Catalog = readonly (readonly [string, string])[];
 
-// Leitura do sessionStorage sem subscrição (rascunho deste separador)
-const subscribeNoop = () => () => {};
 
 export function AnamnesisQuestionnaire(props: {
   mode: 'staff' | 'doctor' | 'patient';
@@ -164,44 +162,55 @@ function QuestionnaireForm({
   // Sobe a cada alteração: o efeito do rascunho grava com atraso
   const [editTick, setEditTick] = useState(0);
 
-  // --- Rascunho local (lib/anamnesis-draft) ---------------------------------
-  const key = draftKey(draftScope, patientId);
-  const rawDraft = useSyncExternalStore(
-    subscribeNoop,
-    () => {
-      if (!key) return null;
-      try {
-        return window.sessionStorage.getItem(key);
-      } catch {
-        return null; // sessionStorage indisponível: sem rascunho
-      }
-    },
-    () => null,
-  );
+  // --- Rascunho NO SERVIDOR (auditoria de 12/12/2026) ---------------------
+  // Dados clínicos não ficam no browser: o rascunho vai para a base, ligado a
+  // quem o escreve e ao paciente (actions/anamnesis — mesmo acesso da ficha).
+  // `draftScope` (utilizador da sessão) só liga/desliga a funcionalidade.
+  const draftsOn = Boolean(draftScope);
+  const draftPatient = patientId ?? null;
+  const [serverDraft, setServerDraft] = useState<AnamnesisDraft | null>(null);
   const [draftHandled, setDraftHandled] = useState(false);
   // Oferece-se o rascunho que existia ao abrir a ficha; depois de começar a
   // escrever, o rascunho passa a ser o das alterações em curso (sem aviso)
-  const draft = draftHandled || dirty ? null : parseDraft(rawDraft);
+  const draft = draftHandled || dirty ? null : serverDraft;
   const pendingRestore = useRef<AnamnesisDraft | null>(null);
 
+  useEffect(() => {
+    if (!draftsOn) return;
+    let alive = true;
+    loadAnamnesisDraftAction(draftPatient)
+      .then(r => {
+        if (!alive || !('draft' in r) || !r.draft) return;
+        setServerDraft({
+          v: DRAFT_VERSION,
+          savedAt: r.draft.savedAt,
+          baseRevision: r.draft.baseRevision,
+          ...r.draft.payload,
+        });
+      })
+      .catch(err => console.warn('[anamnese] rascunho indisponível', err));
+    return () => {
+      alive = false;
+    };
+  }, [draftsOn, draftPatient]);
+
   const clearDraft = () => {
-    if (!key) return;
-    try {
-      window.sessionStorage.removeItem(key);
-    } catch {
-      /* sem armazenamento: nada a limpar */
-    }
+    setServerDraft(null);
+    if (!draftsOn) return;
+    deleteAnamnesisDraftAction(draftPatient).catch(err =>
+      console.warn('[anamnese] rascunho não descartado', err),
+    );
   };
 
-  // Validação 12/12/2026 (privacidade): ao abrir a ficha, saem deste
-  // separador os rascunhos de OUTROS utilizadores/pacientes e os expirados
+  // Versões anteriores guardavam o rascunho no sessionStorage: apagar o que
+  // ainda lá estiver (dados clínicos não devem ficar no browser)
   useEffect(() => {
     try {
-      purgeAnamnesisDrafts(window.sessionStorage, key);
+      purgeAnamnesisDrafts(window.sessionStorage);
     } catch {
       /* sessionStorage indisponível */
     }
-  }, [key]);
+  }, []);
 
   // Aviso do browser ao sair/recarregar com alterações por gravar
   useEffect(() => {
@@ -241,29 +250,25 @@ function QuestionnaireForm({
   const missing = REQUIRED_KEYS.filter(k => !done[k]);
   const complete = missing.length === 0;
 
-  // Gravar o rascunho no sessionStorage (com atraso, não a cada tecla)
+  // Gravar o rascunho no servidor (com atraso, não a cada tecla)
   useEffect(() => {
-    if (!dirty || !key) return;
+    if (!dirty || !draftsOn) return;
     const t = setTimeout(() => {
       const form = formRef.current;
       if (!form) return;
-      const d: AnamnesisDraft = {
-        v: DRAFT_VERSION,
-        savedAt: Date.now(),
-        baseRevision,
+      saveAnamnesisDraftAction(draftPatient, baseRevision, {
         entries: draftEntriesFrom(new FormData(form)),
         req,
         includePediatric,
         includeAesthetic,
-      };
-      try {
-        window.sessionStorage.setItem(key, JSON.stringify(d));
-      } catch {
-        /* armazenamento cheio/indisponível: fica o aviso de saída */
-      }
-    }, 700);
+      })
+        .then(r => {
+          if ('error' in r) console.warn('[anamnese] rascunho não guardado:', r.error);
+        })
+        .catch(err => console.warn('[anamnese] rascunho não guardado', err));
+    }, 1500);
     return () => clearTimeout(t);
-  }, [dirty, key, editTick, req, includePediatric, includeAesthetic, baseRevision]);
+  }, [dirty, draftsOn, draftPatient, editTick, req, includePediatric, includeAesthetic, baseRevision]);
 
   // Qualquer alteração (campos livres, obrigatórios, blocos) passa por aqui:
   // os eventos de input/change sobem até ao <form>
