@@ -33,6 +33,8 @@ export function DoctorAnamnesisPanel({
   needsReview,
   isMinor,
   privateNotes,
+  revision,
+  draftScope,
   children,
 }: {
   patientId: string;
@@ -40,6 +42,10 @@ export function DoctorAnamnesisPanel({
   needsReview: boolean;
   isMinor: boolean;
   privateNotes: string | null;
+  /** Revisão da anamnese que esta página abriu (auditoria 12/12/2026) */
+  revision: number;
+  /** Utilizador da sessão — isola o rascunho local por utilizador */
+  draftScope?: string;
   /** Resumo clínico rápido (AnamneseForm existente) */
   children?: React.ReactNode;
 }) {
@@ -87,7 +93,7 @@ export function DoctorAnamnesisPanel({
             loading={reviewing}
             onClick={async () => {
               setReviewing(true);
-              const r = await reviewQuestionnaireAction(patientId);
+              const r = await reviewQuestionnaireAction(patientId, revision);
               setReviewing(false);
               if (r.error) toast.error(r.error);
               else {
@@ -157,6 +163,8 @@ export function DoctorAnamnesisPanel({
             patientId={patientId}
             initial={data}
             isMinor={isMinor}
+            revision={revision}
+            draftScope={draftScope}
             onSaved={() => setEditing(false)}
           />
         </div>

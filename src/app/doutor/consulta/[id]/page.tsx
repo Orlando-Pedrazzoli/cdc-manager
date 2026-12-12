@@ -28,6 +28,12 @@ import Patient from '@/models/Patient';
 import TreatmentType from '@/models/TreatmentType';
 import Procedure from '@/models/Procedure';
 import ClinicalRecord from '@/models/ClinicalRecord';
+import {
+  activeAlertsOf,
+  currentRevisionOf,
+  declaredAlertsOf,
+  staleActiveAlerts,
+} from '@/lib/anamnesis-alerts';
 import RxRequest from '@/models/RxRequest';
 import ClinicalDocument from '@/models/Document';
 import { getClinicById } from '@/models/Clinic';
@@ -180,7 +186,7 @@ export default async function ConsultationPage({
       .lean(),
     Procedure.find({ appointmentId: appt._id }).sort({ createdAt: 1 }).lean(),
     ClinicalRecord.findOne({ patientId: appt.patientId })
-      .select('allergies currentMedications notes questionnaire')
+      .select('allergies currentMedications systemicConditions declaredAlerts notes questionnaire anamnesisRevision')
       .lean(),
     RxRequest.find({ appointmentId: appt._id }).sort({ requestedAt: 1 }).lean(),
     // Percurso na clínica: consultas CONCLUÍDAS anteriores a esta
@@ -259,6 +265,13 @@ export default async function ConsultationPage({
 
   const allergies = record?.allergies ?? [];
   const medications = record?.currentMedications ?? [];
+  // Auditoria 12/12/2026: alertas ativos que a última ficha já não refere —
+  // continuam ativos (só o médico os retira), mas o médico vê-os aqui, na
+  // consulta, para confirmar com o paciente
+  const staleAlertsList = (() => {
+    const st = staleActiveAlerts(activeAlertsOf(record), declaredAlertsOf(record));
+    return [...st.allergies, ...st.medications, ...st.conditions.map(c => c.condition)];
+  })();
   const canEdit = status === 'in-progress';
   // Pedidos de 04/12 (11): atos acrescentam-se e corrigem-se até à cobrança
   const canEditActs = actsEditable({ status, closedAt: (appt.closedAt as Date | null) ?? null });
@@ -626,6 +639,8 @@ export default async function ConsultationPage({
           patientId={String(appt.patientId)}
           patientName={patient.name}
           initial={questionnaireData}
+          revision={currentRevisionOf(record)}
+          draftScope={session.user.id}
           isMinor={(() => {
             const age = ageFromBirthDate(patient.birthDate ?? null);
             return age != null && age < 18;
@@ -633,7 +648,7 @@ export default async function ConsultationPage({
         />
       )}
 
-      {(allergies.length > 0 || medications.length > 0 || anesthesiaAlert) && (
+      {(allergies.length > 0 || medications.length > 0 || anesthesiaAlert || staleAlertsList.length > 0) && (
         <div
           style={{
             backgroundColor: '#F6E4E3',
@@ -663,6 +678,20 @@ export default async function ConsultationPage({
             {medications.length > 0 && (
               <p style={{ margin: allergies.length > 0 || anesthesiaAlert ? '4px 0 0' : 0 }}>
                 Medicação atual: {medications.join(' · ')}
+              </p>
+            )}
+            {staleAlertsList.length > 0 && (
+              <p style={{ margin: '6px 0 0', fontSize: '12.5px' }}>
+                <strong>A rever:</strong> a última ficha de anamnese já não
+                refere {staleAlertsList.join(' · ')}. Confirme com o paciente
+                e, se for o caso, retire no{' '}
+                <Link
+                  href={`/doutor/pacientes/${String(appt.patientId)}?tab=anamnese`}
+                  style={{ color: '#7A1A14', fontWeight: 700 }}
+                >
+                  resumo clínico
+                </Link>
+                .
               </p>
             )}
           </div>

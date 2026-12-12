@@ -41,6 +41,13 @@ export interface AnamnesisData {
   smoker: boolean | null;
   anamnesisNotes: string | null;
   updatedAtLabel: string | null; // "há 3 dias por Dr. X" (server formata)
+  /** Auditoria 12/12/2026: revisão da anamnese que esta página abriu */
+  revision: number;
+  /**
+   * Alertas ativos que a última ficha de anamnese já não refere — a rever
+   * pelo médico (a ficha nunca os remove sozinha). Vazio = nada a rever.
+   */
+  staleAlerts?: string[];
 }
 
 // --- Chips editáveis ----------------------------------------------------------
@@ -221,6 +228,7 @@ export function AnamneseForm({
       style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
     >
       <input type='hidden' name='patientId' value={patientId} />
+      <input type='hidden' name='anamnesisRevision' value={initial.revision} />
       <input type='hidden' name='allergies' value={JSON.stringify(allergies)} />
       <input
         type='hidden'
@@ -233,6 +241,24 @@ export function AnamneseForm({
         value={JSON.stringify(conditions)}
       />
       <input type='hidden' name='smoker' value={smoker} />
+
+      {initial.staleAlerts && initial.staleAlerts.length > 0 && (
+        <div
+          role='status'
+          style={{
+            padding: '10px 14px',
+            borderRadius: '10px',
+            backgroundColor: '#FFF6E0',
+            border: '1px solid #F0D58C',
+            fontSize: '13px',
+            color: '#5C4400',
+          }}
+        >
+          <strong>A rever:</strong> a última ficha de anamnese já não refere{' '}
+          {initial.staleAlerts.join(' · ')}. Estes alertas continuam ativos até
+          o médico os retirar aqui e gravar (fica registado).
+        </div>
+      )}
 
       {/* Alergias + medicação */}
       <div

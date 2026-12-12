@@ -21,7 +21,13 @@
 
 'use client';
 
-import { useActionState, useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import {
@@ -52,47 +58,150 @@ import {
   type QuestionnaireData,
 } from '@/lib/anamnesis';
 import { Button } from '@/components/ui/Button';
+import {
+  DRAFT_SKIP_FIELDS,
+  DRAFT_VERSION,
+  draftEntriesFrom,
+  draftKey,
+  groupEntries,
+  parseDraft,
+  type AnamnesisDraft,
+} from '@/lib/anamnesis-draft';
 
 type Catalog = readonly (readonly [string, string])[];
 
-export function AnamnesisQuestionnaire({
-  mode,
-  patientId,
-  initial,
-  isMinor,
-  onSaved,
-}: {
+// Leitura do sessionStorage sem subscrição (rascunho deste separador)
+const subscribeNoop = () => () => {};
+
+export function AnamnesisQuestionnaire(props: {
   mode: 'staff' | 'doctor' | 'patient';
   patientId?: string; // obrigatório em staff/doctor
   initial: QuestionnaireData | null;
   isMinor: boolean;
+  /** Auditoria 12/12/2026: revisão da ficha que esta página carregou */
+  revision: number;
+  /** Utilizador da sessão — isola o rascunho local (sem ele, não há rascunho) */
+  draftScope?: string;
   onSaved?: () => void;
 }) {
+  // Uma versão nova vinda do servidor (refresh depois de gravar, gravação de
+  // outra pessoa) só substitui o formulário se ele não tiver alterações por
+  // gravar — senão fica o aviso de conflito e o rascunho (nada se apaga às
+  // escondidas). Depois de gravar, a revisão-base passa a ser a devolvida
+  // pelo servidor (gravar de novo não é um "conflito consigo próprio").
+  const [view, setView] = useState({ revision: props.revision, initial: props.initial });
+  const [dirty, setDirty] = useState(false);
+  const [lastSaved, setLastSaved] = useState<number | null>(null);
+  if (props.revision !== view.revision && !dirty) {
+    setView({ revision: props.revision, initial: props.initial });
+    setLastSaved(null);
+  }
+  const base = lastSaved ?? view.revision;
+  return (
+    <QuestionnaireForm
+      key={view.revision}
+      {...props}
+      initial={view.initial}
+      baseRevision={base}
+      newerOnServer={dirty && props.revision > base}
+      onDirtyChange={setDirty}
+      onSavedRevision={setLastSaved}
+    />
+  );
+}
+
+/** Nomes dos campos controlados pelo estado `req` (repostos pelo rascunho) */
+type ReqState = {
+  surgeryLast12m: boolean | null;
+  surgeryWhich: string;
+  anesthesiaReaction: boolean | null;
+  anesthesiaReactionWhich: string;
+  takesMedication: boolean | null;
+  medicationWhich: string;
+  allergies: string[];
+  allergiesOther: string;
+  noKnownAllergies: boolean;
+};
+
+function QuestionnaireForm({
+  mode,
+  patientId,
+  initial,
+  isMinor,
+  draftScope,
+  onSaved,
+  baseRevision,
+  newerOnServer,
+  onDirtyChange,
+  onSavedRevision,
+}: {
+  mode: 'staff' | 'doctor' | 'patient';
+  patientId?: string;
+  initial: QuestionnaireData | null;
+  isMinor: boolean;
+  draftScope?: string;
+  onSaved?: () => void;
+  baseRevision: number;
+  newerOnServer: boolean;
+  onDirtyChange: (dirty: boolean) => void;
+  onSavedRevision: (revision: number) => void;
+}) {
   const router = useRouter();
-  const action =
+  const serverAction =
     mode === 'patient'
       ? savePortalQuestionnaireAction
       : saveQuestionnaireAction;
-  const [state, formAction, pending] = useActionState<
-    AnamnesisActionState,
-    FormData
-  >(action, undefined);
-  const handled = useRef<AnamnesisActionState>(undefined);
-  useEffect(() => {
-    if (!state || state === handled.current) return;
-    handled.current = state;
-    if ('error' in state) {
-      toast.error(state.error);
-      return;
+  const [pending, startSave] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+  const submitting = useRef(false);
+  const [dirty, setDirtyState] = useState(false);
+  const setDirty = (v: boolean) => {
+    setDirtyState(v);
+    onDirtyChange(v);
+  };
+  const [conflict, setConflict] = useState(false);
+  // Sobe a cada alteração: o efeito do rascunho grava com atraso
+  const [editTick, setEditTick] = useState(0);
+
+  // --- Rascunho local (lib/anamnesis-draft) ---------------------------------
+  const key = draftKey(draftScope, patientId);
+  const rawDraft = useSyncExternalStore(
+    subscribeNoop,
+    () => {
+      if (!key) return null;
+      try {
+        return window.sessionStorage.getItem(key);
+      } catch {
+        return null; // sessionStorage indisponível: sem rascunho
+      }
+    },
+    () => null,
+  );
+  const [draftHandled, setDraftHandled] = useState(false);
+  // Oferece-se o rascunho que existia ao abrir a ficha; depois de começar a
+  // escrever, o rascunho passa a ser o das alterações em curso (sem aviso)
+  const draft = draftHandled || dirty ? null : parseDraft(rawDraft);
+  const pendingRestore = useRef<AnamnesisDraft | null>(null);
+
+  const clearDraft = () => {
+    if (!key) return;
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch {
+      /* sem armazenamento: nada a limpar */
     }
-    toast.success(
-      mode === 'patient'
-        ? 'Ficha enviada. Obrigado — o seu médico vai validá-la na consulta.'
-        : 'Ficha de anamnese guardada.',
-    );
-    router.refresh();
-    onSaved?.();
-  }, [state, router, mode, onSaved]);
+  };
+
+  // Aviso do browser ao sair/recarregar com alterações por gravar
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
 
   const [includePediatric, setIncludePediatric] = useState(
     initial?.pediatric != null || isMinor,
@@ -106,7 +215,7 @@ export function AnamnesisQuestionnaire({
   const a = initial?.aesthetic;
 
   // --- 5.ª ronda/04: respostas obrigatórias (controladas) -------------------
-  const [req, setReq] = useState({
+  const [req, setReq] = useState<ReqState>({
     surgeryLast12m: g?.surgeryLast12m ?? null,
     surgeryWhich: g?.surgeryWhich ?? '',
     anesthesiaReaction: g?.anesthesiaReaction ?? null,
@@ -121,12 +230,201 @@ export function AnamnesisQuestionnaire({
   const missing = REQUIRED_KEYS.filter(k => !done[k]);
   const complete = missing.length === 0;
 
+  // Gravar o rascunho no sessionStorage (com atraso, não a cada tecla)
+  useEffect(() => {
+    if (!dirty || !key) return;
+    const t = setTimeout(() => {
+      const form = formRef.current;
+      if (!form) return;
+      const d: AnamnesisDraft = {
+        v: DRAFT_VERSION,
+        savedAt: Date.now(),
+        baseRevision,
+        entries: draftEntriesFrom(new FormData(form)),
+        req,
+        includePediatric,
+        includeAesthetic,
+      };
+      try {
+        window.sessionStorage.setItem(key, JSON.stringify(d));
+      } catch {
+        /* armazenamento cheio/indisponível: fica o aviso de saída */
+      }
+    }, 700);
+    return () => clearTimeout(t);
+  }, [dirty, key, editTick, req, includePediatric, includeAesthetic, baseRevision]);
+
+  // Qualquer alteração (campos livres, obrigatórios, blocos) passa por aqui:
+  // os eventos de input/change sobem até ao <form>
+  const markDirty = () => {
+    if (!dirty) setDirty(true);
+    setEditTick(t => t + 1);
+  };
+
+  // Repor um rascunho: primeiro o estado (que monta os blocos opcionais),
+  // depois — já com os blocos no ecrã — os campos não controlados
+  const [restoreTick, setRestoreTick] = useState(0);
+  const restoreDraft = (d: AnamnesisDraft) => {
+    pendingRestore.current = d;
+    setIncludePediatric(d.includePediatric);
+    setIncludeAesthetic(d.includeAesthetic);
+    setReq(r => ({ ...r, ...(d.req as Partial<ReqState>) }));
+    setDraftHandled(true);
+    setDirty(true);
+    setRestoreTick(t => t + 1);
+  };
+  useEffect(() => {
+    const d = pendingRestore.current;
+    const form = formRef.current;
+    if (!d || !form) return;
+    pendingRestore.current = null;
+    const values = groupEntries(d.entries);
+    for (const el of Array.from(form.elements)) {
+      if (
+        !(el instanceof HTMLInputElement) &&
+        !(el instanceof HTMLTextAreaElement) &&
+        !(el instanceof HTMLSelectElement)
+      ) {
+        continue;
+      }
+      const name = el.name;
+      if (!name || DRAFT_SKIP_FIELDS.has(name)) continue;
+      const v = values.get(name) ?? [];
+      if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) {
+        el.checked = v.includes(el.value);
+      } else if (!(el instanceof HTMLInputElement && el.type === 'hidden')) {
+        el.value = v[0] ?? '';
+      }
+    }
+    toast.success('Rascunho recuperado. Reveja as respostas e grave.');
+  }, [restoreTick]);
+
+  const save = async (fd: FormData) => {
+    let res: AnamnesisActionState;
+    try {
+      res = await serverAction(undefined, fd);
+    } catch {
+      // Falha de rede/servidor: a ficha NÃO foi gravada; nada se apaga
+      res = {
+        error:
+          'Não foi possível contactar o servidor — a ficha NÃO foi gravada. As respostas continuam no formulário; tente gravar de novo.',
+      };
+    } finally {
+      submitting.current = false;
+    }
+    if (!res || 'error' in res) {
+      const conflictNow = Boolean(res && 'conflict' in res && res.conflict);
+      if (conflictNow) setConflict(true);
+      toast.error(res?.error ?? 'A ficha não foi gravada.', {
+        duration: conflictNow ? 10000 : 6000,
+      });
+      return;
+    }
+    // Só aqui (resposta positiva do servidor) a ficha conta como gravada
+    clearDraft();
+    setDirty(false);
+    if (typeof res.revision === 'number') onSavedRevision(res.revision);
+    toast.success(
+      mode === 'patient'
+        ? 'Ficha enviada. Obrigado — o seu médico vai validá-la na consulta.'
+        : 'Ficha de anamnese guardada.',
+    );
+    router.refresh();
+    onSaved?.();
+  };
+
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    // Sem o reset automático dos <form action>: se o servidor recusar ou a
+    // rede falhar, as respostas ficam todas no formulário
+    e.preventDefault();
+    if (pending || submitting.current || !complete) return;
+    submitting.current = true;
+    const fd = new FormData(e.currentTarget);
+    startSave(() => save(fd));
+  };
+
   return (
     <form
-      action={formAction}
+      ref={formRef}
+      onSubmit={onSubmit}
+      onInput={markDirty}
+      onChange={markDirty}
       style={{ display: 'flex', flexDirection: 'column', gap: 22 }}
     >
       {patientId && <input type='hidden' name='patientId' value={patientId} />}
+      <input type='hidden' name='anamnesisRevision' value={baseRevision} />
+
+      {draft && (
+        <div
+          role='status'
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 10,
+            padding: '10px 12px',
+            borderRadius: '8px',
+            backgroundColor: '#EEF2FF',
+            border: '1px solid #C9D3F5',
+            fontSize: '13px',
+            color: '#1B2A6B',
+          }}
+        >
+          <span style={{ flex: 1, minWidth: 220 }}>
+            Há respostas por gravar desta ficha (rascunho de{' '}
+            {new Date(draft.savedAt).toLocaleTimeString('pt-PT', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+            ).
+            {draft.baseRevision !== baseRevision && (
+              <>
+                {' '}
+                <strong>
+                  Atenção: a ficha foi gravada por outra pessoa depois desse
+                  rascunho.
+                </strong>{' '}
+                Ao recuperar, as respostas do rascunho substituem as da versão
+                atual — reveja-as antes de gravar.
+              </>
+            )}
+          </span>
+          <Button size='sm' type='button' onClick={() => restoreDraft(draft)}>
+            Recuperar rascunho
+          </Button>
+          <Button
+            size='sm'
+            type='button'
+            variant='ghost'
+            onClick={() => {
+              clearDraft();
+              setDraftHandled(true);
+            }}
+          >
+            Descartar
+          </Button>
+        </div>
+      )}
+
+      {(conflict || newerOnServer) && (
+        <p
+          role='alert'
+          style={{
+            margin: 0,
+            padding: '10px 12px',
+            borderRadius: '8px',
+            backgroundColor: '#FBE9E7',
+            border: '1px solid #E5B9B5',
+            fontSize: '13px',
+            color: '#7A1D14',
+          }}
+        >
+          Outra pessoa gravou esta ficha depois de a abrir. As suas alterações
+          NÃO foram gravadas e estão guardadas no rascunho deste separador.
+          Recarregue a página e use “Recuperar rascunho” para as rever sobre a
+          versão atual.
+        </p>
+      )}
 
       <p
         style={{
@@ -584,15 +882,19 @@ export function AnamnesisQuestionnaire({
           borderTop: '1px solid #EEF1F8',
         }}
       >
-        <span style={{ fontSize: '12px', color: '#6A7186' }}>
-          {mode === 'patient'
-            ? 'Ao enviar, declara que as respostas são verdadeiras.'
-            : 'Guardar substitui a ficha anterior e renova a validade por 1 ano.'}
+        <span style={{ fontSize: '12px', color: '#6A7186' }} aria-live='polite'>
+          {pending
+            ? 'A gravar… não feche esta página.'
+            : dirty
+              ? 'Há alterações por gravar.'
+              : mode === 'patient'
+                ? 'Ao enviar, declara que as respostas são verdadeiras.'
+                : 'Guardar substitui a ficha anterior e renova a validade por 1 ano.'}
         </span>
         <Button
           type='submit'
           loading={pending}
-          disabled={!complete}
+          disabled={!complete || pending}
           title={
             complete
               ? undefined

@@ -1,0 +1,110 @@
+// 📄 src/lib/anamnesis-draft.ts
+// =============================================================================
+// CDC Clínicas — Rascunho local da ficha de anamnese (auditoria 12/12/2026, P1)
+// -----------------------------------------------------------------------------
+// A ficha é longa: um refresh, um separador fechado por engano ou uma falha
+// de rede não podem apagar meia hora de respostas.
+//
+// Privacidade (dados clínicos):
+//   · sessionStorage, NÃO localStorage — vive só nesse separador do browser
+//     e desaparece quando o separador fecha; nunca é partilhado com outros
+//     separadores nem com outras pessoas que usem o mesmo computador depois;
+//   · a chave leva o UTILIZADOR da sessão e o PACIENTE — um rascunho nunca
+//     aparece a outro utilizador nem na ficha de outro paciente;
+//   · expira ao fim de 8 horas e apaga-se quando a gravação é confirmada
+//     pelo servidor, ou quando a pessoa o descarta.
+// Sem o utilizador da sessão (draftScope) não se guarda rascunho nenhum.
+// Puro (sem React): testado em scripts/tests.
+// =============================================================================
+
+export const DRAFT_VERSION = 1;
+export const DRAFT_TTL_MS = 8 * 60 * 60 * 1000;
+
+export interface AnamnesisDraft {
+  v: number;
+  savedAt: number;
+  /** Revisão da ficha sobre a qual o rascunho foi escrito */
+  baseRevision: number;
+  /** Campos do formulário (nome → valores) */
+  entries: [string, string][];
+  /** Respostas obrigatórias (campos controlados) */
+  req: Record<string, unknown>;
+  includePediatric: boolean;
+  includeAesthetic: boolean;
+}
+
+export function draftKey(scope: string | undefined | null, patientId: string | undefined | null): string | null {
+  const s = (scope ?? '').trim();
+  if (!/^[0-9a-zA-Z_-]{6,64}$/.test(s)) return null;
+  const p = (patientId ?? '').trim() || 'portal';
+  if (!/^[0-9a-zA-Z_-]{1,64}$/.test(p)) return null;
+  return `cdc:anamnese-rascunho:v${DRAFT_VERSION}:${s}:${p}`;
+}
+
+/** Lê e valida um rascunho guardado; null se inválido ou expirado. */
+export function parseDraft(raw: string | null, now: number = Date.now()): AnamnesisDraft | null {
+  if (!raw) return null;
+  let d: unknown;
+  try {
+    d = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Partial<AnamnesisDraft>;
+  if (o.v !== DRAFT_VERSION) return null;
+  if (typeof o.savedAt !== 'number' || now - o.savedAt > DRAFT_TTL_MS || o.savedAt > now + 60_000) return null;
+  if (typeof o.baseRevision !== 'number' || !Number.isInteger(o.baseRevision) || o.baseRevision < 0) return null;
+  if (!Array.isArray(o.entries)) return null;
+  const entries = o.entries.filter(
+    (e): e is [string, string] =>
+      Array.isArray(e) && e.length === 2 && typeof e[0] === 'string' && typeof e[1] === 'string',
+  );
+  return {
+    v: DRAFT_VERSION,
+    savedAt: o.savedAt,
+    baseRevision: o.baseRevision,
+    entries,
+    req: o.req && typeof o.req === 'object' ? (o.req as Record<string, unknown>) : {},
+    includePediatric: Boolean(o.includePediatric),
+    includeAesthetic: Boolean(o.includeAesthetic),
+  };
+}
+
+/** Campos do formulário que NÃO vão para o rascunho (controlados ou técnicos). */
+export const DRAFT_SKIP_FIELDS = new Set([
+  'patientId',
+  'anamnesisRevision',
+  'includePediatric',
+  'includeAesthetic',
+  'g.surgeryLast12m',
+  'g.surgeryWhich',
+  'g.anesthesiaReaction',
+  'g.anesthesiaReactionWhich',
+  'g.takesMedication',
+  'g.medicationWhich',
+  'g.allergies[]',
+  'g.allergiesOther',
+  'g.noKnownAllergies',
+]);
+
+export function draftEntriesFrom(fd: FormData): [string, string][] {
+  const out: [string, string][] = [];
+  for (const [k, v] of fd.entries()) {
+    if (DRAFT_SKIP_FIELDS.has(k)) continue;
+    if (typeof v !== 'string') continue;
+    out.push([k, v.slice(0, 2000)]);
+  }
+  return out;
+}
+
+/** Valores por nome (para repor os campos não controlados). */
+export function groupEntries(entries: readonly [string, string][]): Map<string, string[]> {
+  const m = new Map<string, string[]>();
+  for (const [k, v] of entries) {
+    const list = m.get(k);
+    if (list) list.push(v);
+    else m.set(k, [v]);
+  }
+  return m;
+}

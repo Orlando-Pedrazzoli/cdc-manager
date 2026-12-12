@@ -36,7 +36,6 @@ import { MarkNoShowButton } from '@/components/clinico/CloseConsultationModal';
 import { getDoctorDocumentAlerts } from '@/lib/management-alerts-data';
 import { ManagementAlertsBox } from '@/components/prazos/ManagementAlertsBox';
 import Link from 'next/link';
-import mongoose from 'mongoose';
 import AutoRefresh from '@/components/ui/AutoRefresh';
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
@@ -44,19 +43,14 @@ import Appointment, { type AppointmentStatus } from '@/models/Appointment';
 import Patient from '@/models/Patient';
 import Procedure from '@/models/Procedure';
 import Invoice from '@/models/Invoice';
-import CommissionAdjustment from '@/models/CommissionAdjustment';
 import ClinicalRecord from '@/models/ClinicalRecord';
 import Doctor from '@/models/Doctor';
 import { anamnesisStatus } from '@/lib/anamnesis';
 import {
-  adjustmentsMatch,
-  producedProceduresMatch,
-  OLD_RULE_COMMISSION_SUM,
-} from '@/lib/commission-accounting';
-import {
-  loadPaidCommissionMovements,
-  loadPendingCommission,
-} from '@/lib/commission-on-payment-data';
+  getDoctorMonthFinance,
+  monthWindows,
+  FINANCE_TTL_S,
+} from '@/lib/doctor-month-finance';
 import TreatmentType from '@/models/TreatmentType';
 import { getActiveClinics } from '@/models/Clinic';
 import { clinicBadgeMap } from '@/lib/branding';
@@ -185,103 +179,25 @@ export default async function DoctorDashboardPage() {
   const dayStartUtc = lisbonToUtc(today, 0);
   const dayEndUtc = lisbonToUtc(today, 24 * 60);
 
-  // --- Janelas do "O meu mês" (mesma comparação honesta 1–N da admin) -------
-  const [y, m, d] = today.split('-').map(Number);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const monthStart = lisbonToUtc(`${y}-${pad(m)}-01`, 0);
-  const prevY = m === 1 ? y - 1 : y;
-  const prevM = m === 1 ? 12 : m - 1;
-  const prevMonthDays = new Date(Date.UTC(prevY, prevM, 0)).getUTCDate();
-  const prevD = Math.min(d, prevMonthDays); // clamp fim de mês (31→28/29/30)
-  const prevStart = lisbonToUtc(`${prevY}-${pad(prevM)}-01`, 0);
-  const prevEnd = lisbonToUtc(`${prevY}-${pad(prevM)}-${pad(prevD)}`, 24 * 60);
-  const spark30StartStr = new Date(Date.UTC(y, m - 1, d - 29))
-    .toISOString()
-    .slice(0, 10);
-  const spark30Start = lisbonToUtc(spark30StartStr, 0);
+  // Auditoria técnica 12/12/2026 (P1): a cada atualização (20 s) só se lê o
+  // que muda durante o dia — agenda, sala de espera, estados, alertas. A
+  // parte histórica/financeira ("O meu mês") vem de lib/doctor-month-finance
+  // (cache curta por médico e por dia, com a hora do cálculo à vista).
+  const [y, m] = today.split('-').map(Number);
+  const spark30StartStr = monthWindows(today).spark30StartStr;
 
   // Marcações de HOJE do médico, nas duas clínicas, todos os estados —
-  // canceladas/faltas aparecem esbatidas na lista (contexto do dia completo)
-  const [
-    appointments,
-    clinics,
-    monthAgg,
-    prevAgg,
-    sparkAgg,
-    staleRaw,
-    monthAdjAgg,
-  ] = await Promise.all([
+  // canceladas/faltas aparecem esbatidas na lista (contexto do dia completo).
+  // Só os campos que a página usa (antes vinha o documento inteiro).
+  const [appointments, clinics, staleRaw, finance] = await Promise.all([
     Appointment.find({
       doctorId,
       startAt: { $gte: dayStartUtc, $lt: dayEndUtc },
     })
+      .select('startAt endAt status patientId treatmentTypeId clinicId isUrgent note checkedInAt')
       .sort({ startAt: 1 })
       .lean(),
     getActiveClinics(),
-    // Produção e comissão do PRÓPRIO médico: mês corrente até hoje.
-    // Snapshots imutáveis (priceCents/commissionCents congelados na
-    // execução) — somar sem recalcular, como nos relatórios.
-    Procedure.aggregate<{
-      _id: null;
-      cents: number;
-      comm: number;
-      n: number;
-    }>([
-      {
-        $match: {
-          doctorId: new mongoose.Types.ObjectId(doctorId),
-          status: { $in: ['completed', 'invoiced'] },
-          executedAt: { $gte: monthStart, $lt: dayEndUtc },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          cents: { $sum: '$priceCents' },
-          // 03/12/2026: só a regra antiga; os atos novos contam ao receber
-          comm: OLD_RULE_COMMISSION_SUM,
-          n: { $sum: 1 },
-        },
-      },
-    ]),
-    // Mesmo intervalo de dias (1–N) do mês anterior
-    Procedure.aggregate<{ _id: null; cents: number }>([
-      {
-        $match: producedProceduresMatch(prevStart, prevEnd, {
-          doctorId: new mongoose.Types.ObjectId(doctorId),
-        }),
-      },
-      { $group: { _id: null, cents: { $sum: '$priceCents' } } },
-    ]),
-    // Produção diária (dia civil Lisboa): últimos 30 dias para o gráfico E
-    // o mês inteiro para a lista "Produção por dia". Auditoria 3 (03/12): a
-    // 31 de um mês, o dia 1 ficava fora dos 30 dias e desaparecia da lista,
-    // embora continuasse no total do mês — começa no que vier primeiro.
-    Procedure.aggregate<{ _id: string; cents: number; n: number }>([
-      {
-        $match: {
-          doctorId: new mongoose.Types.ObjectId(doctorId),
-          status: { $in: ['completed', 'invoiced'] },
-          executedAt: {
-            $gte: monthStart < spark30Start ? monthStart : spark30Start,
-            $lt: dayEndUtc,
-          },
-        },
-      },
-      {
-        $group: {
-          _id: {
-            $dateToString: {
-              format: '%Y-%m-%d',
-              date: '$executedAt',
-              timezone: 'Europe/Lisbon',
-            },
-          },
-          cents: { $sum: '$priceCents' },
-          n: { $sum: 1 },
-        },
-      },
-    ]),
     // Consultas de dias ANTERIORES esquecidas abertas — stock e cobrança
     // só disparam no concluir; isto é dívida operacional a fechar
     Appointment.find({
@@ -289,45 +205,16 @@ export default async function DoctorDashboardPage() {
       startAt: { $lt: dayStartUtc },
       status: { $in: ['in-progress', 'checked-in'] },
     })
+      .select('startAt status patientId clinicId isUrgent')
       .sort({ startAt: -1 })
       .limit(6)
       .lean(),
-    // Fase 1: estornos de comissão com efeito este mês (anulações de atos
-    // de meses já fechados) — o médico vê a comissão LÍQUIDA
-    CommissionAdjustment.aggregate<{ _id: null; comm: number; n: number }>([
-      {
-        $match: adjustmentsMatch(monthStart, dayEndUtc, {
-          doctorId: new mongoose.Types.ObjectId(doctorId),
-        }),
-      },
-      {
-        $group: {
-          _id: null,
-          comm: { $sum: '$commissionCents' },
-          n: { $sum: 1 },
-        },
-      },
-    ]),
+    // Se o cálculo financeiro falhar, a agenda do dia continua a aparecer
+    getDoctorMonthFinance(doctorId, today).catch(err => {
+      console.error('[doutor] valores do mês indisponíveis', err);
+      return null;
+    }),
   ]);
-
-  // Comissão ao receber (Victor, 03/12/2026): pagamentos do mês e o que
-  // falta receber de atos já feitos
-  const [paidMovements, pendingRows] = await Promise.all([
-    loadPaidCommissionMovements({ from: monthStart, to: dayEndUtc, doctorId }),
-    loadPendingCommission({ doctorId }),
-  ]);
-  const monthPaidComm = paidMovements.reduce((s, m) => s + m.commissionCents, 0);
-  const pendingTotal = pendingRows.reduce((s, r) => s + r.pendingCents, 0);
-  const pendingPatients = pendingRows.length
-    ? await Patient.find({
-        _id: { $in: [...new Set(pendingRows.map(r => String(r.proc.patientId)))] },
-      })
-        .select('name')
-        .lean()
-    : [];
-  const pendingPatientName = new Map(
-    pendingPatients.map(p => [String(p._id), p.name as string]),
-  );
 
   const clinicById = new Map(
     clinics.map(c => [String(c._id), { slug: c.slug, name: c.name }]),
@@ -361,7 +248,9 @@ export default async function DoctorDashboardPage() {
   // E19: estado da anamnese de cada paciente do dia
   const records = patientIds.length
     ? await ClinicalRecord.find({ patientId: { $in: patientIds } })
-        .select('patientId questionnaire')
+        // Só o necessário para o estado (antes vinha a ficha inteira, ~KB
+        // por paciente, a cada 20 s)
+        .select('patientId questionnaire.completedAt questionnaire.completedByRole questionnaire.reviewedAt')
         .lean()
     : [];
   const anamnesisByPatient = new Map(
@@ -446,7 +335,7 @@ export default async function DoctorDashboardPage() {
   const highlight = inProgress ?? nextUp;
 
   // --- O meu mês -------------------------------------------------------------
-  const monthCents = monthAgg[0]?.cents ?? 0;
+  const monthCents = finance?.monthCents ?? 0;
   // E18: objetivo mensal definido pela administração na ficha do médico
   const doctorDoc = await Doctor.findById(doctorId)
     .select('monthlyGoalCents name')
@@ -460,20 +349,25 @@ export default async function DoctorDashboardPage() {
       ? Math.min(100, Math.round((monthCents / goalCents) * 100))
       : null;
   // Ritmo esperado: dia do mês / dias do mês
-  const monthDays = new Date(
-    Number(today.slice(0, 4)),
-    Number(today.slice(5, 7)),
-    0,
-  ).getDate();
+  const monthDays = new Date(y, m, 0).getDate();
   const expectedPct = Math.round(
     (Number(today.slice(8, 10)) / monthDays) * 100,
   );
-  const monthAdjComm = monthAdjAgg[0]?.comm ?? 0;
-  const monthAdjN = monthAdjAgg[0]?.n ?? 0;
-  const monthComm = (monthAgg[0]?.comm ?? 0) + monthPaidComm + monthAdjComm;
-  const monthN = monthAgg[0]?.n ?? 0;
-  const prevCents = prevAgg[0]?.cents ?? 0;
+  const monthAdjComm = finance?.monthAdjComm ?? 0;
+  const monthAdjN = finance?.monthAdjN ?? 0;
+  const monthComm =
+    (finance?.monthOldRuleComm ?? 0) + (finance?.monthPaidComm ?? 0) + monthAdjComm;
+  const monthN = finance?.monthN ?? 0;
+  const prevCents = finance?.prevCents ?? 0;
   const deltaUp = monthCents >= prevCents;
+  const pendingTotal = finance?.pendingTotal ?? 0;
+  const pendingCount = finance?.pendingCount ?? 0;
+  const pendingRows = finance?.pendingRows ?? [];
+  const sparkAgg = (finance?.dayRows ?? []).map(r => ({
+    _id: r.day,
+    cents: r.cents,
+    n: r.n,
+  }));
   const sparkByDay = new Map(sparkAgg.map(r => [r._id, r.cents] as const));
   const spark = dateRange(spark30StartStr, today).map(
     ds => sparkByDay.get(ds) ?? 0,
@@ -487,6 +381,13 @@ export default async function DoctorDashboardPage() {
     .filter(r => r._id.startsWith(monthPrefix) && (r.cents > 0 || r._id === today))
     .sort((a, b) => b._id.localeCompare(a._id));
   const todayRow = sparkAgg.find(r => r._id === today);
+  const financeAtLabel = finance
+    ? new Intl.DateTimeFormat('pt-PT', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Europe/Lisbon',
+      }).format(new Date(finance.computedAtMs))
+    : null;
   const dayLabelFmt = (ds: string) =>
     ds === today
       ? 'Hoje'
@@ -941,6 +842,13 @@ export default async function DoctorDashboardPage() {
       {/* O meu mês — produção e comissão do PRÓPRIO médico (snapshots) */}
       {/* 01/12: valores ocultos por omissão — o paciente não os vê no ecrã */}
       <PrivateValues label='Os meus valores do mês'>
+      <p
+        style={{ margin: '0 0 8px', fontSize: '12px', color: '#6A7186' }}
+      >
+        {financeAtLabel
+          ? `Valores calculados às ${financeAtLabel} · atualizam no máximo a cada ${Math.round(FINANCE_TTL_S / 60)} min e logo que conclui uma consulta.`
+          : 'Não foi possível calcular os valores do mês agora — a agenda do dia está atualizada; os valores voltam na próxima atualização.'}
+      </p>
       <div
         style={{
           display: 'grid',
@@ -1168,14 +1076,14 @@ export default async function DoctorDashboardPage() {
             >
               <p style={{ margin: 0, fontSize: '13px', color: '#8A5A00' }}>
                 <strong>{formatCents(pendingTotal)}</strong> por receber —{' '}
-                {pendingRows.length} ato{pendingRows.length === 1 ? '' : 's'} feito
-                {pendingRows.length === 1 ? '' : 's'} que o paciente ainda não
+                {pendingCount} ato{pendingCount === 1 ? '' : 's'} feito
+                {pendingCount === 1 ? '' : 's'} que o paciente ainda não
                 pagou por inteiro
               </p>
               <ul style={{ margin: '6px 0 0', padding: 0, listStyle: 'none' }}>
-                {pendingRows.slice(0, 8).map(r => (
+                {pendingRows.map(r => (
                   <li
-                    key={String(r.proc._id)}
+                    key={r.id}
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
@@ -1186,8 +1094,8 @@ export default async function DoctorDashboardPage() {
                     }}
                   >
                     <span>
-                      {pendingPatientName.get(String(r.proc.patientId)) ?? 'Paciente'} ·{' '}
-                      {r.proc.nameSnapshot}
+                      {r.patientName} ·{' '}
+                      {r.name}
                       {!r.invoiced && ' (ainda não cobrado)'}
                     </span>
                     <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
@@ -1197,9 +1105,9 @@ export default async function DoctorDashboardPage() {
                   </li>
                 ))}
               </ul>
-              {pendingRows.length > 8 && (
+              {pendingCount > pendingRows.length && (
                 <p style={{ margin: '4px 0 0', fontSize: '11px', color: '#9AA1B4' }}>
-                  e mais {pendingRows.length - 8}
+                  e mais {pendingCount - pendingRows.length}
                 </p>
               )}
             </div>

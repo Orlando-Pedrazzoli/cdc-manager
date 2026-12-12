@@ -52,7 +52,9 @@ test('01: sugere a próxima hora livre', () => {
   assert.equal(nextFreeFrom(day, '11:00'), null);
 });
 test('01: o servidor deixou de aceitar sobreposição (marcar, remarcar, estender)', () => {
-  const src = read('src/actions/appointments.ts');
+  // Auditoria 12/12/2026: a atribuição de médico passou para lib/assign-doctor
+  const src =
+    read('src/actions/appointments.ts') + read('src/lib/assign-doctor.ts');
   assert.equal((src.match(/allowDoctorOverlap: true/g) ?? []).length, 0);
   assert.ok((src.match(/allowDoctorOverlap: false/g) ?? []).length >= 4);
   const agenda = read('src/actions/agenda.ts');

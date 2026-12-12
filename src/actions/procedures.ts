@@ -58,7 +58,23 @@ import {
 import Appointment, { type AppointmentStatus } from '@/models/Appointment';
 import Procedure from '@/models/Procedure';
 import ClinicalRecord from '@/models/ClinicalRecord';
+import {
+  activeAlertsOf,
+  alertsDiff,
+  describeAlertSet,
+  parseBaseRevision,
+  ANAMNESIS_STALE_PAGE_MESSAGE,
+  type AlertSet,
+} from '@/lib/anamnesis-alerts';
+import {
+  writeAnamnesisRevision,
+  AnamnesisConflictError,
+} from '@/lib/anamnesis-write';
 import Odontogram from '@/models/Odontogram';
+import {
+  expireDoctorMonthFinance,
+  expireAllDoctorsMonthFinance,
+} from '@/lib/doctor-month-finance';
 import Doctor from '@/models/Doctor';
 import TreatmentType from '@/models/TreatmentType';
 import { getClinicById } from '@/models/Clinic';
@@ -442,6 +458,8 @@ export async function voidProcedureAction(
       reason: parsed.data.reason,
     });
 
+    // Auditoria 12/12/2026: produção/estornos do médico recalculam já
+    expireAllDoctorsMonthFinance();
     if (proc.appointmentId) {
       revalidatePath(`/doutor/consulta/${String(proc.appointmentId)}`);
     }
@@ -584,6 +602,8 @@ export async function completeConsultationAction(
     // (lib/stock-locations.ts). A BOM é só consumo TEÓRICO para a variância.
 
     revalidatePath(`/doutor/consulta/${parsed.data.appointmentId}`);
+    // Auditoria 12/12/2026: "O meu mês" do médico recalcula já (cache curta)
+    expireDoctorMonthFinance(String(doctorId));
     revalidatePath('/doutor/dashboard');
     return { success: true };
   } catch (e) {
@@ -614,29 +634,65 @@ export async function updateAnamnesisAction(
 
     const { userId, doctorId } = await requireDoctorWithPatient(data.patientId);
 
-    await ClinicalRecord.updateOne(
-      { patientId: data.patientId },
-      {
-        $setOnInsert: { patientId: data.patientId },
-        $set: {
-          allergies: data.allergies,
-          currentMedications: data.currentMedications,
-          systemicConditions: data.systemicConditions,
-          smoker: data.smoker,
-          anamnesisNotes: data.anamnesisNotes,
-          anamnesisUpdatedAt: new Date(),
-          anamnesisUpdatedBy: doctorId,
-        },
-      },
-      { upsert: true },
-    );
+    // Auditoria 12/12/2026 (P0 · A e B): revisão obrigatória — se outra
+    // pessoa gravou a anamnese depois de o médico abrir a ficha, recusa-se.
+    // É AQUI (ação explícita do médico) que um alerta ativo pode sair; fica
+    // registado o que saiu e o que entrou.
+    const baseRevision = parseBaseRevision(formData.get('anamnesisRevision'));
+    if (baseRevision == null) return { error: ANAMNESIS_STALE_PAGE_MESSAGE };
+
+    const now = new Date();
+    const confirmed: AlertSet = {
+      allergies: data.allergies,
+      medications: data.currentMedications,
+      conditions: data.systemicConditions.map(c => ({
+        condition: c.condition,
+        detail: c.detail ?? null,
+      })),
+    };
+    let result;
+    try {
+      result = await writeAnamnesisRevision({
+        patientId: data.patientId,
+        baseRevision,
+        kind: 'clinical-summary',
+        author: { userId, role: 'doctor', doctorId: String(doctorId) },
+        build: current => ({
+          set: {
+            allergies: confirmed.allergies,
+            currentMedications: confirmed.medications,
+            systemicConditions: confirmed.conditions,
+            smoker: data.smoker,
+            anamnesisNotes: data.anamnesisNotes,
+            anamnesisUpdatedAt: now,
+            anamnesisUpdatedBy: doctorId,
+            confirmedAlerts: {
+              allergies: confirmed.allergies,
+              medications: confirmed.medications,
+              conditions: confirmed.conditions,
+              confirmedAt: now,
+              confirmedByDoctorId: doctorId,
+            },
+          },
+          extra: alertsDiff(
+            activeAlertsOf(current as Parameters<typeof activeAlertsOf>[0]),
+            confirmed,
+          ),
+        }),
+      });
+    } catch (e) {
+      if (e instanceof AnamnesisConflictError) return { error: e.message };
+      throw e;
+    }
+    const removed = describeAlertSet(result.extra.removed);
+    const added = describeAlertSet(result.extra.added);
 
     await logAudit({
       userId,
       action: 'update',
       entityType: 'ClinicalRecord',
       patientId: data.patientId,
-      summary: `Anamnese atualizada (${data.allergies.length} alergia${data.allergies.length === 1 ? '' : 's'}, ${data.systemicConditions.length} condição${data.systemicConditions.length === 1 ? '' : 'ões'})`,
+      summary: `Anamnese atualizada (${data.allergies.length} alergia${data.allergies.length === 1 ? '' : 's'}, ${data.systemicConditions.length} condição${data.systemicConditions.length === 1 ? '' : 'ões'}) · revisão ${result.revision}${added ? ` · acrescentado: ${added}` : ''}${removed ? ` · REMOVIDO pelo médico: ${removed}` : ''}`,
     });
 
     revalidatePath(`/doutor/pacientes/${data.patientId}`);

@@ -11,7 +11,9 @@
 // · saveDoctorPrivateNotesAction — observações só para médicos (P12)
 // Cada gravação: snapshot completo (a anamnese é o retrato atual), data,
 // quem, versão; alertas de segurança (alergias/condições/medicação) fazem
-// UNIÃO com os do médico — nunca removem.
+// UNIÃO com os ativos — nunca removem (lib/anamnesis-alerts).
+// Auditoria 12/12/2026: revisão obrigatória (concorrência otimista), alertas
+// fundidos dentro da transação e histórico de versões (lib/anamnesis-write).
 // =============================================================================
 
 'use server';
@@ -25,6 +27,21 @@ import ClinicalRecord from '@/models/ClinicalRecord';
 import Patient from '@/models/Patient';
 import Appointment from '@/models/Appointment';
 import {
+  activeAlertsOf,
+  alertsDiff,
+  describeAlertSet,
+  mergeDeclaredIntoActive,
+  parseBaseRevision,
+  revisionFilter,
+  staleActiveAlerts,
+  ANAMNESIS_STALE_PAGE_MESSAGE,
+  type AlertSet,
+} from '@/lib/anamnesis-alerts';
+import {
+  writeAnamnesisRevision,
+  AnamnesisConflictError,
+} from '@/lib/anamnesis-write';
+import {
   parseQuestionnaireForm,
   deriveSafetyAlerts,
   QUESTIONNAIRE_VERSION,
@@ -32,7 +49,9 @@ import {
 } from '@/lib/anamnesis';
 
 export type AnamnesisActionState =
-  { success: true } | { error: string } | undefined;
+  | { success: true; revision?: number }
+  | { error: string; conflict?: boolean }
+  | undefined;
 
 const OID = /^[0-9a-fA-F]{24}$/;
 
@@ -70,6 +89,10 @@ async function persist(params: {
   userId: string;
   doctorId: string | null;
 }) {
+  // Auditoria 12/12/2026 (P0 · A): a revisão que a pessoa abriu é obrigatória
+  const baseRevision = parseBaseRevision(params.formData.get('anamnesisRevision'));
+  if (baseRevision == null) throw new Error(ANAMNESIS_STALE_PAGE_MESSAGE);
+
   const data = parseQuestionnaireForm(params.formData);
   // 5.ª ronda/04: campos obrigatórios — o formulário já não deixa guardar
   // sem eles; o servidor confirma (pedidos diretos, portal antigo em cache)
@@ -79,52 +102,67 @@ async function persist(params: {
       `Faltam campos obrigatórios da anamnese: ${missing.join('; ')}.`,
     );
   }
-  const alerts = deriveSafetyAlerts(data);
-  const now = new Date();
-
-  const existing = await ClinicalRecord.findOne({
-    patientId: params.patientId,
-  }).select('allergies currentMedications systemicConditions');
-
-  // União (case-insensitive) com o que o médico já tinha
-  const union = (cur: string[], add: string[]) => {
-    const seen = new Set(cur.map(x => x.toLowerCase()));
-    return [...cur, ...add.filter(x => !seen.has(x.toLowerCase()))];
+  const derived = deriveSafetyAlerts(data);
+  const declared: AlertSet = {
+    allergies: derived.allergies,
+    medications: derived.medications,
+    conditions: derived.conditions,
   };
-  const curCond = (existing?.systemicConditions ?? []).map(c => ({
-    condition: c.condition,
-    detail: c.detail ?? null,
-  }));
-  const seenCond = new Set(curCond.map(c => c.condition.toLowerCase()));
-  const mergedCond = [
-    ...curCond,
-    ...alerts.conditions.filter(c => !seenCond.has(c.condition.toLowerCase())),
-  ];
-
+  const now = new Date();
   const isDoctor = params.role === 'doctor';
-  await ClinicalRecord.updateOne(
-    { patientId: params.patientId },
-    {
-      $setOnInsert: { patientId: params.patientId },
-      $set: {
-        'questionnaire.data': data,
-        'questionnaire.version': QUESTIONNAIRE_VERSION,
-        'questionnaire.completedAt': now,
-        'questionnaire.completedByRole': params.role,
-        'questionnaire.completedByUserId': params.userId,
-        'questionnaire.reviewedAt': isDoctor ? now : null,
-        'questionnaire.reviewedByDoctorId': isDoctor ? params.doctorId : null,
-        allergies: union(existing?.allergies ?? [], alerts.allergies),
-        currentMedications: union(
-          existing?.currentMedications ?? [],
-          alerts.medications,
-        ),
-        systemicConditions: mergedCond,
-      },
+
+  // P0 · B: os alertas ATIVOS recebem o que foi declarado de novo, a partir
+  // do que está na base DENTRO da transação (nada se perde entre duas
+  // gravações) — e a ficha nunca remove um alerta ativo sozinha. O que a
+  // nova declaração deixou de referir fica sinalizado ao médico.
+  const result = await writeAnamnesisRevision({
+    patientId: params.patientId,
+    baseRevision,
+    kind: 'questionnaire',
+    author: { userId: params.userId, role: params.role, doctorId: params.doctorId },
+    build: current => {
+      const active = activeAlertsOf(current as Parameters<typeof activeAlertsOf>[0]);
+      const merged = mergeDeclaredIntoActive(active, declared);
+      return {
+        set: {
+          'questionnaire.data': data,
+          'questionnaire.version': QUESTIONNAIRE_VERSION,
+          'questionnaire.completedAt': now,
+          'questionnaire.completedByRole': params.role,
+          'questionnaire.completedByUserId': params.userId,
+          'questionnaire.reviewedAt': isDoctor ? now : null,
+          'questionnaire.reviewedByDoctorId': isDoctor ? params.doctorId : null,
+          allergies: merged.allergies,
+          currentMedications: merged.medications,
+          systemicConditions: merged.conditions,
+          declaredAlerts: {
+            allergies: declared.allergies,
+            medications: declared.medications,
+            conditions: declared.conditions,
+            declaredAt: now,
+            declaredByRole: params.role,
+          },
+        },
+        extra: {
+          added: alertsDiff(active, merged).added,
+          stale: staleActiveAlerts(merged, declared),
+        },
+      };
     },
-    { upsert: true },
-  );
-  return { data, alerts };
+  });
+  return { data, alerts: derived, ...result };
+}
+
+function auditSuffix(extra: { added: AlertSet; stale: AlertSet }, revision: number) {
+  const added = describeAlertSet(extra.added);
+  const stale = describeAlertSet(extra.stale);
+  return ` · revisão ${revision}${added ? ` · alertas acrescentados (${added})` : ''}${stale ? ` · alertas ativos que a ficha já não refere, a rever pelo médico (${stale})` : ''}`;
+}
+
+function persistError(e: unknown): { error: string; conflict?: boolean } {
+  if (e instanceof AnamnesisConflictError) return { error: e.message, conflict: true };
+  if (e instanceof Error && e.message) return { error: e.message };
+  return { error: 'Não foi possível gravar a anamnese. Tente novamente.' };
 }
 
 // --- Staff / médico -----------------------------------------------------------
@@ -154,7 +192,7 @@ export async function saveQuestionnaireAction(
     ) {
       return { error: 'Paciente não encontrado.' };
     }
-    const { alerts } = await persist({
+    const { alerts, revision, extra } = await persist({
       patientId,
       formData,
       role,
@@ -166,14 +204,12 @@ export async function saveQuestionnaireAction(
       action: 'update',
       entityType: 'ClinicalRecord',
       patientId,
-      summary: `Ficha de anamnese preenchida (${role}) — ${alerts.allergies.length} alergia(s), ${alerts.conditions.length} condição(ões)`,
+      summary: `Ficha de anamnese preenchida (${role}) — ${alerts.allergies.length} alergia(s), ${alerts.conditions.length} condição(ões)${auditSuffix(extra, revision)}`,
     });
     revalidate(patientId);
-    return { success: true };
+    return { success: true, revision };
   } catch (e) {
-    return {
-      error: e instanceof Error ? e.message : 'Dados da anamnese inválidos.',
-    };
+    return persistError(e);
   }
 }
 
@@ -189,7 +225,7 @@ export async function savePortalQuestionnaireAction(
       return { error: 'Sessão inválida.' };
     }
     await dbConnect();
-    await persist({
+    const { revision, extra } = await persist({
       patientId: String(patientId),
       formData,
       role: 'patient',
@@ -201,20 +237,20 @@ export async function savePortalQuestionnaireAction(
       action: 'update',
       entityType: 'ClinicalRecord',
       patientId: String(patientId),
-      summary: 'Ficha de anamnese preenchida pelo paciente no portal',
+      summary: `Ficha de anamnese preenchida pelo paciente no portal${auditSuffix(extra, revision)}`,
     });
     revalidate(String(patientId));
-    return { success: true };
+    return { success: true, revision };
   } catch (e) {
-    return {
-      error: e instanceof Error ? e.message : 'Dados da anamnese inválidos.',
-    };
+    return persistError(e);
   }
 }
 
 // --- Médico valida a anamnese preenchida pelo paciente -------------------------
 export async function reviewQuestionnaireAction(
   patientId: string,
+  /** Revisão que o médico tem à frente (auditoria 12/12/2026) */
+  revision?: number,
 ): Promise<{ error?: string }> {
   try {
     if (!OID.test(patientId)) return { error: 'Paciente inválido.' };
@@ -228,8 +264,18 @@ export async function reviewQuestionnaireAction(
     ) {
       return { error: 'Paciente não encontrado.' };
     }
+    // Valida a versão que o médico LEU: se o paciente reenviou a ficha
+    // entretanto, a validação é recusada (não se valida o que não se viu)
+    const sameRevision =
+      typeof revision === 'number' && Number.isInteger(revision) && revision >= 0
+        ? revisionFilter(revision)
+        : {};
     const res = await ClinicalRecord.updateOne(
-      { patientId, 'questionnaire.completedAt': { $ne: null } },
+      {
+        patientId,
+        'questionnaire.completedAt': { $ne: null },
+        ...sameRevision,
+      },
       {
         $set: {
           'questionnaire.reviewedAt': new Date(),
@@ -237,8 +283,14 @@ export async function reviewQuestionnaireAction(
         },
       },
     );
-    if (res.matchedCount !== 1)
-      return { error: 'Anamnese ainda não preenchida.' };
+    if (res.matchedCount !== 1) {
+      return {
+        error:
+          Object.keys(sameRevision).length > 0
+            ? 'A ficha foi alterada depois de a abrir (ou ainda não foi preenchida). Recarregue a página e reveja antes de validar.'
+            : 'Anamnese ainda não preenchida.',
+      };
+    }
     await logAudit({
       userId: session.user.id,
       action: 'update',

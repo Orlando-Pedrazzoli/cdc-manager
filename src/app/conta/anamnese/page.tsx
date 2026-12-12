@@ -12,6 +12,7 @@ import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import Patient from '@/models/Patient';
 import ClinicalRecord from '@/models/ClinicalRecord';
+import { currentRevisionOf } from '@/lib/anamnesis-alerts';
 import { AnamnesisQuestionnaire } from '@/components/clinico/AnamnesisQuestionnaire';
 import { AnamnesisStatusBanner } from '@/components/clinico/AnamnesisStatusBanner';
 import type { QuestionnaireData } from '@/lib/anamnesis';
@@ -27,7 +28,7 @@ export default async function PortalAnamnesePage() {
   await dbConnect();
   const [patient, record] = await Promise.all([
     Patient.findById(patientId).select('name birthDate').lean(),
-    ClinicalRecord.findOne({ patientId }).select('questionnaire').lean(),
+    ClinicalRecord.findOne({ patientId }).select('questionnaire anamnesisRevision').lean(),
   ]);
   if (!patient) return null;
 
@@ -68,6 +69,8 @@ export default async function PortalAnamnesePage() {
 
       <AnamnesisQuestionnaire
         mode='patient'
+        revision={currentRevisionOf(record)}
+        draftScope={session.user.id}
         initial={
           (record?.questionnaire?.data as QuestionnaireData | null) ?? null
         }

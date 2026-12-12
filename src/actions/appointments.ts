@@ -33,7 +33,10 @@
 import { randomBytes } from 'crypto';
 import { revalidatePath } from 'next/cache';
 import mongoose from 'mongoose';
-import { validBookingDuration } from '@/lib/booking-duration';
+import {
+  validBookingDuration,
+  rescheduleDurationMin,
+} from '@/lib/booking-duration';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
@@ -55,6 +58,7 @@ import {
   lisbonToUtc,
   hhmmToMin,
   workingRangesForDate,
+  fitsWithinRanges,
 } from '@/lib/availability';
 import Notification from '@/models/Notification';
 import { logAudit } from '@/lib/audit';
@@ -66,6 +70,10 @@ import { phoneField } from '@/lib/validations/patient';
 import { REFERRAL_SOURCES } from '@/lib/domain';
 import Waitlist from '@/models/Waitlist';
 import { bookingBlockError } from '@/lib/booking-block';
+import {
+  assignDoctorInTransaction,
+  AssignDoctorError,
+} from '@/lib/assign-doctor';
 import {
   createProvisionalPatient,
   findPatientByPhone,
@@ -464,9 +472,8 @@ export async function createAppointmentAction(
   // Com médico: o slot tem de caber no horário efetivo dele nesta clínica
   if (doctor) {
     const ranges = workingRangesForDate(doctor, clinic, data.date);
-    const fits = ranges.some(
-      r => startMin >= r.start && startMin + totalMin <= r.end,
-    );
+    // Mesma regra da lista de horários (computeFreeSlots/slotStartsInRanges)
+    const fits = fitsWithinRanges(startMin, startMin + totalMin, ranges);
     if (!fits) {
       return {
         error: 'Fora do horário do médico nesta clínica (ou dia indisponível).',
@@ -1003,14 +1010,11 @@ export async function rescheduleAppointmentAction(
 
   // Primeiro dia (ponto 01): a remarcação leva a duração REAL da marcação
   // (a receção pode tê-la estendido), não a do ato no catálogo.
-  const originalMin = Math.round(
-    ((original.endAt as Date).getTime() - (original.startAt as Date).getTime()) /
-      60_000,
+  const totalMin = rescheduleDurationMin(
+    original.startAt as Date,
+    original.endAt as Date,
+    treatment,
   );
-  const totalMin =
-    originalMin >= 5
-      ? originalMin
-      : treatment.durationMin + (treatment.bufferMin ?? 0);
   const startMin = hhmmToMin(data.start);
   const startAt = lisbonToUtc(data.date, startMin);
   const endAt = new Date(startAt.getTime() + totalMin * 60_000);
@@ -1019,9 +1023,8 @@ export async function rescheduleAppointmentAction(
   }
   if (doctor && !data.force) {
     const ranges = workingRangesForDate(doctor, clinic, data.date);
-    const fits = ranges.some(
-      r => startMin >= r.start && startMin + totalMin <= r.end,
-    );
+    // Mesma regra da lista de horários (computeFreeSlots/slotStartsInRanges)
+    const fits = fitsWithinRanges(startMin, startMin + totalMin, ranges);
     if (!fits) {
       return {
         error:
@@ -1279,9 +1282,9 @@ export async function assignDoctorAction(
     return { error: 'Escolha o médico.' };
   }
   await dbConnect();
-  const appt = await Appointment.findById(appointmentId).select(
-    'doctorId clinicId patientId status startAt endAt isUrgent',
-  );
+  // Leitura prévia só para a autorização (a clínica de uma marcação não muda);
+  // o estado que conta é relido DENTRO da transação (lib/assign-doctor)
+  const appt = await Appointment.findById(appointmentId).select('clinicId doctorId');
   if (!appt) return { error: 'Marcação não encontrada.' };
   if (appt.doctorId) {
     return { error: 'Esta marcação já tem médico. Para mudar, use Remarcar.' };
@@ -1292,52 +1295,28 @@ export async function assignDoctorAction(
   } catch (e) {
     return { error: (e as Error).message };
   }
-  const doctor = await Doctor.findById(doctorId).select(
-    'name active clinicSchedules',
-  );
-  if (!doctor || !doctor.active) return { error: 'Médico inválido ou inativo.' };
-  if (
-    !doctor.clinicSchedules.some(
-      cs => String(cs.clinicId) === String(appt.clinicId),
-    )
-  ) {
-    return { error: 'Este médico não trabalha nesta clínica.' };
-  }
 
-  const blocking = (BLOCKING_STATUS as readonly string[]).includes(appt.status);
-  const future = (appt.endAt as Date).getTime() > Date.now();
-  if (blocking && future && !appt.isUrgent) {
-    const free = await isSlotAvailable({
-      clinicId: String(appt.clinicId),
-      doctorId,
-      startAt: appt.startAt as Date,
-      endAt: appt.endAt as Date,
-      excludeAppointmentId: appointmentId,
-      allowDoctorOverlap: false,
-    });
-    if (!free.ok && free.reason === 'doctor-busy') {
-      return {
-        error:
-          'O médico já tem outra marcação a essa hora. Use Remarcar para escolher outra hora.',
-      };
-    }
-  }
-
-  const res = await Appointment.updateOne(
-    { _id: appt._id, doctorId: null },
-    { $set: { doctorId: doctor._id } },
-  );
-  if (res.modifiedCount !== 1) {
-    return { error: 'A marcação foi alterada entretanto — recarregue.' };
+  // Auditoria técnica 12/12/2026: verificar + atribuir numa só transação,
+  // com o fecho por médico/clínica já usado nas marcações e remarcações
+  let result;
+  try {
+    result = await assignDoctorInTransaction({ appointmentId, doctorId });
+  } catch (e) {
+    if (e instanceof AssignDoctorError) return { error: e.message };
+    console.error('[assignDoctorAction]', e);
+    return {
+      error:
+        'Não foi possível atribuir o médico (nada foi alterado). Tente novamente; se persistir, contacte o suporte.',
+    };
   }
   await logAudit({
     userId: staff.id,
     action: 'update',
     entityType: 'Appointment',
     entityId: appointmentId,
-    patientId: String(appt.patientId),
-    clinicId: String(appt.clinicId),
-    summary: `Médico atribuído (estava "Sem médico"): ${doctor.name}`,
+    patientId: result.patientId,
+    clinicId: result.clinicId,
+    summary: `Médico atribuído (estava "Sem médico"): ${result.doctorName}${result.isUrgent ? ' · urgência (pode sobrepor)' : ''}${result.checked ? '' : ' · sem verificação de horário (urgência ou marcação que já não ocupa horário futuro)'}`,
     changedFields: ['doctorId'],
   });
   revalidatePath('/admin/agenda');
