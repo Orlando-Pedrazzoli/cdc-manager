@@ -108,15 +108,19 @@ export async function writeAnamnesisRevision<T>(params: {
   // A ficha clínica nasce "preguiçosamente" (1.ª gravação). Cria-se FORA da
   // transação, de forma idempotente, como nos outros pontos que a criam;
   // dentro da transação passa a ser sempre uma atualização condicional.
-  try {
-    await ClinicalRecord.updateOne(
-      { patientId: patientOid },
-      { $setOnInsert: { patientId: patientOid } },
-      { upsert: true },
-    );
-  } catch (err) {
-    // outra gravação criou-a ao mesmo tempo (índice único em patientId)
-    if ((err as { code?: number })?.code !== 11000) throw err;
+  // Só quando ainda não existe: um upsert sobre uma ficha existente mudava o
+  // updatedAt (timestamps do Mongoose) mesmo numa gravação depois recusada.
+  if (!(await ClinicalRecord.exists({ patientId: patientOid }))) {
+    try {
+      await ClinicalRecord.updateOne(
+        { patientId: patientOid },
+        { $setOnInsert: { patientId: patientOid } },
+        { upsert: true },
+      );
+    } catch (err) {
+      // outra gravação criou-a ao mesmo tempo (índice único em patientId)
+      if ((err as { code?: number })?.code !== 11000) throw err;
+    }
   }
 
   const session = await mongoose.startSession();
