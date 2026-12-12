@@ -72,3 +72,12 @@ export function missingReceiptsWarning(expected: number, included: number): stri
     missing > 1 ? `faltam ${missing} recibos` : 'falta 1 recibo'
   }. Imprima o que falta em Faturação → fatura → "Imprimir A5" no pagamento (se ainda não tiver recibo, use "Emitir recibo").`;
 }
+
+/** 12/12/2026: PDF da fatura (ou do recibo) de uma venda ao balcão */
+export const salePdfUrl = (
+  saleId: string,
+  opts: { paper?: 'a5' | 'a4'; copies?: 1 | 2; receipt?: boolean; download?: boolean } = {},
+) =>
+  `/api/vendas/${saleId}/pdf?papel=${opts.paper ?? 'a5'}${opts.copies ? `&vias=${opts.copies}` : ''}${
+    opts.receipt ? '&doc=recibo' : ''
+  }${opts.download ? '&download=1' : ''}`;

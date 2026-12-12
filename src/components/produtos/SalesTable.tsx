@@ -22,7 +22,8 @@ import {
   voidProductSaleAction,
 } from '@/actions/product-sales';
 import { formatEuro, type SaleInvoiceStatus } from '@/lib/product-sales';
-import { askNifAndEmitSaleInvoice } from '@/components/produtos/emitSaleInvoice';
+import { askNifAndEmitSaleInvoice, printSaleInvoice } from '@/components/produtos/emitSaleInvoice';
+import { salePdfUrl } from '@/lib/print-pdf';
 
 export interface SaleRow {
   id: string;
@@ -283,8 +284,25 @@ function DocumentCell({
       return (
         <>
           <strong>{s.fiscalDocument}</strong>
+          {/* 12/12/2026 (Eliza): imprimir para o paciente sem ir ao Moloni */}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
+            <button type='button' style={linkBtn} onClick={() => void printSaleInvoice(s.id, 1)}>
+              Imprimir A5
+            </button>
+            <button type='button' style={linkBtn} onClick={() => void printSaleInvoice(s.id, 2)}>
+              2 vias
+            </button>
+            <a href={salePdfUrl(s.id, { paper: 'a4' })} target='_blank' rel='noreferrer' style={{ ...linkBtn, textDecoration: 'none' }}>
+              A4
+            </a>
+          </div>
           {s.receipt?.status === 'issued' && (
-            <div style={small}>Recibo {s.receipt.number ?? '(n.º por ler)'}</div>
+            <div style={small}>
+              Recibo {s.receipt.number ?? '(n.º por ler)'}{' '}
+              <button type='button' style={{ ...linkBtn, fontSize: '11px' }} onClick={() => void printSaleInvoice(s.id, 1, true)}>
+                imprimir
+              </button>
+            </div>
           )}
           {s.receipt && s.receipt.status === 'missing' && (
             <div>
