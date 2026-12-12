@@ -28,6 +28,7 @@ import Patient from '@/models/Patient';
 import TreatmentType from '@/models/TreatmentType';
 import Procedure from '@/models/Procedure';
 import ClinicalRecord from '@/models/ClinicalRecord';
+import { currentRevisionOf } from '@/lib/anamnesis-alerts';
 import RxRequest from '@/models/RxRequest';
 import ClinicalDocument from '@/models/Document';
 import { getClinicById } from '@/models/Clinic';
@@ -180,7 +181,7 @@ export default async function ConsultationPage({
       .lean(),
     Procedure.find({ appointmentId: appt._id }).sort({ createdAt: 1 }).lean(),
     ClinicalRecord.findOne({ patientId: appt.patientId })
-      .select('allergies currentMedications notes questionnaire')
+      .select('allergies currentMedications notes questionnaire anamnesisRevision')
       .lean(),
     RxRequest.find({ appointmentId: appt._id }).sort({ requestedAt: 1 }).lean(),
     // Percurso na clínica: consultas CONCLUÍDAS anteriores a esta
@@ -626,6 +627,8 @@ export default async function ConsultationPage({
           patientId={String(appt.patientId)}
           patientName={patient.name}
           initial={questionnaireData}
+          revision={currentRevisionOf(record)}
+          draftScope={session.user.id}
           isMinor={(() => {
             const age = ageFromBirthDate(patient.birthDate ?? null);
             return age != null && age < 18;

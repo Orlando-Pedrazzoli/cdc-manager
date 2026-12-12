@@ -67,6 +67,10 @@ import { REFERRAL_SOURCES } from '@/lib/domain';
 import Waitlist from '@/models/Waitlist';
 import { bookingBlockError } from '@/lib/booking-block';
 import {
+  assignDoctorInTransaction,
+  AssignDoctorError,
+} from '@/lib/assign-doctor';
+import {
   createProvisionalPatient,
   findPatientByPhone,
 } from '@/lib/provisional-patient';
@@ -1279,9 +1283,9 @@ export async function assignDoctorAction(
     return { error: 'Escolha o médico.' };
   }
   await dbConnect();
-  const appt = await Appointment.findById(appointmentId).select(
-    'doctorId clinicId patientId status startAt endAt isUrgent',
-  );
+  // Leitura prévia só para a autorização (a clínica de uma marcação não muda);
+  // o estado que conta é relido DENTRO da transação (lib/assign-doctor)
+  const appt = await Appointment.findById(appointmentId).select('clinicId doctorId');
   if (!appt) return { error: 'Marcação não encontrada.' };
   if (appt.doctorId) {
     return { error: 'Esta marcação já tem médico. Para mudar, use Remarcar.' };
@@ -1292,52 +1296,28 @@ export async function assignDoctorAction(
   } catch (e) {
     return { error: (e as Error).message };
   }
-  const doctor = await Doctor.findById(doctorId).select(
-    'name active clinicSchedules',
-  );
-  if (!doctor || !doctor.active) return { error: 'Médico inválido ou inativo.' };
-  if (
-    !doctor.clinicSchedules.some(
-      cs => String(cs.clinicId) === String(appt.clinicId),
-    )
-  ) {
-    return { error: 'Este médico não trabalha nesta clínica.' };
-  }
 
-  const blocking = (BLOCKING_STATUS as readonly string[]).includes(appt.status);
-  const future = (appt.endAt as Date).getTime() > Date.now();
-  if (blocking && future && !appt.isUrgent) {
-    const free = await isSlotAvailable({
-      clinicId: String(appt.clinicId),
-      doctorId,
-      startAt: appt.startAt as Date,
-      endAt: appt.endAt as Date,
-      excludeAppointmentId: appointmentId,
-      allowDoctorOverlap: false,
-    });
-    if (!free.ok && free.reason === 'doctor-busy') {
-      return {
-        error:
-          'O médico já tem outra marcação a essa hora. Use Remarcar para escolher outra hora.',
-      };
-    }
-  }
-
-  const res = await Appointment.updateOne(
-    { _id: appt._id, doctorId: null },
-    { $set: { doctorId: doctor._id } },
-  );
-  if (res.modifiedCount !== 1) {
-    return { error: 'A marcação foi alterada entretanto — recarregue.' };
+  // Auditoria técnica 12/12/2026: verificar + atribuir numa só transação,
+  // com o fecho por médico/clínica já usado nas marcações e remarcações
+  let result;
+  try {
+    result = await assignDoctorInTransaction({ appointmentId, doctorId });
+  } catch (e) {
+    if (e instanceof AssignDoctorError) return { error: e.message };
+    console.error('[assignDoctorAction]', e);
+    return {
+      error:
+        'Não foi possível atribuir o médico (nada foi alterado). Tente novamente; se persistir, contacte o suporte.',
+    };
   }
   await logAudit({
     userId: staff.id,
     action: 'update',
     entityType: 'Appointment',
     entityId: appointmentId,
-    patientId: String(appt.patientId),
-    clinicId: String(appt.clinicId),
-    summary: `Médico atribuído (estava "Sem médico"): ${doctor.name}`,
+    patientId: result.patientId,
+    clinicId: result.clinicId,
+    summary: `Médico atribuído (estava "Sem médico"): ${result.doctorName}${result.isUrgent ? ' · urgência (pode sobrepor)' : ''}${result.checked ? '' : ' · sem verificação de horário (urgência ou marcação que já não ocupa horário futuro)'}`,
     changedFields: ['doctorId'],
   });
   revalidatePath('/admin/agenda');

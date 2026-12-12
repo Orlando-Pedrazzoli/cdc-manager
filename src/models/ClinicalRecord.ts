@@ -95,6 +95,45 @@ const ClinicalRecordSchema = new Schema(
       ref: 'Doctor',
       default: null,
     },
+    // --- Auditoria técnica 12/12/2026 (P0 · Problemas A e B) ---------------
+    // Revisão da anamnese (ficha + alertas): sobe 1 em CADA gravação da ficha
+    // ou do resumo clínico. Quem grava envia a revisão que abriu; se outra
+    // pessoa gravou entretanto, a gravação é recusada (nunca se sobrescreve
+    // em silêncio). Fichas antigas não têm o campo → contam como 0.
+    anamnesisRevision: { type: Number, default: 0 },
+    // Última DECLARAÇÃO (o que a ficha de anamnese diz) — substituída a cada
+    // gravação da ficha. Os alertas ATIVOS são os arrays de cima.
+    declaredAlerts: {
+      allergies: { type: [String], default: undefined },
+      medications: { type: [String], default: undefined },
+      conditions: {
+        type: [
+          new Schema(
+            { condition: { type: String }, detail: { type: String, default: null } },
+            { _id: false },
+          ),
+        ],
+        default: undefined,
+      },
+      declaredAt: { type: Date, default: null },
+      declaredByRole: { type: String, default: null },
+    },
+    // Lista que o MÉDICO gravou de forma explícita no resumo clínico
+    confirmedAlerts: {
+      allergies: { type: [String], default: undefined },
+      medications: { type: [String], default: undefined },
+      conditions: {
+        type: [
+          new Schema(
+            { condition: { type: String }, detail: { type: String, default: null } },
+            { _id: false },
+          ),
+        ],
+        default: undefined,
+      },
+      confirmedAt: { type: Date, default: null },
+      confirmedByDoctorId: { type: Schema.Types.ObjectId, ref: 'Doctor', default: null },
+    },
     // --- Notas clínicas (append-only) ---------------------------------------
     notes: {
       type: [ClinicalNoteSchema],

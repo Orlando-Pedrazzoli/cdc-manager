@@ -33,6 +33,12 @@ import Patient from '@/models/Patient';
 import Doctor from '@/models/Doctor';
 import ClinicalRecord from '@/models/ClinicalRecord';
 import {
+  activeAlertsOf,
+  currentRevisionOf,
+  declaredAlertsOf,
+  staleActiveAlerts,
+} from '@/lib/anamnesis-alerts';
+import {
   AnamneseForm,
   type AnamnesisData,
 } from '@/components/clinico/AnamneseForm';
@@ -251,6 +257,18 @@ export default async function DoctorPatientPage({
             : ''
         }`
       : null,
+    revision: currentRevisionOf(record),
+    staleAlerts: (() => {
+      const st = staleActiveAlerts(
+        activeAlertsOf(record),
+        declaredAlertsOf(record),
+      );
+      return [
+        ...st.allergies.map(a => `alergia ${a}`),
+        ...st.medications.map(m => `medicação ${m}`),
+        ...st.conditions.map(c => c.condition),
+      ];
+    })(),
   };
 
   const notes = [...(record?.notes ?? [])].sort(
@@ -533,6 +551,8 @@ export default async function DoctorPatientPage({
             }
             isMinor={age != null && age < 18}
             privateNotes={(record?.doctorPrivateNotes as string | null) ?? null}
+            revision={currentRevisionOf(record)}
+            draftScope={session.user.id}
           >
             <AnamneseForm patientId={id} initial={anamnesis} />
           </DoctorAnamnesisPanel>

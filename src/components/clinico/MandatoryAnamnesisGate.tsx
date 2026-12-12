@@ -44,6 +44,8 @@ export function MandatoryAnamnesisGate({
   patientName,
   initial,
   isMinor,
+  revision,
+  draftScope,
 }: {
   reason: 'missing' | 'expired' | 'incomplete';
   patientId: string;
@@ -51,6 +53,9 @@ export function MandatoryAnamnesisGate({
   /** Respostas anteriores (revisão anual / ficha incompleta) */
   initial: QuestionnaireData | null;
   isMinor: boolean;
+  /** Revisão da anamnese que esta página abriu (auditoria 12/12/2026) */
+  revision: number;
+  draftScope?: string;
 }) {
   const mounted = useSyncExternalStore(
     subscribeNoop,
@@ -123,6 +128,8 @@ export function MandatoryAnamnesisGate({
             patientId={patientId}
             initial={initial}
             isMinor={isMinor}
+            revision={revision}
+            draftScope={draftScope}
           />
         </div>
       </div>

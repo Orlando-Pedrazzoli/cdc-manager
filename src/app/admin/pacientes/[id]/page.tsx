@@ -52,6 +52,7 @@ import {
 import { IssueDocumentToolbar } from '@/components/documentos/IssueDocumentToolbar';
 import { PatientAccount } from '@/components/faturacao/PatientAccount';
 import ClinicalRecord from '@/models/ClinicalRecord';
+import { currentRevisionOf } from '@/lib/anamnesis-alerts';
 import { AnamnesisQuestionnaire } from '@/components/clinico/AnamnesisQuestionnaire';
 import { AnamnesisStatusBanner } from '@/components/clinico/AnamnesisStatusBanner';
 import type { QuestionnaireData } from '@/lib/anamnesis';
@@ -100,7 +101,7 @@ export default async function PatientPage({
   const [patient, portalUser, clinicalRecord] = await Promise.all([
     Patient.findById(id).lean(),
     User.findOne({ patientId: id, role: 'patient' }).select('status').lean(),
-    ClinicalRecord.findOne({ patientId: id }).select('questionnaire').lean(),
+    ClinicalRecord.findOne({ patientId: id }).select('questionnaire anamnesisRevision').lean(),
   ]);
   if (!patient || patient.status === 'anonymized') notFound();
 
@@ -458,6 +459,8 @@ export default async function PatientPage({
             <AnamnesisQuestionnaire
               mode='staff'
               patientId={id}
+              revision={currentRevisionOf(clinicalRecord)}
+              draftScope={session?.user?.id}
               initial={
                 (clinicalRecord?.questionnaire
                   ?.data as QuestionnaireData | null) ?? null
