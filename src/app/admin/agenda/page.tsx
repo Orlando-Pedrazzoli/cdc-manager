@@ -523,9 +523,12 @@ export default async function AgendaPage({
           endAt: { $gt: lisbonToUtc(date, 0) },
         };
 
+  // Validação 12/12/2026: clinicId faltava na lista de campos — a grelha
+  // usa-o (remarcar abria na clínica errada; "Atribuir médico" e o
+  // laboratório ficavam sem médicos)
   const appts = await Appointment.find(apptQuery)
     .select(
-      'doctorId patientId treatmentTypeId startAt endAt startedAt status channel confirmedVia isUrgent createdByUserId createdAt note cancelledByUserId cancelledAt cancelledBy cancelReason rescheduledToId removedFromGridAt removedFromGridByUserId referralSource referralDetail closedAt closedByUserId',
+      'clinicId doctorId patientId treatmentTypeId startAt endAt startedAt status channel confirmedVia isUrgent createdByUserId createdAt note cancelledByUserId cancelledAt cancelledBy cancelReason rescheduledToId removedFromGridAt removedFromGridByUserId referralSource referralDetail closedAt closedByUserId',
     )
     .sort({ startAt: 1 })
     .lean();

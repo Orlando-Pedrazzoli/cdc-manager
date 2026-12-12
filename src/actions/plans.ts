@@ -21,6 +21,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { expireAllDoctorsMonthFinance } from '@/lib/doctor-month-finance';
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import { logAudit } from '@/lib/audit';
@@ -741,6 +742,8 @@ export async function executePlanItemAction(
       executedAt: proc.executedAt ?? new Date(),
     });
 
+    // Validação 12/12/2026: produção do médico mudou → "O meu mês" recalcula já
+    expireAllDoctorsMonthFinance();
     revalidatePath(`/doutor/pacientes/${String(proc.patientId)}/plano`);
     return { success: true };
   } catch (e) {

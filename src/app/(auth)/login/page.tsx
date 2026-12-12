@@ -6,12 +6,13 @@
 
 'use client';
 
-import { Suspense, useActionState, useState } from 'react';
+import { Suspense, useActionState, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { loginAction, type AuthFormState } from '@/actions/auth';
 import { APP_NAME } from '@/lib/app-info';
+import { purgeAnamnesisDrafts } from '@/lib/anamnesis-draft';
 
 /** useSearchParams exige Suspense — fica isolado neste componente */
 function OutsideClinicNotice() {
@@ -63,6 +64,16 @@ export default function LoginPage() {
   );
   const [showPassword, setShowPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
+  // Validação 12/12/2026 (privacidade): quem chega ao login já não tem
+  // sessão ("Sair" ou sessão expirada) — os rascunhos de anamnese deste
+  // separador (dados clínicos) não podem ficar para o utilizador seguinte
+  useEffect(() => {
+    try {
+      purgeAnamnesisDrafts(window.sessionStorage);
+    } catch {
+      /* sessionStorage indisponível: nada a apagar */
+    }
+  }, []);
 
   return (
     <div>

@@ -65,6 +65,7 @@ import {
   draftKey,
   groupEntries,
   parseDraft,
+  purgeAnamnesisDrafts,
   type AnamnesisDraft,
 } from '@/lib/anamnesis-draft';
 
@@ -191,6 +192,16 @@ function QuestionnaireForm({
       /* sem armazenamento: nada a limpar */
     }
   };
+
+  // Validação 12/12/2026 (privacidade): ao abrir a ficha, saem deste
+  // separador os rascunhos de OUTROS utilizadores/pacientes e os expirados
+  useEffect(() => {
+    try {
+      purgeAnamnesisDrafts(window.sessionStorage, key);
+    } catch {
+      /* sessionStorage indisponível */
+    }
+  }, [key]);
 
   // Aviso do browser ao sair/recarregar com alterações por gravar
   useEffect(() => {

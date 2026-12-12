@@ -108,3 +108,34 @@ export function groupEntries(entries: readonly [string, string][]): Map<string, 
   }
   return m;
 }
+
+export const DRAFT_PREFIX = 'cdc:anamnese-rascunho:';
+
+/**
+ * Validação de 12/12/2026 (privacidade): apaga do sessionStorage os
+ * rascunhos de anamnese que não devem continuar no browser — todos (página
+ * de login: quem chega lá já não tem sessão, por "Sair" ou por sessão
+ * expirada), ou todos exceto `keepKey` (ficha aberta: rascunhos de OUTROS
+ * utilizadores/pacientes deste separador e os expirados saem). Devolve
+ * quantos apagou. Nunca lança.
+ */
+export function purgeAnamnesisDrafts(
+  storage: Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'> | null | undefined,
+  keepKey: string | null = null,
+  now: number = Date.now(),
+): number {
+  if (!storage) return 0;
+  try {
+    const doomed: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (!k || !k.startsWith(DRAFT_PREFIX)) continue;
+      if (k === keepKey && parseDraft(storage.getItem(k), now)) continue;
+      doomed.push(k);
+    }
+    for (const k of doomed) storage.removeItem(k);
+    return doomed.length;
+  } catch {
+    return 0;
+  }
+}
