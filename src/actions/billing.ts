@@ -31,6 +31,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { expireAllDoctorsMonthFinance } from '@/lib/doctor-month-finance';
 import mongoose from 'mongoose';
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
@@ -373,6 +374,8 @@ export async function checkoutAction(
       }) — documento fiscal aguarda Moloni`,
     });
 
+    // Auditoria 12/12/2026: "O meu mês" dos médicos recalcula já
+    expireAllDoctorsMonthFinance();
     revalidatePath('/admin/cobranca');
     // Emissão automática no Moloni: FATURA + RECIBO do que foi pago agora
     // (25/11). Também quando o pagamento é parcial ou nada foi pago — a
@@ -553,6 +556,8 @@ export async function voidInvoiceAction(
         : `${label} (documento): ${procedures.length} ato(s) devolvido(s) à cobrança — ${data.reason}${creditNote ? ` · NC Moloni ${creditNote}` : ''}`,
     });
 
+    // Auditoria 12/12/2026: "O meu mês" dos médicos recalcula já
+    expireAllDoctorsMonthFinance();
     revalidatePath(`/admin/faturacao/${data.invoiceId}`);
     revalidatePath('/admin/faturacao');
     revalidatePath('/admin/cobranca');
@@ -695,6 +700,8 @@ export async function registerPaymentAction(
     });
     // 25/11: recibo Moloni deste pagamento (se a fatura já lá está)
     await tryEmitReceipts(String(invoice._id));
+    // Auditoria 12/12/2026: "O meu mês" dos médicos recalcula já
+    expireAllDoctorsMonthFinance();
     revalidatePath(`/admin/faturacao/${data.invoiceId}`);
     revalidatePath('/admin/faturacao');
     revalidatePath(`/admin/pacientes/${String(invoice.patientId)}`);
@@ -871,6 +878,8 @@ export async function partialCreditNoteAction(
           : `Nota de crédito parcial de ${euros} € (${data.description || 'acerto de valor'}) — ${data.reason}${moloniNumber ? ` · NC Moloni ${moloniNumber}` : ''}`,
     });
 
+    // Auditoria 12/12/2026: "O meu mês" dos médicos recalcula já
+    expireAllDoctorsMonthFinance();
     revalidatePath(`/admin/faturacao/${data.invoiceId}`);
     revalidatePath('/admin/faturacao');
     revalidatePath('/admin/cobranca');

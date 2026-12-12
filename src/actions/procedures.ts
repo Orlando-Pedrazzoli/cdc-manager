@@ -71,7 +71,10 @@ import {
   AnamnesisConflictError,
 } from '@/lib/anamnesis-write';
 import Odontogram from '@/models/Odontogram';
-import { expireDoctorMonthFinance } from '@/lib/doctor-month-finance';
+import {
+  expireDoctorMonthFinance,
+  expireAllDoctorsMonthFinance,
+} from '@/lib/doctor-month-finance';
 import Doctor from '@/models/Doctor';
 import TreatmentType from '@/models/TreatmentType';
 import { getClinicById } from '@/models/Clinic';
@@ -455,6 +458,8 @@ export async function voidProcedureAction(
       reason: parsed.data.reason,
     });
 
+    // Auditoria 12/12/2026: produção/estornos do médico recalculam já
+    expireAllDoctorsMonthFinance();
     if (proc.appointmentId) {
       revalidatePath(`/doutor/consulta/${String(proc.appointmentId)}`);
     }

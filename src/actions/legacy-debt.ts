@@ -15,6 +15,7 @@
 // =============================================================================
 
 import { revalidatePath } from 'next/cache';
+import { expireAllDoctorsMonthFinance } from '@/lib/doctor-month-finance';
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import LegacyInvoice from '@/models/LegacyInvoice';
@@ -86,6 +87,8 @@ export async function registerLegacyDebtPaymentAction(
       clinicId: String(doc.clinicId),
       summary: `Dívida do Dentoral: pagamento de ${(amountCents / 100).toFixed(2)} € (${PAYMENT_METHOD_LABEL[input.method as PaymentMethod]}) da fatura ${doc.displayNumber}${receiptRef ? ` · recibo ${receiptRef}` : ''}${note ? ` · ${note}` : ''} — sem comissão · falta ${(newDue / 100).toFixed(2)} €`,
     });
+    // Auditoria 12/12/2026: "O meu mês" dos médicos recalcula já
+    expireAllDoctorsMonthFinance();
     revalidatePath(`/admin/pacientes/${String(doc.patientId)}`);
     return { success: true, dueCents: newDue, paymentId };
   } catch (e) {
@@ -115,6 +118,8 @@ export async function resolveLegacyDebtAction(legacyInvoiceId: string, reason: s
       clinicId: String(doc.clinicId),
       summary: `Dívida do Dentoral dada como resolvida: fatura ${doc.displayNumber}, ${(due / 100).toFixed(2)} € — ${why}`,
     });
+    // Auditoria 12/12/2026: "O meu mês" dos médicos recalcula já
+    expireAllDoctorsMonthFinance();
     revalidatePath(`/admin/pacientes/${String(doc.patientId)}`);
     return { success: true, dueCents: 0 };
   } catch (e) {

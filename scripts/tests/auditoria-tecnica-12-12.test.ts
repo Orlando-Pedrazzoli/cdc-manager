@@ -369,4 +369,16 @@ test('AutoRefresh: um só temporizador, sem sobreposição, pausa oculta', () =>
   assert.match(a, /navigator\.onLine/);
 });
 
+test('decisões 12/12: "a rever" na consulta; valores recalculam em cada cobrança', () => {
+  const c = src('src/app/doutor/consulta/[id]/page.tsx');
+  assert.match(c, /staleActiveAlerts\(activeAlertsOf\(record\), declaredAlertsOf\(record\)\)/);
+  assert.match(c, /declaredAlerts notes questionnaire/);
+  const b = src('src/actions/billing.ts');
+  assert.equal((b.match(/expireAllDoctorsMonthFinance\(\);/g) ?? []).length, 4);
+  assert.equal((src('src/actions/legacy-debt.ts').match(/expireAllDoctorsMonthFinance\(\);/g) ?? []).length, 2);
+  assert.match(src('src/actions/procedures.ts'), /expireAllDoctorsMonthFinance\(\);/);
+  assert.match(src('src/lib/doctor-month-finance.ts'), /tags: \[doctorMonthFinanceTag\(doctorId\), ALL_DOCTORS_FINANCE_TAG\]/);
+  assert.match(src('src/models/AnamnesisRevision.ts'), /MESMO ciclo de vida do ClinicalRecord/);
+});
+
 console.log(`\nauditoria-tecnica-12-12: ${n} testes OK`);

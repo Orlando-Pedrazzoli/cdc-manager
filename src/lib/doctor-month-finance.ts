@@ -18,7 +18,9 @@
 // de um médico nunca servem outro, e à meia-noite começa um mês/dia novo.
 // O resultado é JSON simples (o unstable_cache serializa): números e textos.
 // Ao concluir uma consulta, o próprio médico invalida a sua entrada
-// (actions/procedures.ts → expireDoctorMonthFinance).
+// (actions/procedures.ts → expireDoctorMonthFinance); cobranças, pagamentos,
+// anulações, notas de crédito, dívidas antigas e atos anulados invalidam as
+// de todos (expireAllDoctorsMonthFinance). O TTL é só a rede de segurança.
 // =============================================================================
 
 import mongoose from 'mongoose';
@@ -198,6 +200,9 @@ export async function computeDoctorMonthFinance(
   };
 }
 
+/** Tag comum a todas as entradas (cobranças/pagamentos afetam vários médicos) */
+export const ALL_DOCTORS_FINANCE_TAG = 'doutor-financas';
+
 export function doctorMonthFinanceTag(doctorId: string): string {
   return `doutor-financas:${doctorId}`;
 }
@@ -213,7 +218,7 @@ export function getDoctorMonthFinance(
   return unstable_cache(
     () => computeDoctorMonthFinance(doctorId, today),
     ['doutor-dashboard-financas-v1', doctorId, today],
-    { revalidate: FINANCE_TTL_S, tags: [doctorMonthFinanceTag(doctorId)] },
+    { revalidate: FINANCE_TTL_S, tags: [doctorMonthFinanceTag(doctorId), ALL_DOCTORS_FINANCE_TAG] },
   )();
 }
 
@@ -224,6 +229,20 @@ export function expireDoctorMonthFinance(doctorId: string | null | undefined): v
     revalidateTag(doctorMonthFinanceTag(doctorId), { expire: 0 });
   } catch (err) {
     // Fora de um pedido do Next (scripts): a cache expira pelo TTL
+    console.error('[doutor-financas] invalidação falhou', err);
+  }
+}
+
+/**
+ * Cobrança, pagamento, anulação, nota de crédito, dívida antiga ou ato
+ * anulado: mudam a produção/comissão de um ou mais médicos. Expira a cache
+ * de todos (são poucos; o recálculo só acontece quando cada um abrir a
+ * dashboard). O TTL fica como rede de segurança.
+ */
+export function expireAllDoctorsMonthFinance(): void {
+  try {
+    revalidateTag(ALL_DOCTORS_FINANCE_TAG, { expire: 0 });
+  } catch (err) {
     console.error('[doutor-financas] invalidação falhou', err);
   }
 }

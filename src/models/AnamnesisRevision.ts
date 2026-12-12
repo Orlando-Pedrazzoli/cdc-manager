@@ -14,9 +14,15 @@
 // Privacidade: dados clínicos. Não há nenhum ecrã nem action que leia esta
 // coleção (escrita apenas); quem a vier a mostrar tem de aplicar as mesmas
 // regras da ficha clínica (médico com consulta do paciente / gestão).
-// Retenção: registo clínico — NÃO se apaga automaticamente (ver relatório:
-// a política de retenção é uma decisão da clínica). Uma entrada tem poucos
-// KB e as gravações da anamnese são raras (renovação anual + correções).
+// Retenção (decisão de 12/12/2026): o histórico faz parte do processo
+// clínico e segue o MESMO ciclo de vida do ClinicalRecord — conserva-se
+// enquanto o processo existir (a Portaria 99/2024 exige às clínicas
+// dentárias um mínimo de 5 anos para os registos clínicos; não há prazo
+// máximo único na lei). Não há apagamento automático. Qualquer processo
+// futuro que apague ou anonimize a ficha clínica de um paciente (RGPD) TEM
+// de apagar também as entradas deste paciente aqui. Crescimento: uma
+// entrada tem poucos KB e só nasce quando alguém grava a anamnese
+// (renovação anual + correções) — sem crescimento descontrolado.
 // =============================================================================
 
 import mongoose, { Schema, type Model, type InferSchemaType } from 'mongoose';
