@@ -12,7 +12,10 @@
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
 import mongoose from 'mongoose';
-import { validBookingDuration } from '@/lib/booking-duration';
+import {
+  validBookingDuration,
+  rescheduleDurationMin,
+} from '@/lib/booking-duration';
 import {
   clinicOpenRangesForDate,
   computeFreeSlots,
@@ -202,9 +205,14 @@ export async function getRescheduleSlotsAction(params: {
   if (!(await staffCanOperate([params.clinicId, String(appt.clinicId)]))) {
     return EMPTY_DAY;
   }
-  const durationMin = Math.max(
-    5,
-    Math.round((appt.endAt.getTime() - appt.startAt.getTime()) / 60_000),
+  // Mesma regra da gravação (lib/booking-duration rescheduleDurationMin)
+  const treatmentForDuration = await TreatmentType.findById(appt.treatmentTypeId)
+    .select('durationMin bufferMin')
+    .lean();
+  const durationMin = rescheduleDurationMin(
+    appt.startAt,
+    appt.endAt,
+    treatmentForDuration,
   );
   const [slots, busy] = await Promise.all([
     computeFreeSlots({

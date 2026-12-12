@@ -71,6 +71,7 @@ import {
   AnamnesisConflictError,
 } from '@/lib/anamnesis-write';
 import Odontogram from '@/models/Odontogram';
+import { expireDoctorMonthFinance } from '@/lib/doctor-month-finance';
 import Doctor from '@/models/Doctor';
 import TreatmentType from '@/models/TreatmentType';
 import { getClinicById } from '@/models/Clinic';
@@ -596,6 +597,8 @@ export async function completeConsultationAction(
     // (lib/stock-locations.ts). A BOM é só consumo TEÓRICO para a variância.
 
     revalidatePath(`/doutor/consulta/${parsed.data.appointmentId}`);
+    // Auditoria 12/12/2026: "O meu mês" do médico recalcula já (cache curta)
+    expireDoctorMonthFinance(String(doctorId));
     revalidatePath('/doutor/dashboard');
     return { success: true };
   } catch (e) {

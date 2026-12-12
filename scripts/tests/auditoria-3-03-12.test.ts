@@ -201,8 +201,10 @@ test('portal: orçamentos apresentados e não inativos; documentos com "Ver"', (
 
 // --- 03, 11, 19, 21 -------------------------------------------------------------
 test('03: a lista "Produção por dia" cobre o mês inteiro', () => {
-  const src = read('src/app/doutor/dashboard/page.tsx');
-  assert.ok(src.includes('$gte: monthStart < spark30Start ? monthStart : spark30Start'));
+  // Auditoria 12/12/2026: o cálculo passou para lib/doctor-month-finance
+  const src = read('src/lib/doctor-month-finance.ts');
+  assert.ok(src.includes('aggStart: monthStart < spark30Start ? monthStart : spark30Start'));
+  assert.ok(src.includes('executedAt: { $gte: w.aggStart, $lt: w.dayEnd }'));
 });
 
 test('11: stock, próteses, relatórios e listagens abrem no posto/Colombo', () => {

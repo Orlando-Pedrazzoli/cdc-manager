@@ -33,7 +33,10 @@
 import { randomBytes } from 'crypto';
 import { revalidatePath } from 'next/cache';
 import mongoose from 'mongoose';
-import { validBookingDuration } from '@/lib/booking-duration';
+import {
+  validBookingDuration,
+  rescheduleDurationMin,
+} from '@/lib/booking-duration';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { dbConnect } from '@/lib/mongodb';
@@ -55,6 +58,7 @@ import {
   lisbonToUtc,
   hhmmToMin,
   workingRangesForDate,
+  fitsWithinRanges,
 } from '@/lib/availability';
 import Notification from '@/models/Notification';
 import { logAudit } from '@/lib/audit';
@@ -468,9 +472,8 @@ export async function createAppointmentAction(
   // Com médico: o slot tem de caber no horário efetivo dele nesta clínica
   if (doctor) {
     const ranges = workingRangesForDate(doctor, clinic, data.date);
-    const fits = ranges.some(
-      r => startMin >= r.start && startMin + totalMin <= r.end,
-    );
+    // Mesma regra da lista de horários (computeFreeSlots/slotStartsInRanges)
+    const fits = fitsWithinRanges(startMin, startMin + totalMin, ranges);
     if (!fits) {
       return {
         error: 'Fora do horário do médico nesta clínica (ou dia indisponível).',
@@ -1007,14 +1010,11 @@ export async function rescheduleAppointmentAction(
 
   // Primeiro dia (ponto 01): a remarcação leva a duração REAL da marcação
   // (a receção pode tê-la estendido), não a do ato no catálogo.
-  const originalMin = Math.round(
-    ((original.endAt as Date).getTime() - (original.startAt as Date).getTime()) /
-      60_000,
+  const totalMin = rescheduleDurationMin(
+    original.startAt as Date,
+    original.endAt as Date,
+    treatment,
   );
-  const totalMin =
-    originalMin >= 5
-      ? originalMin
-      : treatment.durationMin + (treatment.bufferMin ?? 0);
   const startMin = hhmmToMin(data.start);
   const startAt = lisbonToUtc(data.date, startMin);
   const endAt = new Date(startAt.getTime() + totalMin * 60_000);
@@ -1023,9 +1023,8 @@ export async function rescheduleAppointmentAction(
   }
   if (doctor && !data.force) {
     const ranges = workingRangesForDate(doctor, clinic, data.date);
-    const fits = ranges.some(
-      r => startMin >= r.start && startMin + totalMin <= r.end,
-    );
+    // Mesma regra da lista de horários (computeFreeSlots/slotStartsInRanges)
+    const fits = fitsWithinRanges(startMin, startMin + totalMin, ranges);
     if (!fits) {
       return {
         error:

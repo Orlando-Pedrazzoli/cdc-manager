@@ -57,3 +57,25 @@ export function durationLabel(min: number): string {
   if (!h) return `${m} min`;
   return m ? `${h} h ${m} min` : `${h} h`;
 }
+
+/**
+ * Remarcação (auditoria técnica 12/12/2026): a duração que a marcação leva
+ * para o novo horário — a REAL (a receção pode tê-la estendido); se a
+ * marcação não tiver duração utilizável (< 5 min, registos antigos), a do
+ * catálogo do ato. Uma só regra para a lista de horários livres
+ * (actions/agenda getRescheduleSlotsAction) e para a gravação
+ * (actions/appointments rescheduleAppointmentAction): antes a lista usava
+ * 5 min e a gravação a do catálogo, e o horário "livre" podia ser recusado.
+ */
+export function rescheduleDurationMin(
+  startAt: Date,
+  endAt: Date,
+  treatment: { durationMin?: number | null; bufferMin?: number | null } | null | undefined,
+): number {
+  const real = Math.round((endAt.getTime() - startAt.getTime()) / 60_000);
+  if (Number.isFinite(real) && real >= BOOKING_DURATION_MIN) return real;
+  const catalog = Number(treatment?.durationMin ?? 0) + Number(treatment?.bufferMin ?? 0);
+  return Number.isFinite(catalog) && catalog >= BOOKING_DURATION_MIN
+    ? catalog
+    : BOOKING_DURATION_MIN;
+}
