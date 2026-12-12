@@ -10,6 +10,15 @@
 import toast from 'react-hot-toast';
 import { emitSaleInvoiceAction } from '@/actions/product-sales';
 import { formatEuro } from '@/lib/product-sales';
+import { printPdf, salePdfUrl } from '@/lib/print-pdf';
+
+/** Imprime a fatura da venda (A5) sem sair da página */
+export async function printSaleInvoice(saleId: string, copies: 1 | 2 = 1, receipt = false) {
+  const t = toast.loading(`A preparar ${receipt ? 'o recibo' : 'a fatura'} para imprimir (A5${receipt ? '' : `, ${copies} via${copies > 1 ? 's' : ''}`})…`);
+  const r = await printPdf(salePdfUrl(saleId, { paper: 'a5', copies: receipt ? undefined : copies, receipt }));
+  toast.dismiss(t);
+  if (r.error) toast.error(r.error, { duration: 8000 });
+}
 
 /** true se a fatura ficou emitida */
 export async function askNifAndEmitSaleInvoice(s: {
@@ -34,5 +43,9 @@ export async function askNifAndEmitSaleInvoice(s: {
     { duration: 6000 },
   );
   if (res.receiptError) toast.error(`Recibo por emitir: ${res.receiptError}`, { duration: 8000 });
+  // como na cobrança: a fatura sai logo para entregar ao paciente
+  if (window.confirm('Fatura emitida. Imprimir agora para o paciente (A5)?')) {
+    await printSaleInvoice(s.saleId, 1);
+  }
   return true;
 }
