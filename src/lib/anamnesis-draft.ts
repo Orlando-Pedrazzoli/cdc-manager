@@ -139,3 +139,58 @@ export function purgeAnamnesisDrafts(
     return 0;
   }
 }
+
+// -----------------------------------------------------------------------------
+// Rascunho no SERVIDOR (auditoria de 12/12/2026): o browser deixa de guardar
+// dados clínicos. O conteúdo enviado é validado e limitado antes de gravar.
+// -----------------------------------------------------------------------------
+export interface DraftPayload {
+  entries: [string, string][];
+  req: Record<string, unknown>;
+  includePediatric: boolean;
+  includeAesthetic: boolean;
+}
+
+const REQ_KEYS: Record<string, 'bool' | 'string' | 'list'> = {
+  surgeryLast12m: 'bool',
+  surgeryWhich: 'string',
+  anesthesiaReaction: 'bool',
+  anesthesiaReactionWhich: 'string',
+  takesMedication: 'bool',
+  medicationWhich: 'string',
+  allergies: 'list',
+  allergiesOther: 'string',
+  noKnownAllergies: 'bool',
+};
+
+/** Valida o rascunho vindo do browser; null se não tiver a forma esperada. */
+export function sanitizeDraftPayload(input: unknown): DraftPayload | null {
+  if (!input || typeof input !== 'object') return null;
+  const o = input as Record<string, unknown>;
+  if (!Array.isArray(o.entries) || o.entries.length > 400) return null;
+  const entries: [string, string][] = [];
+  for (const e of o.entries) {
+    if (!Array.isArray(e) || e.length !== 2) return null;
+    const [k, v] = e as unknown[];
+    if (typeof k !== 'string' || typeof v !== 'string') return null;
+    if (!/^[gpa]\.[A-Za-z0-9_]{1,60}(\[\])?$/.test(k) || DRAFT_SKIP_FIELDS.has(k)) return null;
+    entries.push([k, v.slice(0, 2000)]);
+  }
+  const req: Record<string, unknown> = {};
+  const rawReq = o.req && typeof o.req === 'object' ? (o.req as Record<string, unknown>) : {};
+  for (const [k, kind] of Object.entries(REQ_KEYS)) {
+    const v = rawReq[k];
+    if (v === undefined) continue;
+    if (kind === 'bool' && (v === null || typeof v === 'boolean')) req[k] = v;
+    else if (kind === 'string' && typeof v === 'string') req[k] = v.slice(0, 500);
+    else if (kind === 'list' && Array.isArray(v) && v.length <= 30 && v.every(x => typeof x === 'string'))
+      req[k] = (v as string[]).map(x => x.slice(0, 60));
+    else return null;
+  }
+  return {
+    entries,
+    req,
+    includePediatric: o.includePediatric === true,
+    includeAesthetic: o.includeAesthetic === true,
+  };
+}

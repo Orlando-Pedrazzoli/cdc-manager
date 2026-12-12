@@ -1,11 +1,21 @@
 // 📄 scripts/integracao/validacao-12-12.ts
 // =============================================================================
 // Validação independente das correções de 12/12/2026 (commit 21d734c) —
-// cenários que o teste de integração da auditoria não cobria. Base de TESTE
-// forçada (nome com "teste"); só apaga o que cria.
+// cenários que o teste de integração da auditoria não cobria.
 //
-//   $env:MONGODB_URI_TESTE = '<ligação de uma base de teste>'
-//   npx tsx scripts/integracao/validacao-12-12.ts
+// SEGURANÇA (corrigido a 12/12/2026, auditoria do Orlando — a 1.ª versão
+// fazia dropDatabase() a qualquer base com "teste" no nome):
+//   · cria SEMPRE uma base NOVA com nome único
+//     (cdc_teste_validacao_<data>_<aleatório>) — ignora qualquer nome dado;
+//   · recusa se essa base já existir;
+//   · recusa ligações que não sejam locais (localhost/127.0.0.1/::1), a não
+//     ser com VALIDACAO_LIGACAO_ISOLADA=sim (cluster de testes dedicado);
+//   · grava um marcador com o identificador desta execução e, no fim, só
+//     apaga a base se o marcador lá estiver (é a base que ESTA execução
+//     criou) — nunca toca noutra base.
+//
+//   $env:MONGODB_URI_TESTE = 'mongodb://127.0.0.1:27017/?replicaSet=rs0'
+//   npm run test:integracao:validacao-12-12
 //
 // H1  falha ao gravar o histórico → a transação aborta: ficha e revisão
 //     ficam exatamente como estavam
@@ -23,6 +33,7 @@
 //     médico com marcação noutra clínica, duração estendida (remarcação).
 // =============================================================================
 
+import { randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import '../../src/models';
 import Doctor from '../../src/models/Doctor';
@@ -40,11 +51,43 @@ import {
 import { rescheduleDurationMin } from '../../src/lib/booking-duration';
 
 const uri = process.env.MONGODB_URI_TESTE ?? '';
-const dbName = process.env.MONGODB_DB_TESTE || 'cdc_teste_validacao_12_12';
-if (!uri || !/teste/i.test(dbName)) {
-  console.error('Defina MONGODB_URI_TESTE (e MONGODB_DB_TESTE com "teste" no nome, se mudar).');
+const runId = `${new Date().toISOString().slice(0, 10).replace(/-/g, '')}_${randomBytes(4).toString('hex')}`;
+const dbName = `cdc_teste_validacao_${runId}`;
+
+/** Ligação local? (todos os anfitriões da ligação) — puro, testado */
+function isLocalMongoUri(u: string): boolean {
+  const m = /^mongodb(?:\+srv)?:\/\/(?:[^@/]*@)?([^/?]+)/.exec(u.trim());
+  if (!m || u.startsWith('mongodb+srv://')) return false;
+  return m[1]
+    .split(',')
+    .map(h => h.replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase())
+    .every(h => h === 'localhost' || h === '127.0.0.1' || h === '::1');
+}
+
+if (!uri) {
+  console.error('Defina MONGODB_URI_TESTE (ex.: mongodb://127.0.0.1:27017/?replicaSet=rs0).');
   process.exit(1);
 }
+if (!isLocalMongoUri(uri) && process.env.VALIDACAO_LIGACAO_ISOLADA !== 'sim') {
+  console.error(
+    'Recusado: a ligação não é local. Este teste cria e apaga uma base temporária; só corre num MongoDB local ou, num cluster de testes dedicado, com VALIDACAO_LIGACAO_ISOLADA=sim.',
+  );
+  process.exit(1);
+}
+const MARKER = '_validacao_marcador';
+let createdByThisRun = false;
+
+/** Apaga a base SÓ se for a que esta execução criou (marcador com o runId) */
+async function dropOwnDatabase(db: mongoose.mongo.Db) {
+  if (!createdByThisRun || db.databaseName !== dbName) return;
+  const mark = await db.collection(MARKER).findOne({ _id: runId as never });
+  if (!mark) {
+    console.error(`Base ${db.databaseName} sem o marcador desta execução — NÃO apagada.`);
+    return;
+  }
+  await db.dropDatabase();
+}
+
 const oid = () => new mongoose.Types.ObjectId();
 let failures = 0;
 const unexpected: string[] = [];
@@ -54,10 +97,18 @@ const check = (ok: boolean, label: string) => {
 };
 
 async function main() {
-  await mongoose.connect(uri, { dbName });
+  // autoCreate/autoIndex desligados: ligar-se não pode criar a base antes
+  // da verificação de que ela ainda não existe
+  await mongoose.connect(uri, { dbName, autoCreate: false, autoIndex: false });
   const db = mongoose.connection.db!;
-  if (!/teste/i.test(db.databaseName)) throw new Error('base não é de teste');
-  await db.dropDatabase(); // base própria deste teste
+  const existing = await db.admin().listDatabases({ nameOnly: true });
+  if (existing.databases.some(d => d.name === dbName)) {
+    throw new Error(`A base ${dbName} já existe — não corro (nunca reutilizo uma base).`);
+  }
+  await db.collection(MARKER).insertOne({ _id: runId as never, at: new Date(), script: 'validacao-12-12' });
+  createdByThisRun = true;
+  console.log(`Base temporária desta execução: ${dbName}\n`);
+  try {
   for (const c of ['clinicalrecords', 'anamnesisrevisions', 'appointments', 'clinics', 'doctors', 'bookinglocks', 'treatmenttypes']) {
     await db.createCollection(c).catch(() => undefined);
   }
@@ -299,8 +350,10 @@ async function main() {
     for (const u of [...new Set(unexpected)]) console.error('  - ' + u);
     failures++;
   }
-  await db.dropDatabase();
-  await mongoose.disconnect();
+  } finally {
+    await dropOwnDatabase(db);
+    await mongoose.disconnect();
+  }
   if (failures) {
     console.error(`\n${failures} verificação(ões) falharam.`);
     process.exit(1);

@@ -24,6 +24,12 @@ import { getVerifiedSession } from '@/lib/get-verified-session';
 import { dbConnect } from '@/lib/mongodb';
 import { logAudit } from '@/lib/audit';
 import ClinicalRecord from '@/models/ClinicalRecord';
+import AnamnesisDraft from '@/models/AnamnesisDraft';
+import {
+  DRAFT_TTL_MS,
+  sanitizeDraftPayload,
+  type DraftPayload,
+} from '@/lib/anamnesis-draft';
 import Patient from '@/models/Patient';
 import Appointment from '@/models/Appointment';
 import {
@@ -206,6 +212,7 @@ export async function saveQuestionnaireAction(
       patientId,
       summary: `Ficha de anamnese preenchida (${role}) — ${alerts.allergies.length} alergia(s), ${alerts.conditions.length} condição(ões)${auditSuffix(extra, revision)}`,
     });
+    await dropDraftAfterSave(session.user.id, patientId);
     revalidate(patientId);
     return { success: true, revision };
   } catch (e) {
@@ -239,6 +246,7 @@ export async function savePortalQuestionnaireAction(
       patientId: String(patientId),
       summary: `Ficha de anamnese preenchida pelo paciente no portal${auditSuffix(extra, revision)}`,
     });
+    await dropDraftAfterSave(session.user.id, String(patientId));
     revalidate(String(patientId));
     return { success: true, revision };
   } catch (e) {
@@ -345,5 +353,125 @@ export async function saveDoctorPrivateNotesAction(
     return { success: true };
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Erro inesperado.' };
+  }
+}
+// =============================================================================
+// RASCUNHO DA FICHA NO SERVIDOR (auditoria de 12/12/2026)
+// -----------------------------------------------------------------------------
+// Antes o rascunho ficava no sessionStorage do browser, em texto simples. Agora
+// fica na base, ligado ao UTILIZADOR que o escreveu e ao paciente: só esse
+// utilizador o lê ou apaga, e só se tiver acesso à ficha (as mesmas regras da
+// gravação). Expira 8 h depois da última alteração.
+// =============================================================================
+async function draftOwner(
+  patientIdInput: string | null | undefined,
+): Promise<{ userId: string; patientId: string } | null> {
+  const session = await auth();
+  const role = session?.user?.role;
+  if (!session?.user?.id) return null;
+  await dbConnect();
+  if (role === 'patient') {
+    const verified = await getVerifiedSession(['patient']);
+    const own = verified?.user?.patientId;
+    return own ? { userId: session.user.id, patientId: String(own) } : null;
+  }
+  const patientId = String(patientIdInput ?? '');
+  if (!OID.test(patientId)) return null;
+  if (role !== 'admin' && role !== 'receptionist' && role !== 'doctor') return null;
+  const patient = await Patient.findById(patientId).select('status');
+  if (!patient || patient.status === 'anonymized') return null;
+  if (role === 'doctor' && !(await doctorCanAccessPatient(session.user.doctorId, patientId))) {
+    return null;
+  }
+  return { userId: session.user.id, patientId };
+}
+
+export async function saveAnamnesisDraftAction(
+  patientId: string | null,
+  baseRevision: number,
+  payload: unknown,
+): Promise<{ ok: true } | { error: string }> {
+  try {
+    const owner = await draftOwner(patientId);
+    if (!owner) return { error: 'Sem acesso a esta ficha.' };
+    if (!Number.isInteger(baseRevision) || baseRevision < 0) return { error: 'Rascunho inválido.' };
+    const clean = sanitizeDraftPayload(payload);
+    if (!clean) return { error: 'Rascunho inválido.' };
+    const now = new Date();
+    await AnamnesisDraft.updateOne(
+      { userId: owner.userId, patientId: owner.patientId },
+      {
+        $set: {
+          baseRevision,
+          payload: clean,
+          savedAt: now,
+          expiresAt: new Date(now.getTime() + DRAFT_TTL_MS),
+        },
+      },
+      { upsert: true },
+    );
+    // Limpeza dos expirados (coleção pequena: só rascunhos em curso)
+    await AnamnesisDraft.deleteMany({ expiresAt: { $lt: now } });
+    return { ok: true };
+  } catch (e) {
+    console.error('[saveAnamnesisDraftAction]', e);
+    return { error: 'Não foi possível guardar o rascunho.' };
+  }
+}
+
+export async function loadAnamnesisDraftAction(
+  patientId: string | null,
+): Promise<
+  | { draft: { savedAt: number; baseRevision: number; payload: DraftPayload } | null }
+  | { error: string }
+> {
+  try {
+    const owner = await draftOwner(patientId);
+    if (!owner) return { draft: null };
+    const doc = await AnamnesisDraft.findOne({
+      userId: owner.userId,
+      patientId: owner.patientId,
+    }).lean();
+    if (!doc) return { draft: null };
+    if ((doc.expiresAt as Date).getTime() <= Date.now()) {
+      await AnamnesisDraft.deleteOne({ _id: doc._id });
+      return { draft: null };
+    }
+    const payload = sanitizeDraftPayload(doc.payload);
+    if (!payload) return { draft: null };
+    return {
+      draft: {
+        savedAt: (doc.savedAt as Date).getTime(),
+        baseRevision: doc.baseRevision as number,
+        payload,
+      },
+    };
+  } catch (e) {
+    console.error('[loadAnamnesisDraftAction]', e);
+    return { error: 'Não foi possível ler o rascunho.' };
+  }
+}
+
+export async function deleteAnamnesisDraftAction(
+  patientId: string | null,
+): Promise<{ ok: true } | { error: string }> {
+  try {
+    const owner = await draftOwner(patientId);
+    if (!owner) return { error: 'Sem acesso a esta ficha.' };
+    await AnamnesisDraft.deleteOne({ userId: owner.userId, patientId: owner.patientId });
+    return { ok: true };
+  } catch (e) {
+    console.error('[deleteAnamnesisDraftAction]', e);
+    return { error: 'Não foi possível descartar o rascunho.' };
+  }
+}
+
+/** Depois de a ficha ser gravada, o rascunho desse autor/paciente deixa de servir */
+async function dropDraftAfterSave(userId: string, patientId: string) {
+  try {
+    await AnamnesisDraft.deleteOne({ userId, patientId });
+  } catch (e) {
+    // a ficha já está gravada; o rascunho expira sozinho em 8 h
+    console.error('[anamnese] rascunho não apagado após gravar', e);
   }
 }
