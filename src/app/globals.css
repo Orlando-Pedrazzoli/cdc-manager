@@ -814,6 +814,15 @@ body {
   gap: 12px;
   min-width: 0;
 }
+/* Pedidos de 12/12 (Eliza): "Pedidos para um dia" ficava cortado depois da
+   Observação, sem botão Guardar e sem scroll. As caixas da barra têm
+   overflow: hidden (cantos redondos), o que lhes tira a altura mínima: numa
+   coluna flex com altura máxima, encolhiam até caber em vez de transbordar,
+   e a barra nunca chegava a ter o que rolar. Cada caixa mantém a sua altura;
+   quem rola é a barra. */
+.cdc-agenda-side > * {
+  flex-shrink: 0;
+}
 .cdc-agenda-side-close,
 .cdc-agenda-rail {
   display: none;
